@@ -28,3 +28,11 @@ modded servers are split; joining your own server merges into the vanilla-server
 metadata files and modpack updates are left out; the toolkit spike is trimmed to what runs here and
 gets its picking rule ([ui-toolkit.md](wiki/ui-toolkit.md)); the User-Agent commits no account name.
 The roadmap is now 30 briefs ([status.md](wiki/status.md)).
+
+## [2026-12-21] todo | Briefs 01 to 30 written
+
+Thirty briefs filed in the order of [status.md](wiki/status.md): 01 to 14, 16 to 23 and 26 to 30 in
+`briefs/todo/`; 15 (waits on Mojang's approval of the Azure app), 24 and 25 (wait on a CurseForge API
+key) in `briefs/blocked/`. Milestone 1 (01 to 07) ends with vanilla playable from one dev CLI command;
+brief 09 adds the window. The server research gained the Log4Shell fixes old vanilla servers need
+([servers.md](wiki/servers.md)). Two reviewers read the briefs next.

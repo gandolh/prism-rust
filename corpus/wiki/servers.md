@@ -1,5 +1,5 @@
 ---
-summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Read before the server briefs (23 to 26).
+summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Read before the server briefs (26 to 29).
 updated: 2026-12-21
 ---
 
@@ -125,6 +125,28 @@ Offline-mode UUID (`online-mode=false`): the same MD5 of `OfflinePlayer:<name>` 
 - A client-only mod loaded on a server usually crashes the start with `ClassNotFoundException` or `NoClassDefFoundError` for a `net.minecraft.client` class or an `invalid dist DEDICATED_SERVER` message (Forge), or a mixin error. Remedy: name the mod from the log and offer to disable it (`.disabled` suffix, see [mod-files.md](mod-files.md)).
 - Client and server must share the same loader, loader-compatible versions and every mod that adds blocks, items or entities. Mismatch shows on join as a missing-mods or registry error.
 
+## Log4Shell on old servers
+
+Vanilla servers 1.7 to 1.18 ship a log4j with the Log4Shell hole (CVE-2021-44228). Mojang's advisory
+gives the fix per version (read through a search extract on 2026-12-21; the page itself timed out):
+
+| Versions | Fix in the argv |
+|---|---|
+| 1.18 | Mojang says upgrade to 1.18.1. We add `-Dlog4j2.formatMsgNoLookups=true` instead (inferred: 1.18 ships log4j 2.14.1, which honours the flag from 2.10 on) |
+| 1.17, 1.17.1 | `-Dlog4j2.formatMsgNoLookups=true` |
+| 1.12 to 1.16.5 | `log4j2_112-116.xml` in the server folder, `-Dlog4j.configurationFile=log4j2_112-116.xml` |
+| 1.7 to 1.11.2 | `log4j2_17-111.xml` in the server folder, `-Dlog4j.configurationFile=log4j2_17-111.xml` |
+
+Files (downloaded 2026-12-21, each SHA-1 matched its address):
+`https://launcher.mojang.com/v1/objects/4bb89a97a66f350bc9f73b3ca8509632682aea2e/log4j2_17-111.xml` and
+`https://launcher.mojang.com/v1/objects/02937d122c86ce73319ef9975b58896fc1b491d1/log4j2_112-116.xml`.
+Versions below 1.7 are not affected (the advisory's German and Danish copies). Clients need nothing
+extra: their version JSON's `logging.client` file already carries the fix ([launching.md](launching.md)).
+Fabric and Quilt servers use the vanilla logging, so the same fix applies. Forge servers are unverified:
+Forge brings its own log4j config, which Mojang's file would replace, and the flag works only on
+log4j 2.10 and newer (1.12.2 ships 2.8.1). Brief 28 checks which log4j each Forge era bundles before
+picking the flag, Mojang's file, or a minimum Forge build.
+
 ## Traps
 
 1. `white-list` is on by default since 26.3: friends are refused (`You are not white-listed on this server!`) until added.
@@ -136,7 +158,8 @@ Offline-mode UUID (`online-mode=false`): the same MD5 of `OfflinePlayer:<name>` 
 7. `eula.txt` must not be written for the player.
 8. A stdin line is a command: never forward unchecked text containing newlines.
 9. Two servers, or a server and an Open-to-LAN world, on port 25565 collide; check the port.
-10. Forge 26.x flags (`-XX:+UseCompactObjectHeaders`) need the Java 25 runtime on the server too.
+10. Old vanilla servers (1.7 to 1.18) need the Log4Shell argument above on every start.
+11. Forge 26.x flags (`-XX:+UseCompactObjectHeaders`) need the Java 25 runtime on the server too.
 
 ## Sources
 
@@ -146,3 +169,4 @@ Offline-mode UUID (`online-mode=false`): the same MD5 of `OfflinePlayer:<name>` 
 - Fabric docs (`fabric.mod.json` `environment`) and the Fabric and Quilt installers via [mod-loaders.md](mod-loaders.md).
 - Prism Launcher at commit 4ecd732: runs no servers; see [prism-reference.md](prism-reference.md).
 - Crates: if-addrs 0.16.0 on crates.io.
+- Mojang's Log4Shell advisory, https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition (version split read through a search extract, 2026-12-21); the two config files fetched and hash-checked the same day.

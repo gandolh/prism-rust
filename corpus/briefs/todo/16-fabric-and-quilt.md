@@ -1,0 +1,129 @@
+# Task 16: Fabric and Quilt
+
+**Depends on:** brief 10, in `done/`.
+
+**Builder:** Opus: the first loader lays down the seams every later loader, mod and modpack brief calls (which loaders a build can install, which mods an installation takes, where loader profiles live), so the design matters more than the size.
+
+**Before you start:** run `brief-board guide`.
+
+## Context
+
+Brief 10 left installations with an ordered component list in `installation.toml` (only `net.minecraft` so far), the
+Installations screen and Play; brief 03 merges `inheritsFrom` profiles. This brief adds the first two loaders. A player
+making an installation picks Fabric or Quilt and a loader version, presses Play, and the game starts with the loader.
+Mods come in brief 17.
+
+Read [mod-loaders.md](../../wiki/mod-loaders.md) (Fabric, Quilt, the merge rules, the traps),
+[launching.md](../../wiki/launching.md) (`inheritsFrom`, paths from maven names), [architecture.md](../../wiki/architecture.md)
+(components and uids) and [prism-reference.md](../../wiki/prism-reference.md) (components). `log.md` marks the mod
+research pages unreviewed: correct any claim you find wrong in the same commit.
+
+Prism files, for concepts: `launcher/minecraft/PackProfile.cpp` (components, `getSupportedModLoaders`),
+`launcher/minecraft/LaunchProfile.cpp` (folding components into one profile), `launcher/minecraft/ComponentUpdateTask.cpp`
+(resolving a loader version against the game). We read Fabric's and Quilt's meta directly, never Prism's.
+
+## Decisions
+
+- Loaders are components with Prism's uids, after `net.minecraft`: `net.fabricmc.fabric-loader`,
+  `org.quiltmc.quilt-loader` (later `net.minecraftforge`, `net.neoforged`). One loader per installation. No intermediary
+  component: Fabric's profile already lists intermediary.
+- A loader profile is fetched once per (loader, loader version, game version) and stored in the data folder at
+  `versions/<profile id>/<profile id>.json`, the official layout, shared by every installation that uses it. Briefs 20 to
+  22 store Forge and NeoForge profiles in the same place. It merges onto vanilla at launch with brief 03's merge; the
+  child wins a clash (mod-loaders.md, rule 3); `${version_name}` is the merged profile's id.
+- The loader installs the way the game does: on Play, inside the same launch job (brief 09's, on an installation since
+  brief 10), as the stage "Installing Fabric". The stage runs `loader::install` before the merged profile's libraries
+  are planned, so files a later loader makes on disk (brief 20) exist by then. Making an installation downloads nothing.
+- `crates/core/src/loader/mod.rs` holds three answers every later brief calls, so each changes in one place:
+  - `LoaderKind` (`Fabric`, `Quilt`, `Forge`, `NeoForge`) with `uid()`, `from_uid()` and the name players read.
+  - `loader::support(kind, game: &ManifestEntry) -> Support` (`Yes` or `NotYet`), with brief 03's `ManifestEntry`
+    (`id`, `release_time`, which brief 20 compares); not to be confused with `ManifestEntry::support()`, which says
+    whether the game version itself plays. Asked per loader and game version. Fabric and Quilt
+    answer `Yes`; Forge and NeoForge answer `NotYet` until briefs 20 to 22 change their own arms. The create form and
+    brief 19 ask it; nothing else decides whether a loader can be installed.
+  - `accepted_mod_loaders(kind, game_version) -> &[&str]`: the Modrinth loader names whose mods the installation takes.
+    Fabric `fabric`; Quilt `quilt`, `fabric`; Forge `forge`; NeoForge `neoforge`, plus `forge` on 1.20.1 (Prism's
+    `PackProfile::getSupportedModLoaders`). Briefs 17 (fits), 18 (search) and 23 (updates) call it.
+- Dispatch is a `match` on `LoaderKind`, not a trait object: the four loaders are known now.
+- Version lists: Fabric `/versions/loader/{game}` (newest first, `loader.stable`); Quilt the same path, unsorted and
+  without a stable flag. Sort Quilt with our own comparator (dotted numbers, then a `-` pre-release suffix, which marks it
+  unstable); no semver crate. Default: the newest stable, or the newest labelled "beta" when none is stable. An empty
+  list means the loader has no version for that game version; it is not an error.
+- Libraries given as a maven `name` plus a repository `url` (no `downloads`): the path comes from the name (launching.md),
+  the URL is the repository plus the path. The hash is the entry's `sha1` (Quilt: `hashes.sha1`); without one, fetch
+  `<file url>.sha1` first (fabric-loader carries none). For Fabric and Quilt, no hash anywhere fails the install (brief
+  22 has its own rule for old Forge).
+- Fabric's `-DFabricMcEmu= net.minecraft.client.main.Main ` stays one argv element (mod-loaders.md, traps).
+- Meta answers go through brief 03's metadata cache with their ETag, so a set-up installation starts offline.
+- Edit: the player may change the loader or its version. When the game version changes, the loader version resets to
+  the default for the new one; if the loader has none, saving is refused.
+- Loader servers are brief 27's; only client profiles here.
+
+## Files you OWN
+
+- `crates/core/src/loader/mod.rs`, `crates/core/src/loader/fabric_like.rs` (new), their tests, recorded fixtures under
+  `crates/core/tests/fixtures/loader/` (Fabric and Quilt version lists and profiles for 1.20.1, 1.21.1 and 26.4.1), and
+  their entries in `xtask/src/fixtures.rs`.
+- `crates/core/src/installation/model.rs`: new `Installation::loader()` and `Installation::set_loader()` only.
+- `crates/core/src/install/libraries.rs` and `crates/core/src/launch/classpath.rs`: maven-name libraries, only if briefs
+  05 and 07 left them out. `crates/core/src/endpoints.rs`: the Quilt maven (brief 02 lists Fabric's meta and maven and
+  Quilt's meta; every library host a profile names must be listed, or mock mode refuses it).
+- `crates/core/src/installation/resolve.rs`: the loader step in `resolve_version(&Installation)` (brief 10 left the
+  place for it). `crates/core/src/launch/`: the launch job's "Installing <loader>" stage only.
+- `crates/app/src/screens/installations.rs` and its drawing in the toolkit glue (the loader choice), this brief's
+  sentences in `crates/app/src/messages.rs`.
+- In `crates/cli/src/`: a new `loaders` command, and `--loader`/`--loader-version` on brief 10's `installation create`.
+- `corpus/wiki/mod-loaders.md`, `corpus/wiki/architecture.md` (the loader seams), `corpus/wiki/status.md`, `corpus/log.md`.
+
+## Files you must NOT touch
+
+`crates/core/src/mods/`, `crates/core/src/modplatform/`, `crates/core/src/loader/forge/`, `crates/core/src/auth/`,
+`crates/core/src/server/`, every other screen, `LICENSE`, `README.md`.
+
+## What to do
+
+1. **Loader seams.** `LoaderKind`, `support()` and `accepted_mod_loaders()` as decided, with a test table.
+2. **Version lists.** `loader::versions(kind, game, ..) -> Vec<LoaderVersion { version, stable }>` and
+   `loader::default_version(..)`, through the metadata cache.
+3. **Install.** `loader::install(kind, loader_version, game, ..)`: fetch the profile, check that its `inheritsFrom`
+   equals the installation's game version, store it, and plan its libraries into brief 02's download engine
+   (hash, then rename). Idempotent: a stored profile and verified libraries mean no network.
+4. **Launch.** `resolve_version` merges the stored loader profile onto vanilla when a loader component exists; the
+   launch job and everything after it (arguments, classpath, spawn) stay briefs 07 to 10's.
+5. **Create and edit.** Below the game version picker, a "Loader" choice: None (the default), then every loader
+   whose `support()` answers `Yes` for the picked version; a `NotYet` loader is absent. Picking one shows "Loader
+   version" with the default marked "recommended" and the rest newest first, betas labelled. A loader with no version
+   for the picked game version shows but can't be picked, with the reason. Lists load without blocking the window.
+   Installation rows and the Play picker read "1.21.1, Fabric 0.16.10".
+6. **Dev CLI.** `prism-rust-cli loaders <fabric|quilt> <game version>` prints the list and marks the default; the
+   `installation create` takes `--loader` and `--loader-version` (the default when absent); `launch --installation`
+   starts it.
+7. **Plain words** (all in `messages.rs`; errors use brief 01's kinds, such as Unsupported, with this context, and no
+   new `ErrorKind`):
+   - "Can't reach Fabric's server to list its versions. Check your connection. Installations already set up still start."
+   - "Fabric has no version for Minecraft 1.12.2. Pick another Minecraft version or set the loader to None."
+   - "Fabric sent a profile for another Minecraft version. Try again later." (a wrong `inheritsFrom`)
+   - "Fabric's server didn't give a checksum for <file>. Try again later."
+   - Download failures use brief 02's kinds and sentences.
+8. **Tests.** Fixture tests: version-list parsing, Quilt sorting (1.20.1 starts `0.20.0-beta.9, 0.20.0-beta.7`), the
+   default pick, an empty list, profile parsing, a wrong `inheritsFrom`. `wiremock`: the `.sha1` fetch, a hash
+   mismatch, a second install with no requests. `insta`: the Fabric 1.20.1 launch command for a Linux and a Windows
+   `Platform`, with `-DFabricMcEmu=` as one element and no group/artifact/classifier twice on the classpath. A
+   26.4.1 profile without intermediary launches the same way.
+
+## Acceptance
+
+- [ ] `cargo xtask check` passes; the tests above exist and pass.
+- [ ] `cargo test -p prism-rust-core -- --ignored live_fabric_quilt`: the Fabric and Quilt profiles for 1.20.1, 1.21.1
+      and 26.4.1 parse, and every library URL answers 200 with a matching hash.
+- [ ] Under WSLg, the dev CLI makes a Fabric 1.21.1 and a Quilt 1.20.1 installation and launches each with
+      `--offline`. Each `logs/latest.log` holds the loader's own mod list (naming `fabricloader`, `quilt_loader`), then
+      the title-screen line brief 07's check reads. A broken merge that starts vanilla fails this line.
+- [ ] Windows: the dev CLI built with the route in brief 04 launches the Fabric 1.21.1 installation through WSL
+      interop from a folder on the Windows drive; the same two log lines appear.
+- [ ] `bash corpus/lint.sh` passes.
+
+## Owner steps
+
+In a dev build on the Windows PC: make a Fabric installation from the Installations screen, play it, and say how
+picking the loader felt.

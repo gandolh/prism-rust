@@ -1,0 +1,136 @@
+# Task 09: The app shell and the Play screen
+
+**Depends on:** briefs 07 and 08, both in `done/`.
+
+**Builder:** Opus: the first window, its async glue and the teardown during play set the shape every later screen follows.
+
+**Before you start:** run `brief-board guide`.
+
+## Context
+
+After brief 07, core's `launch::play` job downloads and starts any vanilla version from 1.13 on, and
+the dev CLI is a thin caller of it. Brief 08 picked the toolkit, recorded its numbers in
+[decisions.md](../../wiki/decisions.md), and left its winning sketch in `spikes/<winner>/` with the
+hero image and font in `spikes/assets/`. This brief turns that sketch into the app: a sidebar, a Play
+screen that drives `launch::play`, plain words when something fails, and no window while the game
+runs. At the end the owner opens a dev build on the Windows PC, picks a version, presses Play and plays.
+
+Read [overview.md](../../wiki/overview.md) (the screens), [architecture.md](../../wiki/architecture.md)
+(the app crate, jobs), [engineering.md](../../wiki/engineering.md) ("Keeping the UI thread free",
+"Errors a player can act on") and [ui-toolkit.md](../../wiki/ui-toolkit.md). In Prism, read
+`launcher/LaunchController.cpp` (the checks before a launch and what the player is told at each
+failure) and `launcher/minecraft/launch/LauncherPartLaunch.cpp` (the hand-off to the game process and
+the exit result). Take the order and the failure points, not the Qt structure.
+
+## Decisions
+
+- Screens are behaviour first. Their state and actions are plain Rust in `crates/app/src/screens/`,
+  testable without a window; drawing lives in the toolkit glue brief 08 picked.
+- One Tokio runtime, `Builder::new_multi_thread().worker_threads(2).enable_all()`, built in `main`
+  before the toolkit's event loop. The UI reads a job's `progress` watch at most 15 times a second.
+- Play calls `launch::play` with the game folder brief 07's dev CLI uses by default,
+  `dev-games/<version id>/` in the data folder, so the app and the CLI share worlds. Brief 10 replaces
+  it with installations.
+- The picker lists the manifest entries whose `support()` is `Playable` (brief 03; brief 12 widens it
+  and the picker follows). Releases by default; a "Show snapshots" switch adds snapshots. The latest
+  release is preselected unless `settings.toml` holds `last_version`, saved when Play starts.
+- The window is torn down (dropped, not hidden) once `RunningGame` arrives; the runtime and the event
+  loop stay. When `wait()` returns, a new window opens on the Play screen with a status line.
+- The `dev-offline` feature (app crate only) adds a "Player name" field to the Play screen, filled from
+  `offline_name` in `settings.toml` (default `Player`), checked with brief 07's rule in
+  `crates/core/src/launch/offline.rs`, and saved when Play starts. Without the feature Play starts
+  nothing and shows the sign-in sentence below. The account chip shows the name and "Offline" in a dev
+  build, "Not signed in" otherwise. Brief 14 replaces all three.
+- Test hook, `dev-offline` builds only: `--autoplay <version>` selects that version and runs the Play
+  action once the list loads, the button's own code path, so a builder can prove a launch from the
+  window without clicking. Every build takes `--renderer gpu|software`, as the spike did.
+- Words: the app's `messages.rs` takes brief 01's sentences for core's error kinds verbatim from
+  `crates/cli/src/messages.rs`, and brief 07's exit words. One exhaustive `match`, no wildcard arm.
+  `Unsupported` and `Invalid` show the error's own sentence (brief 01's rule). An error shows its two
+  sentences and a "Details" toggle with the chain and the launcher log's path as selectable text.
+- About is a section at the foot of the Settings screen, not a seventh sidebar item.
+- Links open in the system browser with the `open` crate 5.4.5 (MIT), which later briefs also use for
+  folders and files; its row goes in engineering.md.
+- A panic hook writes `logs/panic-<time>.txt` in the data folder; with `panic = "unwind"` a panicking
+  job fails and the window stays up.
+- `cargo xtask win` (brief 04) builds both exes but takes no cargo features. Add a `--features <list>`
+  pass-through for the app, the only change this brief makes in `xtask/`, if it isn't there.
+- The hero and Noto Sans move from `spikes/assets/` to `crates/app/assets/`, with the font's license;
+  `spikes/` is deleted at the end. The Windows application manifest and icon are brief 30's.
+
+## Files you OWN
+
+- `crates/app/`: `Cargo.toml` (the `dev-offline` feature), `crates/app/src/main.rs`,
+  `crates/app/src/messages.rs`, `crates/app/src/screens/` (`play.rs`, `installations.rs`, `mods.rs`,
+  `servers.rs`, `accounts.rs`, `settings.rs`, `about.rs`), the toolkit glue, `crates/app/assets/`
+- `crates/core/src/settings.rs`: the `last_version` and `offline_name` fields only
+- `xtask/`: the `--features` pass-through, if needed
+- Root `Cargo.toml` and `Cargo.lock`: the toolkit and `open`; `deny.toml`: license allowlist entries
+  the toolkit's tree needs, each GPL-3.0-compatible and named in the outcome note
+- `spikes/` (deleted at the end)
+- `corpus/wiki/architecture.md` (the app section), `corpus/wiki/engineering.md` (the `open` row),
+  `corpus/wiki/status.md`, `corpus/log.md`
+
+## Files you must NOT touch
+
+Core modules beyond calling them (`crates/core/src/launch/`, `crates/core/src/meta/`,
+`crates/core/src/install/`, `crates/core/src/java/`, `crates/core/src/net/`), `crates/cli/`,
+`rust-toolchain.toml`, `LICENSE`, `README.md`.
+
+## What to do
+
+1. Port the winning sketch into `crates/app/`, keeping its renderer setup and first-frame handling.
+   Window 1280 x 720, minimum 960 x 600, dark, as in the spike.
+2. `main.rs`: `#![windows_subsystem = "windows"]`, brief 01's logging, the data lock, the panic hook,
+   the runtime, the arguments, then the toolkit's loop.
+3. Sidebar, 220 px: the name, Play, Installations, Mods, Servers, Accounts, Settings, the account chip.
+   Screens not built yet say what comes: Installations "Installations come next: each with its own
+   version, worlds and memory." Mods "Adding mods comes in a later version." Servers "Running a server
+   for your friends comes in a later version." Accounts "Signing in with Microsoft comes in a later
+   version." Settings "More settings come next.", then About.
+4. Play screen: the hero; a bottom bar with the picker and "Show snapshots", the name field (dev
+   builds), a 240 x 56 Play button, and while a job runs a progress bar, a status line ("Downloading
+   the game: 1,234 / 3,912 files") and Cancel.
+   - The list loads on a worker: "Loading versions..." then the picker. Failure: "Couldn't load the
+     list of versions." plus the error's sentences and a Retry button.
+   - Play is disabled while a job runs. Stage words come from core's progress snapshot: "Checking
+     files", "Downloading the game", "Downloading Java", "Starting the game".
+   - Cancel fires the token; core leaves no partial file; the status line says "Stopped."
+   - The game started: log its process id, tear the window down. It exited: open the window with brief
+     07's exit words. Brief 11 adds crash reasons.
+5. App-only sentences in `messages.rs`:
+   - Sign-in, without `dev-offline`: "You need to sign in with a Microsoft account to play." / "This
+     build can't sign in yet."
+   - A second copy (`AlreadyRunning`): brief 01's two sentences in a small window, then "While the
+     game runs, Prism Rust waits out of sight and comes back when you close the game."; then it exits.
+   - Panic: "Prism Rust hit a bug and stopped that task." / "A report was saved in the logs folder."
+6. About: "Prism Rust" and the version (plus "dev build" with `dev-offline`); "Free software under the
+   GNU General Public License, version 3 only. It comes with no warranty." with a link to the GPL text;
+   "Prism Launcher is the reference for Prism Rust's ideas." with a link to Prism's site; then the
+   README's non-affiliation paragraph and its "Not an official Minecraft product" paragraph, quoted as
+   they stand when this brief starts.
+7. Tests: the Play state machine without a window (idle, loading, ready, working, stopped, game
+   running, exited, error) driven by fake progress and exit events; 200 progress updates a second give
+   at most 15 redraws a second (Tokio's paused clock); `--autoplay` parsed only with `dev-offline`;
+   the app's kind sentences equal brief 01's. If the toolkit's testing backend runs headless, one smoke
+   test that the six sidebar items and Play exist.
+8. Move the assets, delete `spikes/`, then update architecture.md's app section (name the glue files),
+   engineering.md, status.md and log.md.
+
+## Acceptance
+
+- [ ] `cargo xtask check` passes, with and without `--features dev-offline` on the app.
+- [ ] Linux, WSLg: `cargo run -p prism-rust --features dev-offline -- --autoplay <current release>`
+      reaches the title screen by brief 07's check on that version's game folder, and the app's log
+      shows the window torn down at spawn. Stop the game with `kill -TERM <pid>`: the log shows the
+      window back with the exit words.
+- [ ] Windows: the same with the dev build from `cargo xtask win --build-only --features dev-offline`,
+      started from the Windows dev folder through `powershell.exe`, stopped with `taskkill /PID <pid>`.
+- [ ] Measured on Windows: the app's Private Bytes 30 s after the Play screen's first frame, and while
+      the game runs with the window gone. Both numbers in the outcome note.
+- [ ] Without `dev-offline`, `--autoplay` is refused as unknown and Play shows the sign-in sentence.
+- [ ] `spikes/` is gone; `bash corpus/lint.sh` passes.
+
+## Owner steps
+
+- Open the dev build in the Windows dev folder, play once, and say how the window looks and feels.

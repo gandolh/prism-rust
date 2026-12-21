@@ -1,0 +1,139 @@
+# Task 10: Installations and Settings
+
+**Depends on:** brief 09, in `done/`.
+
+**Builder:** Opus: it fixes the installation file and the store that every loader, mod, modpack and server brief reads.
+
+**Before you start:** run `brief-board guide`.
+
+## Context
+
+After brief 09 the app plays a version in the game folder brief 07 keeps per version,
+`dev-games/<version id>/`.
+The player of [overview.md](../../wiki/overview.md) keeps separate installations, each with its own
+version, worlds and memory, the way Prism keeps instances and the official launcher keeps
+installations. This brief adds them, the Installations screen, and the Settings screen's first real
+settings. At the end the player makes "Survival 1.21" and "Old world 1.20.1", plays either from the
+Play screen, and their worlds never mix.
+
+The file format and the data folder are fixed in [architecture.md](../../wiki/architecture.md) ("Files
+the launcher writes") and [engineering.md](../../wiki/engineering.md) ("Saved state", "Data folder",
+the traps on names, file locks and long paths). In Prism, read `launcher/InstanceList.cpp` (scanning
+the folder), `launcher/BaseInstance.cpp`, `launcher/minecraft/PackProfile.cpp` (the component list),
+`launcher/settings/OverrideSetting.cpp` (an instance value over a global one) and `launcher/SysInfo.cpp`
+with `launcher/minecraft/launch/EnsureAvailableMemory.cpp` (default memory, the low-memory warning).
+Take the ideas; our file is TOML ([prism-reference.md](../../wiki/prism-reference.md)).
+
+## Decisions
+
+- `installations/<id>/installation.toml` as architecture.md shows it: `format_version = 1`, `name`,
+  optional `memory_mb`, ordered `[[components]]` with Prism's uids (only `net.minecraft` until brief
+  16). Parsed leniently (`#[serde(default)]`), unknown keys kept in a flattened map and written back.
+- The id is 8 lowercase hex characters, the start of a v4 UUID, drawn again on a clash: short paths
+  (MAX_PATH) and never the player's title, so `:`, `CON` or trailing dots stay in the file.
+- The store scans folders holding `installation.toml` and skips names starting with `.` (brief 19
+  stages modpacks there). Writes use brief 01's `write_atomic` (`crates/core/src/fs.rs`), which keeps
+  the `.bak` copy; one owner (a `tokio::sync::Mutex` inside `InstallationStore`) serializes them; folder
+  work runs in `spawn_blocking`.
+- A file that won't parse, with no good `.bak`, lists as damaged: it can be opened or deleted only.
+  A `format_version` newer than 1 lists the same way with its own sentence.
+- `crates/core/src/installation/resolve.rs` holds `resolve_version(&Installation)`, which turns the
+  components into the version JSON to launch. Today it loads the `net.minecraft` version; brief 16
+  adds the loader step there. Brief 07's `launch::play` takes its version from `resolve_version`
+  instead of a bare id, and `PlayRequest::from_installation` fills the game folder and the memory.
+- First start with no installations at all: each `dev-games/<version id>/` holding a world in
+  `saves/` becomes an installation "Minecraft <version id>", its folder moved (a rename) to
+  `installations/<id>/minecraft/`. With none, make "Minecraft <latest release>" once the version list
+  loads. The first one is selected. Later dev CLI runs in `dev-games/` are never adopted.
+- Play's picker lists installations (name, then version in a quieter style), sorted by name. The pick
+  is saved as `selected_installation` in `settings.toml`; a missing one falls back to the first.
+  The version list and "Show snapshots" move into the new-installation form.
+- Editing changes the name, the version and the memory; never the id or the folder.
+- Memory, in whole GB from 1 GB to the computer's total, stored as MB. An installation says "Use the
+  default" (no `memory_mb`) or a size; Settings' default memory says "Automatic" (no
+  `default_memory_mb`) or a size. Automatic: a version whose JSON has `default-user-jvm` gets that list
+  and no `-Xmx`; any other version gets Prism's rule, 4,096 MB, or total memory / 1.5 under 6 GB. A size
+  adds `-Xmx<N>M` after the version's JVM arguments: it overrides the heap flags in `default-user-jvm`
+  and the rest of that list stays. This replaces brief 07's `-Xmx2G` default. The 1 GB floor is the
+  form's: core and the dev CLI take any size (brief 11 runs a 64 MB heap).
+- Total memory comes from `sysinfo` 0.40.5 (MIT, needs Rust 1.95), default features off, `system`
+  only, read once in `spawn_blocking`: core forbids the unsafe code a Windows call needs.
+- Concurrent downloads: brief 01's `concurrent_downloads` (1 to 16, default 6), which brief 02's
+  engine reads.
+- The dev CLI gets `installation list`, `installation create <name> --version <v> [--memory <MB>]`,
+  `installation delete <id>` and `launch --installation <id>`. The app's `--autoplay` now takes an
+  installation's name or id.
+- "Open the game folder" and "Open the data folder" use the `open` crate; a missing game folder is
+  created first.
+
+## Files you OWN
+
+- `crates/core/src/installation/` (`mod.rs`, `model.rs`, `store.rs`, `resolve.rs`, `memory.rs`), its
+  tests and `crates/core/tests/fixtures/installations/`
+- `crates/core/src/settings.rs`: `default_memory_mb` and `selected_installation`
+- `crates/core/src/launch/mod.rs` (`PlayRequest::from_installation`, the version from
+  `resolve_version`) and the memory arguments in `crates/core/src/launch/args.rs`
+- `crates/cli/src/`: the commands above
+- `crates/app/src/screens/play.rs` (the picker), `crates/app/src/screens/installations.rs`,
+  `crates/app/src/screens/settings.rs`, `crates/app/src/main.rs` (`--autoplay`), this brief's
+  sentences in `crates/app/src/messages.rs`, the toolkit glue for these screens
+- Root `Cargo.toml`, `crates/core/Cargo.toml`, `Cargo.lock`: `sysinfo` and the `uuid` `v4` feature;
+  `deny.toml`: allowlist entries `sysinfo`'s tree needs, each named in the outcome note
+- `corpus/wiki/architecture.md` (the installation module), `corpus/wiki/engineering.md` (the `sysinfo`
+  row), `corpus/wiki/launching.md` (the memory rule replaces its `-Xmx2G` suggestion),
+  `corpus/wiki/status.md`, `corpus/log.md`
+
+## Files you must NOT touch
+
+Core modules other than the ones above (`crates/core/src/meta/`, `crates/core/src/install/`,
+`crates/core/src/java/`, `crates/core/src/net/`), `crates/app/src/screens/` files not named above,
+`xtask/`, `LICENSE`, `README.md`.
+
+## What to do
+
+1. Model and store, with `InstallationStore::{list, get, create, update, delete, game_folder}` and the
+   damaged state. Delete refuses while that installation's game runs (`GameRunning`) and retries a
+   locked file 5 times from 100 ms to 2 s, then fails with `FileInUse`.
+2. `resolve.rs`, `memory.rs` (`total_memory_mb()`, `automatic_memory_mb(total)`), the launch job on
+   an installation, the memory arguments.
+3. The first-start adoption or installation, the CLI commands.
+4. Installations screen: a "New installation" button and one row per installation (name, version,
+   memory) with Play, Edit, Open folder and Delete. The form: name (defaults to the version id),
+   version (the picker and "Show snapshots" from brief 09), memory. Save writes the file; nothing
+   downloads until Play.
+5. Settings screen, above About: default memory, concurrent downloads, "Open the data folder". Each
+   change saves at once.
+6. Sentences in `messages.rs`:
+   - Empty name: "Give the installation a name."
+   - Delete: "Delete <name>? Its worlds, mods and settings are deleted with it. This can't be undone."
+     Buttons "Delete" and "Keep".
+   - A version older than the current one: "Worlds opened in a newer version may not load in an older
+     one. Back up your worlds first."
+   - A size leaving under 2 GB to the computer: "This leaves little memory for the rest of the
+     computer. The game may stutter, or the system may stop it."
+   - Damaged: "This installation's settings file is damaged." / Newer format: "A newer version of Prism
+     Rust made this installation." Both: "Open its folder or delete it."
+   - No installations and no version list: "No installations yet." with "New installation".
+7. Tests: the file round trip with unknown keys kept; a title with `:` and `CON` written and read
+   back while the folder stays the id; the scan skipping dot folders and folders without a file; the
+   id clash retry (inject the id source); `.bak` loaded when the main file is cut short; damaged and
+   newer-format entries; the first-start adoption (a `dev-games/` folder with and without `saves/`); Automatic memory at 4 GB, 6 GB and 16 GB of total memory
+   and for a version with `default-user-jvm`; `insta` snapshots of the JVM arguments for "Use the
+   default" and a set size.
+8. Update the wiki pages you own.
+
+## Acceptance
+
+- [ ] `cargo xtask check` passes, and the tests above.
+- [ ] Linux, WSLg: the dev CLI makes two installations (the latest release, and 1.20.1 with
+      `--memory 3072`) and launches both; each `installations/<id>/minecraft/logs/latest.log` reaches
+      the title screen by brief 07's check, and the game folders are separate.
+- [ ] Windows, through `cargo xtask win`: the dev build with `--autoplay <name>` starts the 1.20.1
+      installation, and the game's command line read with `Get-CimInstance Win32_Process` holds
+      `-Xmx3072M`.
+- [ ] `bash corpus/lint.sh` passes.
+
+## Owner steps
+
+- In a dev build on the Windows PC: make an installation, rename it, change its memory, play it,
+  delete another, and change the default memory. Say what felt wrong.
