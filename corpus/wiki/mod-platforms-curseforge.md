@@ -109,7 +109,7 @@ A CurseForge pack is a zip with `manifest.json`, an optional `modlist.html`, and
 3. `required` defaults to true. Our rule, not checked against Prism: `false` entries are offered unticked.
 4. Download the files with a `downloadUrl`, verify the SHA-1 from `hashes`; the rest go through the steps in [Files the launcher may not download](#files-the-launcher-may-not-download).
 5. Extract the folder named by `overrides` (default `overrides`) into the game folder, checking every path stays inside it.
-6. Server packs: a pack file with `serverPackFileId` points at a server file the author uploaded. Its layout was not checked here; brief 24 should look at a few before deciding between it and building the server from the client pack (CurseForge marks sides only through `Client` and `Server` in `gameVersions`).
+6. Server packs: a pack file with `serverPackFileId` points at a server file the author uploaded. Its layout was not checked here; brief 27 should look at a few before deciding between it and building the server from the client pack (CurseForge marks sides only through `Client` and `Server` in `gameVersions`).
 
 ## Traps
 

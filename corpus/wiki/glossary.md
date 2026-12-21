@@ -1,5 +1,5 @@
 ---
-summary: Prism Rust's vocabulary, settled 2026-12-21. Installation, game folder, data folder, version, component, loader, mod, modpack, Java runtime, account, offline profile, dev CLI, manual-download list, server, whitelist, operator, each with the words it replaces. Code, screens and briefs use these words.
+summary: Prism Rust's vocabulary, settled 2026-12-21. Installation, game folder, data folder, version, component, loader, mod, modpack, Java runtime, account, offline profile, dev build, dev CLI, manual-download list, server, whitelist, operator, each with the words it replaces. Code, screens and briefs use these words.
 updated: 2026-12-21
 ---
 
@@ -47,9 +47,13 @@ _Avoid_: JRE, JDK, Java install.
 Minecraft services chain.
 _Avoid_: profile, user, login.
 
-**Offline profile.** A player name with a derived UUID and no account, for development and, after
-sign-in exists, for players who have added an owned account.
+**Offline profile.** A player name with a derived UUID and no account: in the dev CLI and dev builds,
+and in release builds only after the player has added an account that owns the game.
 _Avoid_: cracked, offline account, demo.
+
+**Dev build.** A build of the app with the `dev-offline` feature, which adds an offline profile;
+used for the owner's play-tests and never released.
+_Avoid_: debug build (that is about optimisation), test build.
 
 **Dev CLI.** The command-line binary that drives the core library without a window; used by
 builders and tests.

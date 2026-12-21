@@ -8,7 +8,7 @@ blocked-by: the owner's go after milestone 5
 # Let friends outside the home network join a local server
 
 The owner's scope on 2026-12-21 ends with "creating a server, hosting it and managing players". Friends
-on the same network can join a local server from brief 25 on. Friends elsewhere need a way through
+on the same network can join a local server from brief 26 on. Friends elsewhere need a way through
 the player's router, and how is the owner's call.
 
 ## Context

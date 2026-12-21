@@ -1,5 +1,5 @@
 ---
-summary: Locked calls for Prism Rust, all made 2026-12-21 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; the UI toolkit picked by a measured Slint-or-iced spike; official-launcher screens; offline profiles for development only; Modrinth first and CurseForge behind its key; no CI. Read before proposing another language, a fork, a dependency on someone's server or a different UI stack.
+summary: Locked calls for Prism Rust, all made 2026-12-21 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; the UI toolkit picked by a measured Slint-or-iced spike; official-launcher screens; offline profiles only in dev builds and the dev CLI; Modrinth first and CurseForge behind its key; no CI. Read before proposing another language, a fork, a dependency on someone's server or a different UI stack.
 updated: 2026-12-21
 ---
 
@@ -62,7 +62,8 @@ Mojang's runtime manifest ([launching.md](launching.md)).
 
 Both draw natively and both can fall back to a CPU renderer, which old GPUs, virtual machines and
 broken drivers need. Brief 08 builds the same screen in each, measures it on Windows and Linux and
-picks by the rule it states ([ui-toolkit.md](ui-toolkit.md)).
+picks by the four-step rule in [ui-toolkit.md](ui-toolkit.md) (a gate, then Windows idle memory on the
+GPU, then on the CPU renderer, then exe size); the owner is told, not asked.
 
 - Rejected **egui**: no built-in CPU renderer.
 - Rejected **Tauri and Electron**: each runs a browser engine beside the launcher.
@@ -73,14 +74,20 @@ picks by the rule it states ([ui-toolkit.md](ui-toolkit.md)).
 The owner asked for a launcher "similar to the original one": a sidebar and a Play screen with an
 installation picker and a large Play button. Prism's ideas sit underneath; its look does not.
 
-## Offline profiles are for development only (2026-12-21)
+## Offline profiles in development builds only (2026-12-21, revisited the same day)
 
-Until sign-in lands, a launch without an account is a flag on the dev CLI, never in the app. Once
-sign-in exists, an offline profile is allowed only after a Microsoft account that owns the game has
-been added, as Prism does.
+The owner asked for a playable version early, and sign-in waits on Mojang's approval. So:
 
-- Rejected **an offline mode for everyone**: it plays the game without proof of purchase and puts the
-  Mojang approval at risk.
+- The dev CLI always has `launch --offline <name>`.
+- The app has an offline profile only in a **dev build**, made with the cargo feature `dev-offline`.
+  `cargo xtask dist` never enables it, so no release carries it. The owner's play-tests use dev builds.
+- In release builds, once sign-in exists, an offline profile is allowed only after a Microsoft account
+  that owns the game has been added, as Prism does.
+
+Rejected **an offline mode for everyone**: it plays the game without proof of purchase and puts the
+Mojang approval at risk. Rejected **no offline profile in the app until approval** (the first plan): the
+window couldn't start the game for days or weeks, against the owner's ask. Revisited after the plan
+review of 2026-12-21.
 
 ## Modrinth first, CurseForge behind its key (2026-12-21)
 

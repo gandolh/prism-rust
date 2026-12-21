@@ -10,7 +10,7 @@ Checked on 2026-12-21 against Modrinth's OpenAPI file (v2.7.0), the `.mrpack` fo
 ## Modrinth API basics
 
 - Base URL `https://api.modrinth.com/v2`. Reads need no token.
-- A uniquely identifying `User-Agent` is mandatory. Modrinth's own scale: `User-Agent: okhttp/4.9.3` is bad, `User-Agent: project_name` good, `User-Agent: github_username/project_name/1.56.0` better, the same plus a site or contact in brackets best. Ours is `PrismRust/<version> (+<repository URL>)`, both filled from `Cargo.toml` ([architecture.md](architecture.md)); the repository URL is the contact (its issues page), and no email or other personal contact goes in.
+- A uniquely identifying `User-Agent` is mandatory. Modrinth's own scale: `User-Agent: okhttp/4.9.3` is bad, `User-Agent: project_name` good, `User-Agent: github_username/project_name/1.56.0` better, the same plus a site or contact in brackets best. Ours is `PrismRust/<version>`, plus ` (+<contact>)` from the build-time variable `PRISM_RUST_UA_CONTACT`, which release builds set to the repository URL ([architecture.md](architecture.md)); no email or other personal contact goes in, and the repo commits no account name.
 - Rate limit: 300 requests a minute per IP, token or not (confirmed live: `X-Ratelimit-Limit: 300`). Headers `X-Ratelimit-Remaining` and `X-Ratelimit-Reset` (seconds); over the limit expect HTTP 429 (not observed). Batch endpoints exist so that a 200-mod installation costs one request, not 200.
 - A retired API version answers 410. List parameters (`ids`, `loaders`, `game_versions`, `facets`) are JSON arrays in the query string, URL-encoded, not comma lists.
 - Cache answers with their ETag and revalidate ([engineering.md](engineering.md)).
@@ -68,7 +68,7 @@ Modrinth replaced the per-project `client_side` and `server_side` with one `envi
 | `client_or_server`, `client_or_server_prefers_both` | install | install |
 | `unknown` | install | install, and say it is unknown |
 
-The table is our reading of the announcement; Prism uses the values only as search filters (client, server, both). It drives which mods a server gets when it is built from an installation or a pack (brief 24).
+The table is our reading of the announcement; Prism uses the values only as search filters (client, server, both). It drives which mods a server gets when it is built from an installation or a pack (brief 27).
 
 ## Updates by file hash
 
@@ -113,7 +113,7 @@ A zip with `modrinth.index.json` at its root, MIME type `application/x-modrinth-
 4. Extract `overrides/` into the game folder, then `client-overrides/` on top of it.
 5. Keep the index and the pack's version id with the installation, for a later pack update.
 
-A server built from a pack uses `env.server`, then `overrides/` and `server-overrides/` (brief 24).
+A server built from a pack uses `env.server`, then `overrides/` and `server-overrides/` (brief 27).
 
 ## Traps
 

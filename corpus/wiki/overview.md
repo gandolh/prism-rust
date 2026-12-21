@@ -16,7 +16,7 @@ players. Those are the main functions, and nothing beyond them gets built.
 
 ## What the player can do
 
-1. **Play vanilla.** Pick a Minecraft version, press Play. The launcher downloads the game, its
+1. **Play vanilla.** Pick a Minecraft version (1.7.10 and newer), press Play. The launcher downloads the game, its
    libraries, its assets and the right Java runtime from Mojang, and starts it.
 2. **Sign in** with the Microsoft account that owns the game, so online play works.
 3. **Keep separate installations.** Each installation is its own folder with its own worlds, mods,
@@ -54,7 +54,11 @@ best-effort.
 | Skins | Not in the owner's list; needs the approved sign-in anyway |
 | Importing Prism, MultiMC or other launchers' instances | Extra work; a player can re-create an installation or install the modpack again |
 | FTB, Technic and ATLauncher modpacks | Modrinth and CurseForge hold the popular packs |
+| Versions older than 1.7.10 (old alpha, beta, 1.0 to 1.6) | Legacy asset layouts and old launch formats for versions no modpack uses |
 | Forge older than 1.7.10, and LiteLoader | Too old for today's casual packs ([mod-loaders.md](mod-loaders.md)) |
+| Updating a modpack in place | A player reinstalls the new version as a new installation |
+| Per-mod metadata files (Prism's `.index`) | Updates are found by file hash ([mod-files.md](mod-files.md)) |
+| Friends outside the home network | Left for later by the owner on 2026-12-21; friends on the same network join |
 | Detecting a Java already on the computer | Mojang's own runtimes are the right version every time |
 | The launcher updating itself, a store, analytics | Not needed; the player downloads a new build |
 | Hosting in the cloud, a server panel for remote machines | The server runs on the player's own computer |

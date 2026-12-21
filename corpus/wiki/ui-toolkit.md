@@ -1,5 +1,5 @@
 ---
-summary: The facts brief 08 needs to pick Slint or iced, checked 2026-12-21 against the released Slint 1.19.1 and iced 0.14.0, with what each master branch changes. Cadence, license under GPL-3.0-only, GPU renderers and the CPU fallback (how to force it, and when each toolkit falls back by itself), platforms, HiDPI, accessibility, IME, async, theming, images, long lists, the published size and memory numbers, production users. Then the spike: the one screen both sketches build, and exactly how to measure memory, start time, size and CPU on Windows and Linux. Read before writing or running the spike, or when a UI brief leans on a toolkit capability.
+summary: The facts brief 08 needs to pick Slint or iced, checked 2026-12-21 against the released Slint 1.19.1 and iced 0.14.0, with what each master branch changes. Cadence, license under GPL-3.0-only, GPU renderers and the CPU fallback, platforms, HiDPI, accessibility, async, theming, images, long lists, published size and memory numbers, production users. Then the spike, trimmed to what runs on the development machine: the screen both sketches build, how to measure on Windows (deciding) and WSLg (recorded), and the four-step rule that picks. Read before writing or running the spike, or when a UI brief leans on a toolkit capability.
 updated: 2026-12-21
 ---
 
@@ -44,49 +44,64 @@ No like-for-like Slint and iced measurement turned up. The closest numbers don't
 
 ## The spike screen
 
-Both sketches build this screen with the same assets, font and window size.
+Trimmed on 2026-12-21 to what a builder can run on the development machine (Windows through WSL
+interop, Linux under WSLg) and to the screens in [overview.md](overview.md). Both sketches build this
+screen with the same assets, font and window size.
 
 - Window 1280 x 720, minimum 960 x 600, dark theme.
-- Sidebar, 220 px wide: the name as text, four items (Play, Installations, Mods, Servers), an account chip at the bottom. A click moves the highlight and changes the main area's title.
-- Hero: a bundled 1920 x 1080 JPEG of about 300 KB, no Mojang art (repo rule), scaled to cover its area, with a dark gradient at its foot.
-- Bottom bar: a version picker with 30 entries (releases, snapshots, three named installations), a 240 x 56 Play button, a progress bar with a status line ("Downloading assets 1,234 / 3,912") and a Cancel button.
-- News: a search field, then 6 cards in a scroll area, each a 160 x 90 thumbnail fetched over HTTP from a local test server, a title and a date.
-- One line of mixed scripts, "Ăîșț · Привет · こんにちは", to test the CPU renderer's text limit and font fallback. Bundle Noto Sans for Latin and Cyrillic; leave Japanese to the system's fallback and note what renders.
-- Play starts a fake 20-second job on a background Tokio runtime that sends 200 progress updates a second; the UI shows at most 15 a second. Cancel stops it.
-- Flags in both: `--renderer gpu|software`, `--exit-after-first-frame`, `--cycle-tabs N` (switch sidebar items N times, then idle). At start each sketch logs what it ended up with. Slint: `set_rendering_notifier` returns `Unsupported` on the software renderer and reports `NativeOpenGL` for FemtoVG. iced: `iced::system::information()` (feature `sysinfo`, so diagnostic builds only) gives `graphics_backend` and `graphics_adapter`; an adapter such as llvmpipe means a software GPU driver. For any build, the loaded modules name the driver: `(Get-Process <name>).Modules` on Windows (the vendor's GL or Vulkan driver, `d3d12.dll`, `vulkan-1.dll`), `/proc/<pid>/maps` on Linux (the vendor's libraries or Mesa's llvmpipe).
-- First frame: Slint's `Window::set_rendering_notifier` at `RenderingState::AfterRendering` works with FemtoVG and Skia, but the software renderer returns `Unsupported`; there, log the first event-loop turn after `show()`, an approximation. In iced, log the first message from `window::frames()`, sent on the redraw request just before drawing. Check each hook once per configuration against a 60 fps screen recording (ffmpeg's `gdigrab` on Windows, `x11grab` on X11).
+- Sidebar, 220 px wide: the name as text, six items (Play, Installations, Mods, Servers, Accounts,
+  Settings), an account chip at the bottom. A click moves the highlight and changes the main area's title.
+- Hero: a bundled 1920 x 1080 JPEG of about 300 KB, our own (no Mojang art), scaled to cover its area,
+  with a dark gradient at its foot.
+- Bottom bar: an installation picker with 30 entries, a 240 x 56 Play button, a progress bar with a status
+  line ("Downloading assets 1,234 / 3,912") and a Cancel button.
+- An installations list of 40 rows (icon, name, version, loader) in a scroll area, to exercise long lists.
+- One line of mixed scripts, "Ăîșț · Привет", with Noto Sans bundled.
+- Play starts a fake 20-second job on a background Tokio runtime that sends 200 progress updates a second;
+  the UI shows at most 15 a second. Cancel stops it.
+- Flags in both: `--renderer gpu|software`, `--exit-after-first-frame`. At start each sketch logs the
+  renderer it ended up with (Slint: `set_rendering_notifier` returns `Unsupported` on the software
+  renderer; iced: `iced::system::information()` in a diagnostic build). On Windows the loaded modules
+  (`(Get-Process <name>).Modules`) also name the driver.
+- First frame: Slint's `RenderingState::AfterRendering` (the software renderer: the first event-loop turn
+  after `show()`); iced's first `window::frames()` message.
 
 ## Builds
 
 - The release profile from [engineering.md](engineering.md), stripped.
-- Slint with its default features (FemtoVG and software), and a second build with only the software renderer.
-- iced with `wgpu`, `tiny-skia`, `image` and `tokio`, and a second build with only `tiny-skia`.
-- Windows builds with cargo-xwin and with the gnu target; record which ones build and run.
+- Slint with FemtoVG and software, iced with `wgpu`, `tiny-skia`, `image` and `tokio`.
+- Linux: the native target. First check whether each toolkit builds with no `-dev` packages (no sudo on
+  the development machine; winit loads X11 and Wayland with dlopen). A toolkit that needs a system
+  package names it, and the owner installs it before the spike goes on.
+- Windows: the route brief 04 established.
 
 ## How to measure
 
-Use one PC: Windows natively, and Linux in a real session (a live USB or a second install), not WSLg, whose Mesa D3D12 driver changes both memory use and the renderer picked. Label any WSLg number as such. Window at 1280 x 720 and 100% scale unless a row says otherwise, nothing else open. Five runs per configuration, report the median. On Windows, drop the first run after each new build, because Defender scans a new exe. Configurations: each toolkit, with GPU and with the CPU renderer forced, on Windows, Linux X11 and Linux Wayland.
+Windows numbers decide; WSLg numbers are recorded and labelled (its Mesa D3D12 driver changes both
+memory and the renderer picked). Window at 1280 x 720, 100% scale, nothing else open. Five runs per
+configuration, median reported; on Windows drop the first run after each new build (Defender scans a
+new exe). Run Windows builds from a folder on the Windows drive, not from the WSL share.
 
-| Metric | Windows | Linux |
+| Metric | Windows | Linux (WSLg) |
 |---|---|---|
-| Idle memory (headline) | Private Bytes, `(Get-Process <name>).PrivateMemorySize64`; also note Working Set, `WorkingSet64` | `Pss` and `Private_Dirty` from `/proc/<pid>/smaps_rollup`; also `Rss`, which published reports use |
-| When | 30 s after the first frame, window visible, no input | same |
-| After an hour | the same counters after 60 idle minutes, and after `--cycle-tabs 1000` plus 5 idle minutes; growth over 10% is a finding | same |
-| Cold start | process creation to first frame, logged by the app with `--exit-after-first-frame`; creation time from `GetProcessTimes`; after a reboot, or after emptying the standby list with Sysinternals RAMMap | the same log line, start time from `/proc/self/stat`, after `sync; echo 3 > /proc/sys/vm/drop_caches` as root |
-| Warm start | `hyperfine --warmup 2 "<exe> --exit-after-first-frame"` | same |
-| Binary size | bytes of the stripped exe, and of the exe zipped | same, zipped |
-| CPU at idle | CPU seconds over 10 idle minutes: `TotalProcessorTime` before and after, or `typeperf "\Process(<name>)\% Processor Time" -si 1 -sc 600` | `utime + stime` from `/proc/<pid>/stat` before and after, or `pidstat -u -p <pid> 1 600` |
-| CPU busy | the same over the 20-second fake job | same |
-| Window closed | memory with the window torn down and the process alive, as while the game runs (repo rule), then after reopening it | same |
-| CPU renderer | every row again with the CPU renderer forced, plus idle memory and busy CPU at 200% scale | same |
-| No usable GPU | a Windows VM without 3D acceleration and a Linux VM on llvmpipe (`LIBGL_ALWAYS_SOFTWARE=1` forces Mesa's software GL on real hardware too). Start with no flags, record what each toolkit picks, then force the CPU renderer | same |
+| Idle memory | Private Bytes, `(Get-Process <name>).PrivateMemorySize64`, 30 s after the first frame, no input | `Pss` from `/proc/<pid>/smaps_rollup` |
+| CPU renderer | idle memory again with `--renderer software` | same |
+| Start | process creation to the first-frame log line, with `--exit-after-first-frame` | same |
+| Binary size | bytes of the stripped exe | same |
+| Idle CPU | `TotalProcessorTime` before and after 10 idle minutes | `utime + stime` from `/proc/<pid>/stat` |
+| Window closed | memory with the window torn down and the process alive (as while the game runs) | same |
 
-## Checks before comparing numbers
+## The rule that picks
 
-- The forced CPU renderer starts and draws the whole screen on both systems.
-- With no flags, the app starts on the GPU-less VMs. If only the flag makes it start, Prism Rust needs its own fallback: catch the window error, restart with the CPU renderer and remember the choice.
-- The mixed-script line renders, and typing in the search field works with the Windows Japanese IME; any gap is noted.
-- Idle CPU stays under 1 CPU-second over 10 minutes, and the window stays responsive while progress floods in.
+1. **Gate.** A toolkit must build for Windows and Linux, start with the CPU renderer forced on both, draw
+   the whole screen, and stay under 1 CPU-second over 10 idle minutes. One that fails loses; if both
+   fail, the controller stops and reports.
+2. Lower Windows idle Private Bytes with the GPU renderer wins if it is more than 15% lower.
+3. Otherwise, lower Windows idle Private Bytes with the CPU renderer forced wins if more than 15% lower.
+4. Otherwise, the smaller stripped Windows exe wins.
+
+The builder records the numbers and the winner in [decisions.md](decisions.md) and closes the brief;
+the owner is told, not asked.
 
 ## Sources
 

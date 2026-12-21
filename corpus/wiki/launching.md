@@ -108,7 +108,7 @@ Spawn the runtime's `java` (`javaw.exe` on Windows) with the working directory s
 
 ## Logs and crash detection
 
-Show the parsed log events live; keep `logs/latest.log` as the game's own copy. Prism counts any non-zero exit code, or a kill by signal, as a crash. Also look for a `crash-reports/crash-*.txt` newer than the launch, and for `hs_err_pid*.log` in the game folder (a JVM crash, often out of memory). Show the newest such file. The game's exact exit codes are unverified.
+The launcher's window is gone while the game runs ([overview.md](overview.md)), so nothing shows the log live: keep reading the pipes into a capped file beside `logs/latest.log`, and show the tail after the game exits. Prism counts any non-zero exit code, or a kill by signal, as a crash. Also look for a `crash-reports/crash-*.txt` newer than the launch, and for `hs_err_pid*.log` in the game folder (a JVM crash, often out of memory). Show the newest such file. The game's exact exit codes are unverified.
 
 ## Offline development profile
 

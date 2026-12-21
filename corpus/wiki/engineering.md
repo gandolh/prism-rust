@@ -11,11 +11,11 @@ Versions come from crates.io on 2026-12-21; stable Rust is 1.100.1. "Unverified"
 
 ```text
 Cargo.toml            workspace: edition 2024, resolver 3, [workspace.dependencies], [workspace.lints]
-rust-toolchain.toml   pins the toolchain (channel = "1.100")
+rust-toolchain.toml   pins the toolchain (channel = "1.100.1")
 crates/core/          library, no UI: all launcher logic; async commands in, events out
 crates/app/           GUI binary; the only crate that links Slint or iced; thin view layer
 crates/cli/           dev CLI over core (install, launch, verify, sign-in); console subsystem
-xtask/                cargo xtask check | dist | fixtures
+xtask/                cargo xtask check | fast | fixtures | win | dist
 ```
 
 - Core modules: `paths` (data folder, portable mode), `net` (client, download engine), `meta` (manifest, version JSON, rules, asset index), `java`, `installation`, `loader`, `modplatform`, `auth`, `launch` (arguments, classpath, process), `server` (later), `task` (progress, cancel, events).
@@ -77,7 +77,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 
 | Inside the data folder | Holds |
 |---|---|
-| `settings.toml`, `accounts.json` | settings; the account list (tokens stay in the keyring) |
+| `settings.toml`, `accounts.toml` | settings; the account list (tokens stay in the keyring) |
 | `installations/<id>/` | `installation.toml` and the game folder, `minecraft/` |
 | `libraries/`, `assets/`, `versions/` | shared Mojang files in the official layout, so legacy asset modes work |
 | `runtimes/` | Java runtimes ([java-runtime.md](java-runtime.md)) |
@@ -142,7 +142,7 @@ opt-level = 2      # dependencies optimized: software rendering and hashing stay
 | Result | MSVC ABI, PDB symbols, what most Windows crates are tested on | GNU ABI, DWARF symbols that WinDbg can't read | MSVC ABI |
 | aws-lc-rs | its docs list clang under cargo-xwin as tested | needs NASM or its prebuilt NASM objects | NASM or prebuilt objects |
 
-- Recommended: cargo-xwin, with the Windows-side build as fallback. Whether each toolkit builds with each target is unverified; brief 07 and the spike record it. Avoid Slint's Skia renderer: its docs require MSVC 2022 and short `CARGO_HOME` and target paths on Windows.
+- Recommended: cargo-xwin, with the Windows-side build as fallback. Whether each toolkit builds with each target is unverified; brief 04 and the spike record it. Avoid Slint's Skia renderer: its docs require MSVC 2022 and short `CARGO_HOME` and target paths on Windows.
 - cargo-xwin runs tests only under wine; `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER` runs the exe from WSL. Measure from a folder on the Windows drive, not from the WSL share.
 - Embed an application manifest (longPathAware, per-monitor-v2 DPI awareness, Common-Controls 6, asInvoker), an icon and version info with `embed-resource` 3.0.12 in `build.rs`. Prism's application manifest (program_info/prismlauncher.manifest.in in its repo) is the model.
 

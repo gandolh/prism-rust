@@ -17,11 +17,11 @@ Checked on 2026-12-21 against Microsoft's identity platform docs, the Minecraft 
 | 5 | Entitlements | whether the account owns the game |
 | 6 | Minecraft profile | player UUID and name, or 404 |
 
-Every call is HTTPS with JSON except step 1, which is OAuth form posts. Make the base URLs configurable in debug builds so a local fake can answer all six (brief 12).
+Every call is HTTPS with JSON except step 1, which is OAuth form posts. Make the base URLs configurable in debug builds so a local fake can answer all six (brief 13).
 
 ## Step 1: Microsoft OAuth
 
-Endpoints live under `https://login.microsoftonline.com/consumers/oauth2/v2.0/`. The tenant must be `consumers`: the wiki says `XboxLive.signin` works only there. Scope: `XboxLive.signin offline_access`. The wiki requires `XboxLive.signin`; Microsoft returns a refresh token only for `offline_access`. Prism sends `XboxLive.SignIn XboxLive.offline_access` instead, which is proven in a shipped launcher; if the first real sign-in (brief 13) gets no `refresh_token`, switch to Prism's string. A public client sends no secret.
+Endpoints live under `https://login.microsoftonline.com/consumers/oauth2/v2.0/`. The tenant must be `consumers`: the wiki says `XboxLive.signin` works only there. Scope: `XboxLive.signin offline_access`. The wiki requires `XboxLive.signin`; Microsoft returns a refresh token only for `offline_access`. Prism sends `XboxLive.SignIn XboxLive.offline_access` instead, which is proven in a shipped launcher; if the first real sign-in (brief 15) gets no `refresh_token`, switch to Prism's string. A public client sends no secret.
 
 **Recommended: authorization code with PKCE on a loopback redirect.**
 
@@ -79,7 +79,7 @@ Steps 4 and 5 come in two pairs. Prism swapped the wiki's pair for its own in on
 - The wiki's login: POST `https://api.minecraftservices.com/authentication/login_with_xbox`, body `{"identityToken": "XBL3.0 x=<uhs>;<XSTS token>"}`. Reply: `username`, `roles`, `access_token` (a JWT), `token_type` `Bearer`, `expires_in` 86400.
 - Prism's login: POST `https://api.minecraftservices.com/launcher/login`, body `{"xtoken": "XBL3.0 x=<uhs>;<XSTS token>", "platform": "PC_LAUNCHER"}`. Prism reads `access_token`, `expires_in` and `username` from the reply.
 
-`username` is an internal id, not the player's name or UUID. Use one pair, never a mix (untested). Start with Prism's pair: a shipped, approved launcher uses it and adopted it for Game Pass. Keep the wiki's pair behind a switch, have the local fake answer both, and let the first real sign-in (brief 13) settle which stays. Until Mojang approves the client ID the login fails with 403 and `Invalid app registration, see https://aka.ms/AppRegInfo` (community-reported: Microsoft Q&A, CmlLib's docs).
+`username` is an internal id, not the player's name or UUID. Use one pair, never a mix (untested). Start with Prism's pair: a shipped, approved launcher uses it and adopted it for Game Pass. Keep the wiki's pair behind a switch, have the local fake answer both, and let the first real sign-in (brief 15) settle which stays. Until Mojang approves the client ID the login fails with 403 and `Invalid app registration, see https://aka.ms/AppRegInfo` (community-reported: Microsoft Q&A, CmlLib's docs).
 
 ## Step 5: entitlements
 
@@ -108,7 +108,7 @@ Refresh is POST form to `token` with `client_id`, `grant_type=refresh_token`, `r
 ## Storage and several accounts
 
 - The refresh token goes in the OS keyring, one entry per account, keyed by a random internal account id, never by email or gamertag. Never a file (repo rule).
-- Windows caps a credential's secret at 2,560 bytes (`CRED_MAX_CREDENTIAL_BLOB_SIZE`); a store that writes UTF-16 halves that to 1,280 characters. Microsoft doesn't document the refresh token's length: measure the first real one (brief 13) and split across numbered entries if needed.
+- Windows caps a credential's secret at 2,560 bytes (`CRED_MAX_CREDENTIAL_BLOB_SIZE`); a store that writes UTF-16 halves that to 1,280 characters. Microsoft doesn't document the refresh token's length: measure the first real one (brief 15) and split across numbered entries if needed.
 - Linux may have no Secret Service running (no GNOME Keyring or KWallet). Say so and keep the account in memory for that session only; never fall back to a file in silence.
 - The Minecraft token can stay in memory; one refresh per launcher start is a few HTTPS calls.
 - Non-secret data goes in an accounts file in the data folder: internal id, profile UUID and name, the client ID used, the ownership result and when it was checked (the offline rule needs it without a network), which account is the default.

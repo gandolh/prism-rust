@@ -25,9 +25,10 @@ None yet: brief 01 lays down the workspace and fills this section.
 - **No launcher libraries.** Everything Minecraft-specific is our own code. General crates (HTTP,
   JSON, zip, hashing, the UI toolkit) are fine; a new dependency is added to
   [corpus/wiki/engineering.md](corpus/wiki/engineering.md) with its reason.
-- **Offline profiles are for development only.** A launch without a Microsoft account exists behind
-  the dev CLI's flag until sign-in lands; after that, an offline profile is allowed only once a
-  Microsoft account that owns the game has been added (Prism's rule).
+- **Offline profiles live in development builds only.** The dev CLI has `launch --offline <name>`; the
+  app has one only when built with the `dev-offline` feature, which `cargo xtask dist` never enables.
+  In release builds, an offline profile is allowed only once a Microsoft account that owns the game has
+  been added (Prism's rule).
 - **Resource use is a feature.** The UI thread never blocks; the window is torn down while the game
   runs; no background work when idle.
 - **No CI.** Don't add GitHub Actions, runners or other GitHub-specific automation. Releases are built

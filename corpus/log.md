@@ -17,3 +17,14 @@
   warnings for paths that are prose.
 - **Next:** finish servers and prism-reference, review the spine, write the 27 briefs in three batches, review
   them, then push and sync the board. The owner says when to resume.
+
+## [2026-12-21] decision | The plan reworked after its review: offline in dev builds, 30 briefs
+
+A reviewer read the plan against the owner's request. Changes: the app gets an offline profile in dev
+builds (cargo feature `dev-offline`, never in a release) so the window plays before Mojang approves
+sign-in ([decisions.md](wiki/decisions.md), revisited); Windows builds move to brief 04; milestone 1
+covers 1.13 and newer, 1.7.10 to 1.12.2 gets brief 12, older versions are left out; sign-in, Forge and
+modded servers are split; joining your own server merges into the vanilla-server brief; per-mod
+metadata files and modpack updates are left out; the toolkit spike is trimmed to what runs here and
+gets its picking rule ([ui-toolkit.md](wiki/ui-toolkit.md)); the User-Agent commits no account name.
+The roadmap is now 30 briefs ([status.md](wiki/status.md)).

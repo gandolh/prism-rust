@@ -15,13 +15,13 @@ to a tunnel service or mod. The owner said on 2026-12-21 to leave it for later; 
 ## The Mojang approval
 
 Mojang reviews each new Azure app before it may call the Minecraft services API. Community reports
-put it at days to weeks, and a hobby project's approval isn't guaranteed. Brief 13 waits on it. If it
+put it at days to weeks, and a hobby project's approval isn't guaranteed. Brief 15 waits on it. If it
 never comes, the launcher can't offer online play, and the offline-profile rule
 ([decisions.md](decisions.md)) keeps it from playing at all without an owned account.
 
 ## The CurseForge key
 
-CurseForge approves keys for third-party launchers under its own terms. Briefs 21 and 22 wait on it.
+CurseForge approves keys for third-party launchers under its own terms. Briefs 24 and 25 wait on it.
 Without it, CurseForge packs stay out and Modrinth carries the mods.
 
 ## The toolkit
@@ -37,4 +37,4 @@ proves it works.
 ## Signing Windows builds
 
 Unsigned builds trip SmartScreen ("Windows protected your PC"). A certificate costs money every year.
-Brief 27 ships unsigned and says so in the README; signing waits for a reason.
+Brief 30 ships unsigned and says so in the README; signing waits for a reason.
