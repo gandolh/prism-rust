@@ -18,7 +18,7 @@ The terms that matter, quoted from the third-party terms:
 - The key "is non-transferable and may not be shared with any third party"; the developer "may not disclose the API Key to any third party". A shipped binary contains the key, as Prism's does. Forks and source builds must bring their own key.
 - Prohibited: "conceal your identity or geographic location when accessing the API, including accessing the API through a proxy server or VPN". We run no proxy; the launcher calls the API from the player's machine.
 - Prohibited: "save or cache any data obtained through the API or SDK". So CurseForge answers are not kept in the HTTP cache the way Modrinth's are; an installation keeps only the project and file ids it needs to update.
-- No use "in order build any product or service that competes, directly or indirectly, with CF". Prism, ATLauncher and other launchers hold keys, so launchers are evidently accepted, but this is worth naming in the application.
+- No use "in order build any product or service that competes, directly or indirectly, with CF". Prism holds a key, so launchers are evidently accepted, but this is worth naming in the application.
 - Above a usage quota CurseForge may require a written licence.
 
 Ask CurseForge, in the application, whether an open-source launcher that embeds the key in its release builds is acceptable; that is the owner's call to make and to send.
@@ -106,10 +106,10 @@ A CurseForge pack is a zip with `manifest.json`, an optional `modlist.html`, and
 
 1. `minecraft.modLoaders[].id` is `<loader>-<version>`, split at the first `-`: `forge`, `neoforge`, `fabric`, `quilt`. Use the one with `primary: true`. NeoForge ids for 1.20.1 may carry a `1.20.1-` prefix that Prism strips; Prism also drops trailing dots from the game version.
 2. `files[]` hold only ids. Resolve them in one `POST /v1/mods/files` call, then the projects in one `POST /v1/mods` call, and place each file by its project's class (mods, resource packs, shaders) as Prism does.
-3. `required` defaults to true; `false` entries are offered unticked.
+3. `required` defaults to true. Our rule, not checked against Prism: `false` entries are offered unticked.
 4. Download the files with a `downloadUrl`, verify the SHA-1 from `hashes`; the rest go through the steps in [Files the launcher may not download](#files-the-launcher-may-not-download).
 5. Extract the folder named by `overrides` (default `overrides`) into the game folder, checking every path stays inside it.
-6. Server packs: a pack file with `serverPackFileId` has a matching server zip; use it for the server (brief 24) rather than guessing sides, since CurseForge marks sides only through `Client` and `Server` in `gameVersions`.
+6. Server packs: a pack file with `serverPackFileId` points at a server file the author uploaded. Its layout was not checked here; brief 24 should look at a few before deciding between it and building the server from the client pack (CurseForge marks sides only through `Client` and `Server` in `gameVersions`).
 
 ## Traps
 
@@ -117,7 +117,7 @@ A CurseForge pack is a zip with `manifest.json`, an optional `modlist.html`, and
 2. Search pages hold at most 50 items (the docs' default and maximum) and `index + pageSize` may not pass 10,000, so deep paging stops there.
 3. A pack's game version can carry a trailing dot, and NeoForge loader ids a game-version prefix (Prism strips both). Normalise before comparing with Mojang's ids.
 4. The key must never reach a log line, a crash report or an error dialog, including inside a URL or a header dump.
-5. The fingerprint must run on the exact bytes on disk. A jar rewritten by another tool, or one with `.disabled` read after renaming, is still the same bytes; a re-zipped jar is not.
+5. The fingerprint is of the exact bytes on disk. A renamed jar, `.disabled` included, keeps its fingerprint; a jar rewritten or re-zipped by another tool does not.
 
 ## Sources
 

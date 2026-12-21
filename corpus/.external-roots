@@ -4,4 +4,4 @@ launcher libraries
 # The launcher's data folder and an installation's game folder:
 meta assets versions runtimes installations servers cache logs saves mods config resourcepacks shaderpacks crash-reports natives
 # Inside a jar, an installer or a modpack:
-META-INF maven data overrides client-overrides server-overrides
+META-INF maven data overrides client-overrides server-overrides .fabric

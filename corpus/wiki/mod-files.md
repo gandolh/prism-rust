@@ -63,7 +63,7 @@ A JSON array of mod objects, or an object `{"modListVersion": 2, "modList": [...
 
 ## Switching mods off and on
 
-A disabled mod keeps its file with `.disabled` appended: `sodium.jar` becomes `sodium.jar.disabled` ([glossary.md](glossary.md)). The loaders load only `.jar` files, so the rename is the whole switch.
+A disabled mod keeps its file with `.disabled` appended: `sodium.jar` becomes `sodium.jar.disabled` ([glossary.md](glossary.md)). Current loaders skip files that do not end in `.jar`, so the rename is the whole switch; old Forge is said to load `.zip` mods too, so check a 1.7.10 or 1.12.2 folder before relying on it there.
 
 - Enabling strips exactly the last `.disabled`. A file that is "disabled" without the suffix is an error, as in Prism.
 - Disabling when `x.jar.disabled` already exists: Prism picks a unique name. We refuse and show both files instead; two copies of one mod usually mean a mistake.
@@ -113,4 +113,3 @@ Recommendation: write the same files. A game folder copied from Prism then keeps
 - Prism Launcher source (commit 4ecd732, 2026-12-20): `launcher/minecraft/mod/tasks/LocalModParseTask.cpp`, `launcher/minecraft/mod/Resource.cpp`, `launcher/minecraft/mod/ResourceFolderModel.h`, `launcher/modplatform/packwiz/Packwiz.cpp`, `launcher/minecraft/PackProfile.cpp`, and its packwiz test data (`screenshot-to-clipboard-fabric.pw.toml`).
 - Fabric wiki, `fabric.mod.json` specification; Quilt RFC 0002, `quilt.mod.json`.
 - Forge documentation (mods.toml, `clientSideOnly`) and NeoForge documentation (`neoforge.mods.toml`, dependency `type`).
-- packwiz documentation, `.pw.toml` format.
