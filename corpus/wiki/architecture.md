@@ -29,48 +29,62 @@ a toolkit, and the toolkit stays swappable.
 
 | Module (in `crates/core/src/`) | Holds | Brief |
 |---|---|---|
-| `paths.rs`, `settings.rs`, `error.rs`, `lock.rs` | data folder and portable mode, `settings.toml`, error kinds, the one-launcher lock | 01 |
-| `task.rs`, `net/` (`client.rs`, `download.rs`, `files_cache.rs`), `endpoints.rs`, `build_info.rs` | jobs, progress, cancel; the HTTP client, the User-Agent and the download engine; base URLs; build-time values | 02 |
+| `paths.rs`, `settings.rs`, `error.rs`, `lock.rs` | data folder and portable mode, `settings.toml`, error kinds and their player words (`ErrorKind::sentence()`, the one copy both binaries print), the one-launcher lock | 01 |
+| `task.rs`, `net/` (`client.rs`, `download.rs`, `verify.rs`), `endpoints.rs`, `build_info.rs` | jobs, progress, cancel and every job `Stage` (`InstallingLoader` included, so no later brief edits `task.rs`); the HTTP client, the User-Agent and the download engine; base URLs; build-time values | 02 |
 | `platform.rs`, `meta/` (`manifest.rs`, `version.rs`, `rules.rs`, `merge.rs`, `cache.rs`) | `Platform { os, arch }` passed as a value (never `cfg!`, so Linux tests cover Windows); Mojang's manifest, version JSON, rules, `inheritsFrom` merge, cached metadata | 03 |
 | `install/` (`plan.rs`, `libraries.rs`, `natives.rs`, `assets.rs`, `client_jar.rs`, `logging.rs`) | everything a version needs on disk | 05 (1.13 and newer), 12 (1.7.10 to 1.12.2) |
 | `java/` (`index.rs`, `manifest.rs`, `install.rs`) | Mojang's Java runtimes | 06 |
-| `launch/` (`args.rs`, `classpath.rs`, `offline.rs`, `process.rs`, `game_log.rs`) | arguments, classpath, the offline profile, spawning, reading the game's output | 07 (legacy arguments: 12) |
-| `installation/` (`model.rs`, `store.rs`) | installations and their components | 10 |
+| `launch/` (`mod.rs`, `args.rs`, `classpath.rs`, `offline.rs`, `process.rs`, `game_log.rs`) | the launch job and `LaunchProfile`, arguments, classpath, the offline profile (`offline_uuid`), spawning, reading the game's output | 07 (legacy arguments: 12) |
+| `installation/` (`model.rs`, `store.rs`, `resolve.rs`, `memory.rs`); the running-game registry in `launch/` (`mod.rs`) | installations and their components; `launch::is_running(installation_id)`, set at spawn and cleared when `wait()` returns | 10 |
 | `launch/crash.rs` | crash detection and the plain-words reason | 11 |
 | `auth/` (`msa.rs`, `xbox.rs`, `minecraft.rs`, `chain.rs`) | the sign-in chain | 13 |
-| `auth/accounts.rs`, `auth/secret_store.rs` | the account list, the keyring, the offline rule | 14 |
+| `auth/accounts.rs`, `auth/secret_store.rs` | the account list, the keyring, the offline rule, the refresh before a launch, token masking (the Accounts screen is the app's, brief 35) | 14 |
 | `loader/` (`mod.rs`, `fabric_like.rs`) | loader components; Fabric and Quilt | 16 |
 | `mods/` (`jar_meta.rs`, `folder.rs`) | reading mod jars, enabling and disabling | 17 |
-| `modplatform/modrinth/` (`api.rs`, `install.rs`) | Modrinth search and mod installs | 18 |
+| `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | Modrinth search and mod installs; the files cache, so a mod file downloads once | 18 |
 | `modplatform/modrinth/mrpack.rs` | Modrinth modpacks | 19 |
-| `loader/forge/` (`installer.rs`, `processors.rs`) | Forge 1.17 and newer and every NeoForge (installer spec 1) | 20 |
+| `loader/forge/` (`installer.rs`, `processors.rs`) | installing Forge 1.17 and newer and every NeoForge (installer spec 1): version lists, the installer, the processors and their marker | 20 |
+| `launch/args.rs`, `launch/classpath.rs`, `launch/process.rs` (changes only) | playing Forge and NeoForge: loader placeholders, the vanilla jar under the merged name, the `@argfile` on Windows | 31 |
 | `loader/forge/spec0.rs` | Forge 1.13 to 1.16.5 | 21 |
 | `loader/forge/legacy.rs` | Forge 1.7.10 to 1.12.2 (both 1.12.2 formats) | 22 |
 | `modplatform/modrinth/updates.rs` | mod updates by file hash | 23 |
 | `modplatform/curseforge/` (`api.rs`, `murmur2.rs`, `install.rs`) | CurseForge mods | 24 |
 | `modplatform/curseforge/pack.rs` | CurseForge modpacks | 25 |
-| `server/` (`model.rs`, `store.rs`, `properties.rs`, `eula.rs`, `process.rs`, `console.rs`, `lan.rs`) | local vanilla servers, joining one, the LAN address | 26 |
+| `server/` (`model.rs`, `store.rs`, `properties.rs`, `eula.rs`, `process.rs`, `console.rs`) | local vanilla servers: files, the EULA, start and stop, the console, ports | 26 |
+| `server/lan.rs`; `JoinTarget` in `launch/args.rs` | the LAN address; joining a server from the launcher | 32 |
 | `server/loaders.rs`, `server/mods.rs` | Fabric and Quilt servers, server-side mods | 27 |
-| `server/forge.rs` | Forge and NeoForge servers | 28 |
+| `server/forge.rs` | Forge 1.17 and newer and NeoForge servers (installer spec 1) | 28 |
+| `server/forge_legacy.rs` | Forge servers 1.7.10 to 1.16.5 (spec 0 and the legacy format) | 33 |
+| `server/crash.rs` | why a modded server won't start, and the mod to switch off | 34 |
 | `server/players.rs`, `profiles.rs` | whitelist, operators, bans; name to UUID | 29 |
 
 A brief that needs a module another brief owns may call it and add tests through it, but changes its
 public API only when its own brief says so.
 
+A brief may add the `mod` line for each module it creates to the parent module (`lib.rs`, or a
+`mod.rs` another brief owns), and its own dependency lines to a crate's `Cargo.toml`, the workspace
+`Cargo.toml` and `Cargo.lock`. Each new dependency still needs its row in
+[engineering.md](engineering.md), so a brief that adds one owns that row.
+
 ## The app
 
 `crates/app/src/` holds `main.rs` (one Tokio runtime with two worker threads, then the toolkit's event
-loop), `messages.rs` (every sentence a player reads, in one place), one file per screen under
-`screens/` (play, installations, mods, servers, accounts, settings, about) and the toolkit glue that
-brief 08 picks. The app never decides a Minecraft rule; it calls core and shows what core reports.
+loop), `messages.rs` (the app's own sentences; error-kind words come from core's `Error::sentence()`,
+and core's warnings arrive as text), one file per screen under `screens/` (play, installations, mods,
+servers, accounts, settings, about) and the toolkit glue that brief 08 picks. The Accounts screen is
+brief 35's. The app never decides a Minecraft rule; it calls core and shows what core reports.
 
 ## Jobs
 
 Every slow operation (install, launch, update, server start) is a job:
 
 - The caller gets a `JobHandle { id, progress, events, cancel }`: `progress` is a `watch` with the latest
-  snapshot (stage, files and bytes done and total), `events` a bounded channel of things that must
-  arrive (warnings, log lines, finished, failed), `cancel` a `CancellationToken`.
+  snapshot (stage, files and bytes done and total), `events` a bounded channel (warnings, log lines,
+  finished, failed), `cancel` a `CancellationToken`. Warnings and log lines go out with `try_send` and
+  are dropped and counted when the channel is full; finished and failed always arrive. Whoever holds
+  `events` drains it.
+- `Stage` is one closed enum in `task.rs` (`Preparing`, `Verifying`, `Downloading`, `DownloadingGame`,
+  `DownloadingJava`, `InstallingLoader(name)`, `Starting`); the app gives each one words.
 - The UI reads `progress` 10 to 15 times a second; it never sees per-file events.
 - Cancel leaves no partial file and no half-written state file.
 - Blocking work (hashing a large file, unzipping, scanning a folder, a keyring call) runs in
@@ -124,7 +138,9 @@ enables ([decisions.md](decisions.md)).
 ## Checks
 
 - `cargo xtask check`: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo test --workspace`, `cargo deny check`. Run before every commit that ends a brief.
+  `cargo test --workspace`, `cargo deny check`; from brief 09, clippy and the tests again with `-p
+  prism-rust --features dev-offline`, so the dev-only code stays checked. Run before every commit that
+  ends a brief.
 - `cargo xtask fast`: fmt and clippy only, for commits mid-brief.
 - Live tests that reach the real services carry `#[ignore]`; a brief's acceptance names the ones to
   run with `cargo test -- --ignored <name>`.

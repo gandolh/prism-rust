@@ -11,7 +11,7 @@
 Brief 01 left the workspace, the data folder, error kinds and safe writes. This brief adds the job model
 (progress, events, cancel), one HTTP client with the launcher's User-Agent, every base URL, the build-time
 values, and the download engine: bounded parallel downloads, hashing while streaming, a rename only after
-the hash matches, retries, resume for big files, and the content cache for mod files. At the end a hidden
+the hash matches, retries and resume for big files. At the end a hidden
 dev CLI command downloads a real file from Mojang and checks it. The player sees nothing yet; every
 install after this runs through it.
 
@@ -27,10 +27,15 @@ receiving), `launcher/ExponentialSeries.h`, `launcher/tasks/ConcurrentTask.cpp`,
 ## Decisions
 
 - **Jobs** (`task.rs`): `JobId(u64)`; `Progress { stage, files_done, files_total, bytes_done, bytes_total }`;
-  `Stage` `Preparing`, `Verifying`, `Downloading`, `DownloadingGame`, `DownloadingJava`, `Starting`, so
-  briefs 05 to 07 need no edit here (not `#[non_exhaustive]`: brief 09 matches every stage); `JobEvent { Warning(String), Log(String), Finished,
-  Failed { kind, message } }`; `JobContext { progress: watch::Sender, events: mpsc::Sender (capacity 256,
-  `send().await`), cancel: CancellationToken }`; `spawn_job(handle, |ctx| async move { .. }) -> JobHandle<T>`
+  `Stage` `Preparing`, `Verifying`, `Downloading`, `DownloadingGame`, `DownloadingJava`,
+  `InstallingLoader(&'static str)` (the loader's display name, for brief 16), `Starting`, so no later brief
+  edits `task.rs` (not `#[non_exhaustive]`: brief 09 matches every stage); `JobEvent { Warning(String),
+  Log(String), Finished, Failed { kind, message } }`; `JobContext { progress: watch::Sender, events:
+  mpsc::Sender (capacity 256), cancel: CancellationToken }`. `Warning` and `Log` go out with `try_send`:
+  when the channel is full they are dropped and counted, and the count is logged when the job ends.
+  `Finished` and `Failed` use `send().await`. A send error (receiver gone) is ignored. Whoever holds
+  `events` drains it: the dev CLI's progress loop prints each event; the app's job reader is brief 09's.
+  `spawn_job(handle, |ctx| async move { .. }) -> JobHandle<T>`
   with `id`, `progress` (a `watch::Receiver`), `events`, `cancel` and `wait(self) -> Result<T, Error>`. A
   panic inside a job is Other ("the job stopped unexpectedly") plus a `Failed` event; the process stays up.
   Progress moves with `send_modify` per chunk: cheap, and readers poll it.
@@ -57,16 +62,21 @@ receiving), `launcher/ExponentialSeries.h`, `launcher/tasks/ConcurrentTask.cpp`,
   `read_timeout` 30 s, no total timeout; both settable for tests. Methods: `get_bytes`, `get_json::<T>`,
   `get_conditional(url, etag, last_modified) -> Fresh { bytes, etag, last_modified } | NotModified` (brief
   03's metadata cache uses it), and the streaming call the engine uses. Every URL goes through `resolve`.
-- **Error mapping**, one function in `client.rs`: DNS and connect failures and timeouts are Offline; 5xx
-  after retries, and 404 or 403 on every URL, are ServerDown with the URL in the detail; a rustls
-  certificate error of expired or not yet valid, found by walking `source()` and downcasting to
-  `rustls::Error`, is ClockWrong (so `rustls`, already in the tree through reqwest, becomes a direct
-  dependency at the same version, with an engineering.md row); file errors go through `ErrorKind::from_io`.
+- **Error mapping**, one function in `client.rs` taking `&(dyn std::error::Error + 'static)`: DNS and
+  connect failures and timeouts are Offline; 5xx after retries, and 404 or 403 on every URL, are
+  ServerDown with the URL in the detail; file errors go through `ErrorKind::from_io`. ClockWrong: walk
+  `source()`, and at each link that downcasts to `std::io::Error` also downcast its `get_ref()` to
+  `rustls::Error` (tokio-rustls wraps TLS failures as `io::Error::new(InvalidData, rustls::Error)`, and
+  `io::Error::source()` skips the wrapped error itself). `InvalidCertificate` with `CertificateError::Expired`,
+  `ExpiredContext { .. }`, `NotValidYet` or `NotValidYetContext { .. }` is ClockWrong. So `rustls`, already
+  in the tree through reqwest, becomes a direct dependency at the same version, with an engineering.md row.
 - **Engine** (`crates/core/src/net/download.rs`): `download(client, items, options, ctx) -> Result<DownloadReport, Error>`;
-  `DownloadItem { urls: Vec<Url>, dest, size: Option<u64>, hash: Option<Hash>, executable: bool,
-  use_files_cache: bool }`; `Hash::Sha1([u8; 20]) | Hash::Sha512([u8; 64])`; `DownloadOptions { concurrency
-  (settings, 1 to 16), verify: Quick | Full, stage, retry_delays (0.5, 2 and 8 s), resume_threshold (8 MiB) }`;
-  `DownloadReport { files_checked, files_downloaded, bytes_downloaded }`.
+  `DownloadItem { urls: Vec<Url>, dest, size: Option<u64>, hash: Option<Hash>, executable: bool }`;
+  `Hash::Sha1([u8; 20]) | Hash::Sha512([u8; 64])`; `DownloadOptions { concurrency (settings, 1 to 16),
+  verify: Quick | Full, stage, retry_delays (0.5, 2 and 8 s), resume_threshold (8 MiB) }`;
+  `DownloadReport { files_checked, files_downloaded, bytes_downloaded }`. Callers build items with
+  `DownloadItem::new(urls, dest)` and setters (`size`, `hash`, `executable`), never a struct literal, so
+  brief 18 adds a field without editing them.
 - **Planning pass:** items are deduped by `dest` (one dest with two hashes is Other: a bug). Quick skips a
   file whose size matches and whose (path, size, mtime) is in the verify index; a file present but not in
   the index is hashed once and kept if it matches. Full rehashes everything ("repair"). Hashing runs in
@@ -88,19 +98,19 @@ receiving), `launcher/ExponentialSeries.h`, `launcher/tasks/ConcurrentTask.cpp`,
 - **Cancel:** checked at every await; a cancelled job returns Cancelled with no temp file beside any
   destination and no half-written state file. A part over 8 MiB stays in `cache/partial/` for resume;
   that folder is cache, safe to delete.
-- **Files cache** (`crates/core/src/net/files_cache.rs`): `cache/files/<algo>/<first two hex>/<hash>`. With
-  `use_files_cache`, the engine hard-links (same volume) or copies from it instead of downloading, and
-  stores each new download there. Nothing sets it until the Modrinth briefs.
+- **No files cache here:** brief 18, its first user, adds `crates/core/src/net/files_cache.rs`, a
+  `use_files_cache` field on `DownloadItem` and the engine's hook for it.
 - **aws-lc-sys** builds with this machine's `cc` (gcc, no CMake, no NASM). If its build asks for CMake, use
   CMake's official Linux release tarball unpacked under the home folder, on `PATH` for the build only, and
   write that into engineering.md. If it still fails, stop and report; don't switch the crypto provider.
-- **Dev CLI:** hidden `download <url> <sha1> [--to <path>]`, printing progress once a second and the result.
-  It exists to test the engine against real servers.
+- **Dev CLI:** hidden `download <url> <sha1> [--to <path>]`, saving to `--to` or else the current folder
+  under the URL's file name, printing progress once a second and the result. It exists to test the
+  engine against real servers.
 
 ## Files you OWN
 
 - `crates/core/src/task.rs`, `crates/core/src/build_info.rs`, `crates/core/src/endpoints.rs`, `crates/core/src/net/`
-  (`mod.rs`, `client.rs`, `download.rs`, `verify.rs`, `files_cache.rs`), their tests; `crates/core/Cargo.toml`;
+  (`mod.rs`, `client.rs`, `download.rs`, `verify.rs`), their tests; `crates/core/Cargo.toml`;
   the module lines in `crates/core/src/lib.rs`
 - `crates/cli/src/cmd/download.rs` and its line in `crates/cli/src/main.rs`
 - Root `Cargo.toml` (`[workspace.dependencies]` only), `Cargo.lock`
@@ -126,8 +136,11 @@ Brief 01's modules (beyond the module lines), `xtask/`, `LICENSE`, `README.md`, 
    and leaves the destination folder empty; Quick makes no request for a file already in the index
    (`expect(0)`); Full replaces a damaged file; requests in flight never exceed the setting; the
    User-Agent with and without a contact; strict endpoints refuse an unlisted host; `resolve` rewrites a
-   piston-data URL to the mock; a refused connection is Offline; a constructed expired-certificate error
-   is ClockWrong.
+   piston-data URL to the mock; a refused connection is Offline; ClockWrong on the real chain's shape (an
+   outer error whose source is `io::Error::new(InvalidData, ..)` wrapping `rustls::Error::InvalidCertificate`
+   with `Expired`, then with `NotValidYetContext`), and the same rustls error without the `io::Error` layer;
+   a job whose receiver is dropped runs to the end; 300 warnings to a slow reader drop some, count them,
+   and `Finished` still arrives.
 
 ## Acceptance
 

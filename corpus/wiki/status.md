@@ -1,18 +1,21 @@
 ---
-summary: Where Prism Rust stands and the order to build it in, as of 2026-12-21. No code yet; 30 briefs filed in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15), mods, loaders and modpacks (16-25), a local server with players (26-29) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; what can run in parallel; the owner's steps. Read before picking the next brief.
+summary: Where Prism Rust stands and the order to build it in, as of 2026-12-21. No code yet; 35 briefs filed in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
 updated: 2026-12-21
 ---
 
 # Status
 
 **2026-12-21:** the repo holds the README, the license and this corpus. No code. Every brief below is
-filed; none is built. A brief starts only when everything in its "Needs" column is in `done/`. Briefs
-whose needs are met may run side by side when they own different crates (08 beside 05 to 07, for
-example), one builder per crate.
+filed; none is built. A brief starts only when everything in its "Needs" column is in `done/`.
+Builders run one at a time in this repo: they share one checkout on main, and several briefs own the
+same status, log and wiki pages.
 
 The plan was reviewed against the owner's request on 2026-12-21 and reworked: Windows builds moved to
 04, milestone 1 covers 1.13 and newer, the offline profile reaches dev builds of the app so the
-window can play before Mojang approves sign-in, and the large briefs were split.
+window can play before Mojang approves sign-in, and the large briefs were split. A second review, of
+briefs 16 to 30, split four more the same day: 20, 26, 27 and 28 each gave part of their scope to the
+new briefs 31 to 34. A review of briefs 01 to 15 split 14 the same day: its Accounts screen became
+brief 35. Numbers follow the filing order; the tables below follow the build order.
 
 ## Milestone 1: vanilla 1.13 and newer from the dev CLI
 
@@ -22,7 +25,7 @@ vanilla version.
 | # | Brief | Scope | Needs |
 |---|---|---|---|
 | 01 | Workspace, quality gates and the data folder | Cargo workspace (core, dev CLI, app stub, xtask), toolchain 1.100.1, lints, `cargo xtask check`, data folder, settings, lock, logging | |
-| 02 | The HTTP client and the download engine | One client and User-Agent, endpoints, jobs with progress and cancel, bounded parallel downloads, hash then rename, retries, resume, the files cache | 01 |
+| 02 | The HTTP client and the download engine | One client and User-Agent, endpoints, jobs with progress and cancel, bounded parallel downloads, hash then rename, retries, resume | 01 |
 | 03 | Versions, version files and rules | `Platform`, Mojang's manifest, version JSON, rules, `inheritsFrom` merge, cached metadata, fixtures, `versions` in the dev CLI | 02 |
 | 04 | Windows builds from this machine | A route that needs no sudo, time-boxed; the dev CLI built for Windows runs `versions` on Windows through interop | 03 |
 | 05 | Game files for 1.13 and newer | Client jar, libraries, both natives styles, assets, logging config; `install` in the dev CLI | 03 |
@@ -44,8 +47,9 @@ vanilla version.
 | # | Brief | Scope | Needs |
 |---|---|---|---|
 | 13 | The sign-in chain against a local fake | Microsoft (PKCE on loopback, device code fallback), Xbox, XSTS, Minecraft login, entitlements, profile, refresh; every step against a fake; `sign-in` in the dev CLI | 02 |
-| 14 | Accounts, the keyring and the offline rule | The Accounts screen, several accounts, refresh tokens in the OS keyring (checked on Windows), the release offline rule | 09, 13 |
-| 15 | First real sign-in and online play *(blocked)* | The approved client ID, a real sign-in, a join on an online-mode server | 14, Mojang's approval |
+| 14 | Accounts and the keyring | Several accounts, refresh tokens in the OS keyring (checked on Windows), the release offline rule, the refresh before a launch with the offline fallback, token masking; `accounts` in the dev CLI | 09, 13 |
+| 35 | The Accounts screen | The Accounts screen, the sign-in dialog (browser and code), the sidebar chip; offline profiles move from the Play screen to the Accounts list | 09, 14 |
+| 15 | First real sign-in and online play *(blocked)* | The approved client ID, a real sign-in, a join on an online-mode server (a local one through 32, if it is done) | 14, 35, Mojang's approval |
 
 ## Milestone 4: mods
 
@@ -53,11 +57,12 @@ vanilla version.
 |---|---|---|---|
 | 16 | Fabric and Quilt | Loader components, profile merge, choosing a loader for an installation, launch | 10 |
 | 17 | The Mods screen | List mods from their jar metadata, switch on and off, remove, add from a file | 16 |
-| 18 | Mods from Modrinth | Search filtered to the installation, install with required dependencies | 17 |
+| 18 | Mods from Modrinth | Search filtered to the installation, install with required dependencies; the files cache in the download engine | 17 |
 | 19 | Modrinth modpacks | Browse and install `.mrpack` as a new installation, or open a file; a pack needing a loader not built yet says so | 18 |
-| 20 | Forge 1.17+ and NeoForge | Installer spec 1: run the processors in the client, launch; Forge's support link | 16 |
-| 21 | Forge 1.13 to 1.16.5 | Installer spec 0 with processors | 20 |
-| 22 | Forge 1.7.10 to 1.12.2 | The legacy installer format and late 1.12.2's spec 0 without processors; launchwrapper | 12, 21 |
+| 20 | Installing Forge and NeoForge | Installer spec 1 (Forge 1.17+, every NeoForge): version lists, the installer, the processors and their done marker; `loaders install` in the dev CLI | 16 |
+| 31 | Playing Forge and NeoForge | Launch changes (loader placeholders, the vanilla jar's name, the `@argfile`), Forge and NeoForge in the loader choice with Forge's support link; plays on Linux (WSLg) and Windows | 20 |
+| 21 | Forge 1.13 to 1.16.5 | Installer spec 0 with processors | 31 |
+| 22 | Forge 1.7.10 to 1.12.2 | The legacy installer format and late 1.12.2's spec 0 without processors; launchwrapper | 12, 21, 31 |
 | 23 | Mod updates from Modrinth | Find updates by file hash, update one or all | 19 |
 | 24 | CurseForge mods *(blocked)* | Search and install, the manual-download list | 18, the CurseForge key |
 | 25 | CurseForge modpacks *(blocked)* | Install a pack zip as a new installation | 19, 24 |
@@ -66,10 +71,13 @@ vanilla version.
 
 | # | Brief | Scope | Needs |
 |---|---|---|---|
-| 26 | A vanilla server, and playing on it | Create, the player's own EULA click, basic properties, start and stop, console, join from the launcher, the address friends on the network use | 10 |
-| 27 | Fabric and Quilt servers with mods | Loader servers, mods from an installation or a `.mrpack`, client-only mods left out | 19, 26 |
-| 28 | Forge and NeoForge servers | Installer processors on the server side, legacy Forge servers | 22, 27 |
-| 29 | Managing players | Whitelist (on by default since 26.3), operators, bans, kicks; names to UUIDs | 26 |
+| 26 | A vanilla server from the dev CLI | Create, the owner's own EULA acceptance, properties, Log4Shell arguments, start and stop in the foreground with the console, ports | 10 |
+| 32 | The Servers screen and joining | The Servers screen, the properties form and console view, join from the launcher, the address friends on the network use, the firewall note | 09, 10, 26 |
+| 27 | Fabric and Quilt servers with mods | Loader servers, mods from an installation or a `.mrpack`, client-only mods left out | 19, 26, 32 |
+| 28 | Forge and NeoForge servers, 1.17 and newer | Installer spec 1 on the server side: Forge 1.17+ and every NeoForge, 1.20.1 included | 27, 31 |
+| 33 | Forge servers, 1.7.10 to 1.16.5 | Spec 0 and the legacy installer format on the server side | 21, 22, 28 |
+| 34 | When a modded server won't start | Read the crash, name the client-only mod and offer to switch it off, for Fabric, Quilt, Forge and NeoForge | 27, 33 |
+| 29 | Managing players | Whitelist (on by default since 26.3), operators, bans, kicks; names to UUIDs | 26, 32 |
 
 Friends from outside the home network: left for later by the owner (2026-12-21), a blocked todo
 ([open-questions.md](open-questions.md)).
@@ -86,6 +94,13 @@ Friends from outside the home network: left for later by the owner (2026-12-21),
   CurseForge API key, asking whether an open-source launcher may ship it inside release builds
   ([mod-platforms-curseforge.md](mod-platforms-curseforge.md)). Both take days to weeks.
 - **When each arrives:** tell the controller, which unblocks brief 15 or briefs 24 and 25.
-- **After briefs 07, 09, 12, 22 and 26:** play once on the Windows PC (a dev build) and say how it felt.
-  Brief 26's first real server start needs the owner's own click on Mojang's EULA.
+- **After briefs 07, 09, 12, 22 and 32:** play once on the Windows PC (a dev build) and say how it felt.
+- **Mojang's EULA for servers:** builders never accept it. After brief 26, the owner makes a vanilla
+  scratch server with the dev CLI and accepts the EULA for it themselves (`server accept-eula`); briefs
+  32 and 29 use it. Before brief 34, the owner does the same for a Fabric and a Forge scratch server.
+  Each brief's Owner steps say how.
+- **Before brief 04:** say whether the owner agrees to the license for Microsoft's MSVC CRT and Windows
+  SDK, which cargo-xwin accepts on their behalf; without a yes the brief takes the other route.
+- **Before briefs 07, 09 to 12 and 35:** the controller tells the owner first, since their Windows checks
+  open Minecraft, with sound, on the owner's desktop.
 - **If brief 04 finds no route without admin rights:** install rustup on Windows (the brief says how).

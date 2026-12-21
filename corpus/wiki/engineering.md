@@ -40,6 +40,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Config | `toml` 1.2.3, MIT/Apache | settings and installation files a player may open | YAML (`serde_yaml` unmaintained), RON |
 | Platform folders | `dirs` 7.0.0, MIT/Apache | XDG on Linux, Known Folders on Windows; we append the app folder | `directories` 6.0.0 (adds org and `data` levels on Windows; last release 2025-01) |
 | Logging | `tracing` 0.1.45, `tracing-subscriber` 0.3.24, `tracing-appender` 0.2.6, MIT | a span per job; non-blocking rolling file | `log` with `env_logger` (no spans) |
+| Time zones | none | the game's output lines are kept without a time; the game's own `logs/latest.log` keeps its times | `jiff`, `chrono` with a zone database (a crate for one log format) |
 | Errors | `thiserror` 2.0.21 in core, `anyhow` 1.0.105 in binaries | typed kinds core can map to plain words; context chains at the edges | `snafu`, `eyre`, `miette` |
 | Token storage | `keyring` 4.2.0, MIT/Apache, default `v1` feature | Credential Manager, Keychain, Secret Service over zbus (no libdbus) | `keyring-core` 1.1.0 plus store crates (same code, more wiring) |
 | Processes | `tokio::process` for the game; `process-wrap` 11.1.0, MIT/Apache, for servers | async pipes and reaping; job objects and process groups kill a whole tree | `command-group` 5.0.1 (2023, the watchexec project's older crate) |
@@ -55,7 +56,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 ## Keeping the UI thread free
 
 - `main` builds one runtime: `Builder::new_multi_thread().worker_threads(2).enable_all()`. Slint's docs advise against `#[tokio::main]`.
-- Core's API is the same for either toolkit. Commands go in (`install`, `launch`, `cancel(job)`); each job returns a `JobId`, takes a `CancellationToken` and reports on two channels: a `watch` with the latest snapshot (stage, files and bytes done and total) and a bounded `mpsc` for events that must arrive (log lines, warnings, finished, failed).
+- Core's API is the same for either toolkit. Commands go in (`install`, `launch`, `cancel(job)`); each job returns a `JobId`, takes a `CancellationToken` and reports on two channels: a `watch` with the latest snapshot (stage, files and bytes done and total) and a bounded `mpsc` for events (log lines, warnings, finished, failed): log lines and warnings are dropped and counted when it is full, finished and failed always arrive.
 - The UI reads the `watch` 10 to 15 times a second while a job runs, so 4,000 small asset files cause 15 redraws a second, not 4,000.
 - Slint: callbacks call `handle.spawn(...)`; results come back through `Weak::upgrade_in_event_loop` or `slint::invoke_from_event_loop`; a `slint::Timer` polls progress. Decode images on a worker into a `SharedPixelBuffer`, because `Image` isn't `Send` in 1.19.1.
 - iced: turn on its `tokio` feature; feed the event stream to `Task::run` or `Task::sip`; `Task::abortable()` stops it, and the app also fires the token so core deletes partial files.
@@ -68,7 +69,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 - Each body streams into `NamedTempFile::new_in(dest_dir)` while the hasher updates per chunk. Size and hash must match before `persist`, a rename inside one folder and so one volume. On mismatch, delete, retry once, then fail as a corrupted download.
 - Retries: 3 more attempts after 0.5 s, 2 s and 8 s, with jitter, for connect errors, timeouts, 5xx and 429 (honour `Retry-After`). 404 and 403 move to the next URL, never retry. Prism's defaults are 2 retries and a 15 s request timeout.
 - Timeouts: connect 10 s, `read_timeout` 30 s, no total timeout (Java runtimes are large).
-- Resume only files over 8 MiB: `cache/partial/<hash>.part`; rehash the part, send `Range: bytes=N-`, accept only 206. Finished downloads of mods and modpacks stay in `cache/files/<algo>/<xx>/<hash>`, so reinstalling or updating a modpack reuses them.
+- Resume only files over 8 MiB: `cache/partial/<hash>.part`; rehash the part, send `Range: bytes=N-`, accept only 206. Finished downloads of mods and modpacks stay in `cache/files/<algo>/<xx>/<hash>` (the files cache, added with the first Modrinth brief), so reinstalling or updating a modpack reuses them.
 - API JSON (version manifest, Modrinth) is cached with its ETag and Last-Modified and revalidated. With no network the cached copy wins, so installations already downloaded still launch.
 
 ## Data folder
@@ -95,8 +96,8 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 
 ## Errors a player can act on
 
-- Core errors are `thiserror` enums with a `kind()`: Offline, ServerDown, ClockWrong, DiskFull, NoPermission, FileInUse, Corrupted, GameRunning. The app maps each kind to one sentence on what happened, one on what to do, and a "Copy details" button with the chain and the log path.
-- Map OS codes in one place: ENOSPC and ERROR_DISK_FULL; EACCES and ERROR_ACCESS_DENIED (mention antivirus and Controlled Folder Access); ERROR_SHARING_VIOLATION (the game or a scanner holds the file). All player-facing strings live in one module of the app.
+- Core errors are `thiserror` enums with a `kind()`: Offline, ServerDown, ClockWrong, DiskFull, NoPermission, FileInUse, Corrupted, GameRunning. Core's `ErrorKind::sentence()` gives each kind one sentence on what happened and one on what to do; the dev CLI prints it, and the app shows it with a "Copy details" button holding the chain and the log path.
+- Map OS codes in one place: ENOSPC and ERROR_DISK_FULL; EACCES and ERROR_ACCESS_DENIED (mention antivirus and Controlled Folder Access); ERROR_SHARING_VIOLATION (the game or a scanner holds the file). Error-kind words live once, in core's `error.rs`; each binary keeps its other sentences in its own `messages.rs`.
 - A panic hook writes a crash file and shows a dialog. With `panic = "unwind"` a panic inside a job becomes a `JoinError`, so the job fails and the launcher stays up.
 
 ## Tests
@@ -115,6 +116,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 - `cargo clippy --workspace --all-targets -- -D warnings`, with `[workspace.lints]`: `clippy::all` deny; `unwrap_used`, `expect_used`, `dbg_macro`, `todo` warn (tests may unwrap); `print_stdout` in core.
 - `#![forbid(unsafe_code)]` in core and cli. The app may need a few Win32 calls (`AttachConsole` for `--verbose`): one `sys` module, `#[allow(unsafe_code)]`, a SAFETY comment on each block. At workspace level use `deny`, since `forbid` can't be relaxed.
 - `cargo test --workspace`.
+- Clippy and the tests again with `-p prism-rust --features dev-offline`, so the dev-only code that release builds leave out still compiles and lints.
 - `cargo deny check` (cargo-deny 0.22.3, needs Rust 1.95): advisories, licenses, bans (duplicates warn), sources (crates.io only). It covers cargo-audit 0.23.0's job, so skip that. Allow MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, ISC, BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, MPL-2.0, CC0-1.0, MIT-0, Unlicense, CDLA-Permissive-2.0 and GPL-3.0-only (one of Slint's options).
 - MSRV: `rust-toolchain.toml` and the workspace `rust-version` say the same release; bump on purpose when a dependency needs it. Slint 1.19.1 needs 1.95, iced 0.14.0 needs 1.88.
 

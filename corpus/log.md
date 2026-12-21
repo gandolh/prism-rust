@@ -36,3 +36,16 @@ Thirty briefs filed in the order of [status.md](wiki/status.md): 01 to 14, 16 to
 key) in `briefs/blocked/`. Milestone 1 (01 to 07) ends with vanilla playable from one dev CLI command;
 brief 09 adds the window. The server research gained the Log4Shell fixes old vanilla servers need
 ([servers.md](wiki/servers.md)). Two reviewers read the briefs next.
+
+## [2026-12-21] decision | The briefs reviewed: fixes applied, 35 briefs
+
+Two reviewers read briefs 01 to 15 and 16 to 30 against the research pages, Prism's code and live
+answers. Fixed: Fabric and Quilt answer "no loader for this version" with 400 and 404, not an empty
+list; Quilt libraries carry no hash; NeoForge for 1.20.1 writes its args file under
+`net/neoforged/forge`; the clock-wrong check had to look inside `io::Error`; a runtime in use can't be
+swapped on Windows; the dev CLI drives a server from one foreground process; the error sentences live
+in core. Split for size: 20 and 31 (installing and playing Forge), 26 and 32 (the server core and its
+screen), 28 and 33 (modern and old Forge servers), 34 (a modded server that won't start), 14 and 35
+(accounts core and the Accounts screen). Joining your own server keeps the window-closes rule; the
+player adds friends from the game's chat as the server's operator. Builders run one at a time in this
+repo. The roadmap is now 35 briefs ([status.md](wiki/status.md)).

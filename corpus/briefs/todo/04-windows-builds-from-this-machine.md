@@ -26,13 +26,14 @@ there to read.
 
 - **Order and time box:** route A, then route B, each limited to two hours of attempts, counted from its
   first install step. A route that hasn't produced a working `versions` run on Windows inside its two hours
-  has failed; write down how far it got and why it stopped.
+  has failed; write down how far it got and why it stopped. Route A runs only if the controller's dispatch
+  message says the owner agreed to Microsoft's license (Owner steps); without that answer, start at route B.
 - **Route A, cargo-xwin** for `x86_64-pc-windows-msvc`: LLVM from the newest official release tarball for
   Linux x64 on the llvm-project GitHub releases page, unpacked in a folder under the home folder; xtask puts
   its `bin` on `PATH` for the build only (no shell profile edits). `cargo install --locked cargo-xwin`;
   `rustup target add x86_64-pc-windows-msvc` (per user, inside the pinned toolchain). cargo-xwin downloads
-  the MSVC CRT and the Windows SDK into its cache under Microsoft's license, as its README says; record that
-  in engineering.md. If aws-lc-sys asks for NASM, set `AWS_LC_SYS_PREBUILT_NASM=1` (its prebuilt objects); if
+  the MSVC CRT and the Windows SDK into its cache and accepts Microsoft's license for them on the owner's
+  behalf, as its README says: that is why the owner agrees first. Record it in engineering.md. If aws-lc-sys asks for NASM, set `AWS_LC_SYS_PREBUILT_NASM=1` (its prebuilt objects); if
   it asks for CMake, use CMake's official Linux tarball unpacked under the home folder.
 - **Route B, building on Windows** from a copy of the repo on the Windows drive. rustup per user: fetch
   `rustup-init.exe` from rustup's official site with PowerShell, run `rustup-init.exe -y --profile minimal
@@ -85,9 +86,9 @@ llvm-mingw folder.
 
 ## What to do
 
-1. Route A: LLVM tarball, cargo-xwin, the target; `cargo xwin build --target x86_64-pc-windows-msvc -p
+1. Route A, if the owner agreed: LLVM tarball, cargo-xwin, the target; `cargo xwin build --target x86_64-pc-windows-msvc -p
    prism-rust-cli -p prism-rust`. Copy the cli exe to the dev folder by hand and run `versions` through interop.
-2. Only if route A failed inside its two hours: route B as above.
+2. Route B as above, only if route A failed inside its two hours or the owner didn't agree.
 3. Write `cargo xtask win` and `cargo xtask win test` around the route that works.
 4. Run brief 01's and 03's tests on Windows; fix only what Windows-only code breaks.
 5. Write engineering.md's Windows section: replace the comparison table's guesses with what happened, and
@@ -106,6 +107,10 @@ llvm-mingw folder.
 - [ ] `bash corpus/lint.sh` passes.
 
 ## Owner steps
+
+Before the builder session: the controller asks the owner whether they agree to the license for
+Microsoft's MSVC CRT and Windows SDK, which cargo-xwin accepts on their behalf when it downloads them
+(route A). The answer goes in the dispatch message; without a yes, the builder takes route B.
 
 Only if both routes fail. In PowerShell on the Windows PC (the first command shows Microsoft's installer and
 asks for admin rights):

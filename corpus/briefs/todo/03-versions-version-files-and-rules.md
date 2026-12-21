@@ -46,7 +46,8 @@ rest; ours checks every condition), `launcher/meta/BaseEntity.cpp` (load from ca
 - **Manifest** (`crates/core/src/meta/manifest.rs`): `VersionManifest { latest, versions: Vec<ManifestEntry { id, kind, url,
   time, release_time, sha1 }> }`, `VersionType { Release, Snapshot, OldBeta, OldAlpha, Other(String) }`.
 - **Support** comes from the manifest alone, so every computer prints the same list: `ManifestEntry::support()
-  -> Playable | Later | Never`. Playable: a release or snapshot whose `releaseTime` is not older than
+  -> VersionSupport`, an enum `Playable | Later | Never` (named so brief 16's `loader::Support` stays
+  apart). Playable: a release or snapshot whose `releaseTime` is not older than
   17w43a's (2017-10-25T14:43:50+00:00, the first version JSON with `arguments`; checked on 2026-12-21
   against all 936 JSONs, no exception). Later: a release or snapshot older than that but not older than
   1.7.10. Never: old alpha, old beta and anything older than 1.7.10. Brief 12 turns Later into Playable in
@@ -68,17 +69,18 @@ rest; ours checks every condition), `launcher/meta/BaseEntity.cpp` (load from ca
   old JSONs); with no network an existing file is used as is, so installed versions start offline. Writes go
   through `fs::write_atomic` in `spawn_blocking`. Brief 06 reuses `CachedJson` for the runtime index.
 - **Version ids** may hold spaces (`1.14 Pre-Release 1`); an id that is empty, `.` or `..`, or holds `/`, `\`,
-  `:` or a control character is refused as Corrupted ("Mojang's version list has an entry Prism Rust can't
-  store."). An unknown id is Invalid: "Minecraft <id> isn't in Mojang's version list."
+  `:` or a control character is left out of the list with a warning, and refused as Corrupted only when
+  asked for by id ("Mojang's version list has an entry Prism Rust can't store."); none exists today. An
+  unknown id is Invalid: "Minecraft <id> isn't in Mojang's version list."
 - **Fixtures:** `cargo xtask fixtures` (`xtask/src/fixtures.rs`, using core's client, so one HTTP stack)
   records all of milestone 1's metadata into `crates/core/tests/fixtures/`, so briefs 05 and 06 don't touch
-  xtask while brief 04 edits it. It writes: the manifest trimmed to the ids below, the `latest` entries and
-  the entries `support()`'s tests name (17w43a, 1.7.9, b1.7.3, rd-132211); version
+  xtask while brief 04 edits it. It writes: `version_manifest_v2.json` whole (metadata only, about 283 KB
+  on 2026-12-21), so every `support()` test, brief 12's included, has the real list; version
   JSONs byte for byte as served (their sha1 must match) for 1.7.10, 1.12.2, 1.13, 1.14 Pre-Release 1, 1.16.5,
   1.18.2, 1.19, 1.20.1, 1.21.1 and 26.4.1; 26.4.1's asset index trimmed to 50 objects; the Java runtime index
   whole; the runtime manifests of Linux `java-runtime-epsilon`, Linux `jre-legacy` and windows-x64
   `java-runtime-epsilon`, each trimmed to 40 `file` entries (at least one with `lzma`, one without, one
-  `executable`), 10 `link` entries and the `directory` entries above the kept paths. Metadata only, never a
+  `executable`), up to 10 `link` entries and the `directory` entries above the kept paths. Metadata only, never a
   jar or an asset. Ids are pinned, so a re-record changes contents, not names; the xtask prints which files
   changed. A trimmed file no longer matches Mojang's listed sha1: tests that need one compute it. Tests
   load fixtures with `include_str!` and `include_bytes!`, so a test binary run on Windows (brief 04)
@@ -122,7 +124,8 @@ Briefs 01 and 02's modules (beyond module lines), `LICENSE`, `README.md`, the ot
    - Merge: library dedupe by `group:artifact` plus classifier, argument order, `mainClass` from the child.
    - Cache with `wiremock` through `Endpoints::mock`: 200 then 304 keeps the file; a version JSON whose sha1
      changed in the manifest is fetched again; a failing server falls back to the cached file with a
-     warning; no cache and no server is Offline; a refused id.
+     warning; no cache and no server is Offline; an id with `/` left out of the list with a warning and
+     refused as Corrupted when asked for.
 
 ## Acceptance
 

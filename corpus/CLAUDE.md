@@ -33,6 +33,8 @@ corpus/
   outcome note added at move time; after that the file is not edited. Work undone later moves to
   `briefs/superseded/` with a one-line note on top. Work waiting on an outside condition sits in
   `blocked/` with a `**Blocked by:**` line under its title.
+- Outcome notes and committed captures replace the home folder with `~` and the Windows profile
+  folder with `%LOCALAPPDATA%` (or `%USERPROFILE%`).
 - Build briefs in the order of [wiki/status.md](wiki/status.md), not by number alone.
 - Each finished brief gets a `log.md` entry and updates `wiki/status.md`. Durable findings and
   decisions get a wiki page; a research page a brief proved wrong is corrected in the same commit.

@@ -10,10 +10,11 @@
 
 Online play needs a Microsoft account that owns the game. The chain is six calls, Microsoft, Xbox
 Live, XSTS, the Minecraft login, entitlements and the profile, laid out exactly in
-[sign-in.md](../../wiki/sign-in.md). No client ID exists yet: the owner has registered the Azure app
-and waits for Mojang's approval ([overview.md](../../wiki/overview.md)). So this brief builds the whole
-chain in core and proves every step and every refusal against a local fake. Brief 14 puts it behind
-the Accounts screen; brief 15 makes the first real sign-in once Mojang approves. There is no UI here.
+[sign-in.md](../../wiki/sign-in.md). The owner has yet to register the Azure app and send Mojang's
+form; no client ID is available to builders ([overview.md](../../wiki/overview.md)). So this brief builds
+the whole chain in core and proves every step and every refusal against a local fake. Brief 14 adds
+accounts and the keyring on top of it, brief 35 the Accounts screen; brief 15 makes the first real
+sign-in once Mojang approves. There is no UI here.
 
 Brief 02 left the HTTP client, `BuildInfo` with `msa_client_id` (read by `option_env!`), and
 `Endpoints` with the Microsoft login, Xbox user, XSTS and Minecraft services hosts, plus
@@ -50,7 +51,8 @@ take Prism's client ID.
   cached). Every success returns `SignedIn { profile { uuid, name }, minecraft_token, expires_at,
   refresh_token, client_id }`; the caller saves the rotated refresh token at once (brief 14).
 - Tokens live in a `Secret` newtype whose `Debug` and `Display` print `<redacted>`; reading one takes
-  an explicit `expose()`. No tracing field ever holds one.
+  an explicit `expose()`. No tracing field ever holds one. `SignedIn`'s `Debug` prints its client ID as
+  `<redacted>` too.
 - 429: honour `Retry-After`, otherwise wait from 10 s, doubling; give up after 3 retries or a minute
   in all (Prism's numbers).
 - Errors, `auth::Error` with a `kind()`: `NotAvailable`, `AppNotRegistered` (step 1's `invalid_client`
@@ -58,10 +60,11 @@ take Prism's client ID.
   `CodeExpired`, `Xbox(refusal)` with one variant per XErr in sign-in.md and `Other(code)`,
   `AppNotApproved` (step 4's 403 "Invalid app registration"), `NotOwned`, `NoProfileName` (404),
   `RateLimited`, `SignInAgain` (`invalid_grant`), `ServiceDown` (5xx, timeouts), `Offline`, and
-  `Protocol` for a bad `state`, a `uhs` mismatch or an unreadable reply. It is the auth module's own
+  `Protocol` for a bad `state`, a `uhs` mismatch, device code's `bad_verification_code` (Microsoft
+  doesn't know the device code we sent) or an unreadable reply. It is the auth module's own
   enum, converted into brief 01's `Error` with an existing `ErrorKind` (`Offline`, `ServerDown`,
-  `Cancelled`, `Unsupported`, `Other`) where a caller needs one; no new `ErrorKind`, so the app's
-  exhaustive tables don't change. Player sentences are brief 14's.
+  `Cancelled`, `Unsupported`, `Other`) where a caller needs one; no new `ErrorKind`, so
+  `ErrorKind::sentence()` doesn't change. Player sentences are brief 35's.
 - New crates: `getrandom` 0.4.4 and `base64` 0.23.1 (both MIT OR Apache-2.0) for the verifier and
   `state`, and reqwest's `form` feature for the form posts.
 - The dev CLI: `sign-in [--login-api launcher|xbox]` runs device code, prints Microsoft's instruction,
@@ -105,13 +108,15 @@ launches), `xtask/`, `LICENSE`, `README.md`.
    - Browser flow end to end: `open_url` hands the URL to the test, which reads `redirect_uri` and
      `state` and sends the browser's `GET /?code=...&state=...` to the listener; a wrong `state` and
      `error=access_denied` each fail; a request for `/favicon.ico` is ignored.
-   - Device code: pending, `slow_down`, success; `authorization_declined`; `expired_token`.
+   - Device code: pending, `slow_down`, success; `authorization_declined`; `expired_token`;
+     `bad_verification_code` is `Protocol`.
    - Every XErr in sign-in.md's table, and an unknown one; the 403 with "Invalid app registration";
      not owned (empty `items`, and items without `product_minecraft`); 404 profile; a `uhs`
      mismatch; 429 with `Retry-After` then success; 429 four times; 500; `invalid_grant` on refresh;
      refresh rotating the token.
    - Both login pairs.
-   - `format!("{:?}")` of `SignedIn` and of every error holds none of the fake's token strings.
+   - `format!("{:?}")` of `SignedIn` and of every error holds none of the fake's token strings and not
+     the made-up client ID.
 4. The CLI command and its test: run the built binary with `--services` and `--client-id` against the
    fake; stdout holds the profile name and the length line and none of the fake's tokens. Without a
    client ID it prints "Sign-in isn't available in this build." and exits non-zero.

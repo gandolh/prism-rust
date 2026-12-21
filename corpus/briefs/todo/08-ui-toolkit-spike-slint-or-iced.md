@@ -16,13 +16,13 @@ screen"), the builds, how to measure, and the four-step rule. This brief runs th
 records the result; the owner is told the winner, not asked. Brief 09 builds the app on the winner.
 
 Brief 01 left the workspace and `cargo xtask check`; brief 04 left the Windows route, `cargo xtask
-win`, and the way to run a Windows binary through WSL interop. Briefs 05 to 07 may be running at the
-same time in `crates/`: this brief stays out of it. Prism has nothing to read here: its UI is Qt.
+win`, and the way to run a Windows binary through WSL interop. This brief stays out of `crates/`.
+Prism has nothing to read here: its UI is Qt.
 
 ## Decisions
 
-- ui-toolkit.md's screen, builds, measurements and rule apply as written. Only what the page leaves
-  open is settled here.
+- ui-toolkit.md's screen, builds, measurements and rule apply as written, except the WSLg runs below.
+  Only what the page leaves open is settled here.
 - The sketches are standalone crates, `spikes/slint/` and `spikes/iced/`, outside the workspace
   members: each `Cargo.toml` has an empty `[workspace]` table, so the root `Cargo.toml` stays as it
   is. Both build into `target/spikes/` (`--target-dir`), which the root `.gitignore` already covers.
@@ -45,9 +45,10 @@ same time in `crates/`: this brief stays out of it. Prism has nothing to read he
     stay, hold 30 s (the window-closed reading), then open a new window and log a second first-frame
     line. Brief 09 tears the window down during play and opens it again, so the winner must manage it:
     if it can't, stop and report.
-- Runs: five per configuration with the median, as the page says, except idle CPU. Ten idle minutes
-  run once per toolkit and renderer, the four processes side by side on one system: each reads its
-  own CPU time, and the gate is a threshold, not a ranking.
+- Runs, two exceptions to the page's "How to measure": on Windows five per configuration with the
+  median, as the page says; under WSLg one run per configuration (recorded, not deciding) and no
+  window-closed reading. Idle CPU: ten idle minutes once per toolkit and renderer, the four processes
+  side by side on one system: each reads its own CPU time, and the gate is a threshold, not a ranking.
 - Windows runs start through `powershell.exe` from brief 04's Windows dev folder, never from the WSL
   share.
 - The result goes in decisions.md's toolkit entry: the table of medians (Windows deciding, WSLg
@@ -81,9 +82,10 @@ same time in `crates/`: this brief stays out of it. Prism has nothing to read he
    Cancel stops it. Each sketch logs the renderer it ended up with and its first frame, as the page says.
 3. Build both on Linux (the `-dev` check), run them under WSLg with each renderer, take the
    screenshots, and read them.
-4. Build both for Windows, copy them to the Windows drive, take the screenshots there, then measure:
-   idle Private Bytes (GPU, then the CPU renderer forced), start, stripped exe size, idle CPU over 10
-   minutes, and memory with the window closed. Then the same set under WSLg (`Pss`, `utime + stime`).
+4. Build both for Windows, copy them to the Windows drive, take the screenshots there, then measure
+   with nothing else open: idle Private Bytes (GPU, then the CPU renderer forced), start, stripped exe
+   size, idle CPU over 10 minutes, and memory with the window closed. Then one run of each under WSLg
+   (`Pss`, `utime + stime`), without the window-closed reading.
 5. Apply the rule: the gate, then GPU Private Bytes (over 15% lower wins), then CPU-renderer Private
    Bytes (over 15%), then exe size. If both fail the gate, stop and report with the numbers.
 6. Record the result, delete the loser's sketch, update the pages you own.
@@ -93,7 +95,8 @@ same time in `crates/`: this brief stays out of it. Prism has nothing to read he
 - [ ] Both sketches build on Linux with no `-dev` packages, or the brief stopped with the owner step.
 - [ ] Both build for Windows through `cargo xtask win`, or the failure is recorded as a gate loss.
 - [ ] Screenshots of each sketch with each renderer, on Windows and under WSLg, show the whole screen;
-      their paths are in the outcome note (scratch, not committed).
+      their paths are in the outcome note (scratch, not committed), the home folder written as `~` and
+      the Windows profile folder as `%LOCALAPPDATA%` or `%USERPROFILE%`.
 - [ ] decisions.md holds the table of medians, the gate per toolkit, the deciding step and the winner.
 - [ ] The winner's sketch reopened its window after `--close-window-after`, per its second
       first-frame line on Windows.

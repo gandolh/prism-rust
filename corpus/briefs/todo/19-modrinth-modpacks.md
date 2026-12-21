@@ -10,7 +10,7 @@
 
 After brief 18 a player can add Modrinth mods one by one. Most casual players want a whole pack. This brief lets them
 browse Modrinth's modpacks, or open a `.mrpack` file, and install one as a new installation, ready for Play. Packs for
-Forge and NeoForge start working when briefs 20 to 22 land, with no change here.
+Forge and NeoForge start working when briefs 31, 21 and 22 turn their loaders on, with no change here.
 
 Read [mod-platforms.md](../../wiki/mod-platforms.md) (the `.mrpack` format and "Installing a pack"; follow it exactly
 except where a decision below says otherwise), [engineering.md](../../wiki/engineering.md) (zip-slip, installation
@@ -33,7 +33,7 @@ dependency refusal), `launcher/InstanceTask.cpp` and `launcher/InstanceImportTas
 - `dependencies` keys map to loaders: `fabric-loader` Fabric, `quilt-loader` Quilt, `forge` Forge, `neoforge`
   NeoForge, each with the pack's exact loader version (a Forge value with a leading `<minecraft>-` loses it). An
   unknown key, or two loader keys, refuse the pack and name the key.
-- Whether the loader can be installed is brief 16's `loader::support()` and nothing else. From the browser, the pack
+- Whether the loader can be installed is brief 16's `loader::support(kind, Side::Client, game)` and nothing else. From the browser, the pack
   version's `loaders` and `game_versions` are checked before the `.mrpack` downloads; the index is checked again after
   reading it (a file opened from disk has only that check). `NotYet` stops before any mod downloads and before any
   folder is made. This brief never lists Forge versions or ranges itself.
@@ -51,12 +51,14 @@ dependency refusal), `launcher/InstanceTask.cpp` and `launcher/InstanceImportTas
 - Name: the pack's `name`, with " (2)" and so on when taken. Memory: the default from settings.
 - The game, its Java runtime and the loader install on first Play, as for any installation (brief 16). The pack
   install downloads only the pack's files.
-- The `.mrpack` and its mods download with `use_files_cache` on in brief 02's engine, so installing the same pack
+- The `.mrpack` and its mods download with `use_files_cache` on (brief 18's files cache), so installing the same pack
   again reuses them.
 - Pack files go straight to their `path` (the pack decides), not through brief 17's duplicate checks.
 
 ## Files you OWN
 
+- The `mod mrpack;` line in brief 18's `crates/core/src/modplatform/modrinth/mod.rs` (architecture.md: a brief
+  registers its own modules).
 - `crates/core/src/modplatform/modrinth/mrpack.rs` (new), its tests, recorded fixtures under
   `crates/core/tests/fixtures/modrinth/` (a modpack search answer and a pack's versions, recorded through `xtask/src/fixtures.rs`); test `.mrpack` files are built
   in the tests.
@@ -64,7 +66,8 @@ dependency refusal), `launcher/InstanceTask.cpp` and `launcher/InstanceImportTas
   screen in `crates/app/src/screens/installations.rs`, this brief's sentences in `crates/app/src/messages.rs`.
 - In `crates/cli/src/`: a new `modpack` command (`search <text>`, `install <slug> [--version <id>]`, `open <file>`,
   `--optional <file path>` to tick one, `--allow-host <host>`).
-- `corpus/wiki/mod-platforms.md`, `corpus/wiki/status.md`, `corpus/log.md`.
+- `corpus/wiki/mod-platforms.md`, `corpus/wiki/architecture.md` (add `modpacks` to the app's screen files),
+  `corpus/wiki/status.md`, `corpus/log.md`.
 
 ## Files you must NOT touch
 

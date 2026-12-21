@@ -34,6 +34,7 @@ offline UUID, line 284).
   (03), `java::ensure` (06), `install::install` (05) with a `RuleContext` whose platform is the runtime's
   `runtime_platform` and `os_version()`, build the command, prepare natives, spawn (`Stage::Starting`).
   `RunningGame { pid, output_path, wait() -> GameExit }`. The dev CLI is a thin caller, so the app can't drift.
+  `profile` is a `LaunchProfile` enum with one variant, `Offline { name }`; brief 14 adds the account one.
 - **Modern `arguments` only**; a version with only `minecraftArguments` is refused as in brief 05 (brief 12
   adds the legacy format).
 - **Arguments** (`crates/core/src/launch/args.rs`): evaluate rules with every feature false. Each array element (or
@@ -54,8 +55,8 @@ offline UUID, line 284).
   Windows a command line over 32,000 characters is refused (Invalid: "This installation's command line is too
   long for Windows."); `@argfile` comes with the loader brief that needs it.
 - **Offline profile** (`crates/core/src/launch/offline.rs`): a name has 3 to 16 of `A-Z`, `a-z`, `0-9` and `_` (Invalid: "A player
-  name has 3 to 16 letters, digits or underscores."); the UUID is the MD5 of `OfflinePlayer:<name>` (`md-5`)
-  through `uuid::Builder::from_md5_bytes`, never `Uuid::new_v3`. It fills `auth_player_name`, `auth_uuid`
+  name has 3 to 16 letters, digits or underscores."); `launch::offline::offline_uuid(name) -> Uuid` is the MD5
+  of `OfflinePlayer:<name>` (`md-5`) through `uuid::Builder::from_md5_bytes`, never `Uuid::new_v3`. It fills `auth_player_name`, `auth_uuid`
   (32 hex digits), `auth_access_token` `0`, `auth_session` `-`, `user_type` `offline`, `user_properties` `{}`.
 - **Game folder:** no installations exist until brief 10, so the dev CLI uses `dev-games/<version id>/` in the
   data folder (one per version: a world opened by a newer version can't go back), `--game-dir` overriding.
@@ -70,8 +71,9 @@ offline UUID, line 284).
   console child. The exit comes from waiting on the process, never from EOF (a child of the game may hold
   the pipes open).
 - **Output** (`crates/core/src/launch/game_log.rs`): each pipe is read line by line on its own task. The log config makes the
-  game print `log4j:Event` XML; each event becomes one plain line, `[HH:MM:SS] [thread/LEVEL]: message`,
-  throwable included; other lines pass through. Written to `logs/launcher-output.log` in the game folder,
+  game print `log4j:Event` XML; each event becomes one plain line, `[thread/LEVEL]: message`, throwable
+  included, with no time (the game's own `logs/latest.log` keeps times; no time-zone crate); other lines
+  pass through. Written to `logs/launcher-output.log` in the game folder,
   rotated once to `launcher-output.log.1` at 10 MiB, so the tail is always kept. A small hand-written parser;
   no XML crate.
 - **Exit words:** 0 is "The game closed normally."; anything else, or a signal, is "The game stopped with an
@@ -147,7 +149,9 @@ is used as is); `LICENSE`.
 
 ## Owner steps
 
-After the controller says brief 07 is built, play once on the Windows PC. In PowerShell:
-`& "$env:LOCALAPPDATA\PrismRustDev\prism-rust-cli.exe" launch <current release> --offline <a name>`.
-Make a world, play a minute, quit, and tell the controller how it felt: how long it took to start, whether a
-console window appeared, anything odd.
+- Before the run: the controller tells the owner that the Windows check opens Minecraft, with sound, on
+  their desktop for about two minutes.
+- After the controller says brief 07 is built, play once on the Windows PC. In PowerShell:
+  `& "$env:LOCALAPPDATA\PrismRustDev\prism-rust-cli.exe" launch <current release> --offline <a name>`.
+  Make a world, play a minute, quit, and tell the controller how it felt: how long it took to start,
+  whether a console window appeared, anything odd.

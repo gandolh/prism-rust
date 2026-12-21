@@ -60,8 +60,8 @@ settings registered with defaults, lines 640 to 770), `launcher/FileSystem.cpp` 
   `.with_source(..)`), so later briefs add errors without editing an enum. `ErrorKind`: engineering.md's
   Offline, ServerDown, ClockWrong, DiskFull, NoPermission, FileInUse, Corrupted, GameRunning, plus
   AlreadyRunning, Unsupported (this computer or version can't), Invalid (the player's input: an unknown
-  version, a bad name), Cancelled and Other. Not `#[non_exhaustive]`: the message tables match every kind
-  with no wildcard arm, so a new kind fails to compile until each table has its words. `ErrorKind::from_io(&io::Error)` is
+  version, a bad name), Cancelled and Other. Not `#[non_exhaustive]`: `ErrorKind::sentence()` matches every
+  kind with no wildcard arm, so a new kind fails to compile until it has words. `ErrorKind::from_io(&io::Error)` is
   the one place OS codes map: ENOSPC and Windows 39 and 112 to DiskFull; EACCES, EPERM and Windows 5 to
   NoPermission; Windows 32 and 33 (sharing and lock violation) to FileInUse.
 - **Safe writes** (new `fs.rs`): `write_atomic(path, bytes)` writes `NamedTempFile::new_in` the same folder,
@@ -80,8 +80,11 @@ settings registered with defaults, lines 640 to 770), `launcher/FileSystem.cpp` 
   default hook. Binaries call it; core never installs a subscriber by itself.
 - **Dev CLI:** `clap` derive, `anyhow` at the edge, one Tokio runtime with two worker threads (the app's
   shape). Each command lives in `crates/cli/src/cmd/<name>.rs` with one line in `main.rs`, so later briefs
-  add commands without editing each other's files. Player-facing sentences live in
-  `crates/cli/src/messages.rs`; brief 09 reuses the same words in the app.
+  add commands without editing each other's files.
+- **Words, one copy:** `ErrorKind::sentence(self) -> &'static str` in `crates/core/src/error.rs` gives the
+  kind's two sentences as one string, `""` for Unsupported and Invalid; `Error::sentence(&self) -> &str`
+  gives their context instead. The dev CLI and the app (brief 09) print `Error::sentence()` and keep no
+  copy. The CLI's own warnings live in `crates/cli/src/messages.rs`.
 
 ## Files you OWN
 
@@ -110,9 +113,9 @@ settings registered with defaults, lines 640 to 770), `launcher/FileSystem.cpp` 
    `DataPaths::current(flag)`, `ensure()` (creates root, cache and logs) and `warnings()`.
 3. `settings.rs`, `error.rs`, `fs.rs`, `lock.rs`, `logs.rs` per Decisions.
 4. Dev CLI: global `--data-dir <path>` and `-v` (debug on stderr; default warn). `paths` prints the data
-   folder, the cache folder, whether portable mode is on, and each warning. A failed command prints the
-   kind's sentences, then `Details:` with the error chain, then the log folder, and exits 1.
-5. `messages.rs`, what happened then what to do:
+   folder, the cache folder, whether portable mode is on, and each warning. A failed command prints
+   `Error::sentence()`, then `Details:` with the error chain, then the log folder, and exits 1.
+5. Words. `ErrorKind::sentence()`, what happened then what to do:
    - Offline: "Prism Rust can't reach the internet." "Check your connection, then try again."
    - ServerDown: "A download server isn't answering." "Try again in a few minutes."
    - ClockWrong: "Secure connections fail because this computer's date or time is wrong." "Set the correct
@@ -126,11 +129,10 @@ settings registered with defaults, lines 640 to 770), `launcher/FileSystem.cpp` 
      network is changing downloads."
    - GameRunning: "The game is running." "Close the game first."
    - AlreadyRunning: "Prism Rust is already running." "Close the other copy, or use that one."
-   - Unsupported and Invalid: only the error's own sentence, which the brief raising it writes.
+   - Unsupported and Invalid: `""`; the brief raising one writes its sentence as the context.
    - Cancelled: "Stopped." Other: "Something went wrong." "Copy the details below when you report it."
-   - `messages.rs` matches every kind with no wildcard arm.
-   - Warnings: "The data folder's path is long (N characters). Java and some mods fail with long paths; a
-     shorter folder is safer." / "The data folder's path contains '!'. Java can fail to start the game from
+   - Warnings, in `crates/cli/src/messages.rs`: "The data folder's path is long (N characters). Java and
+     some mods fail with long paths; a shorter folder is safer." / "The data folder's path contains '!'. Java can fail to start the game from
      such a folder; pick a folder without '!'." / "settings.toml couldn't be read, so default settings are
      used. The old file was kept as settings.toml.broken." / "settings.toml was saved by a newer Prism Rust;
      changes won't be saved."
@@ -138,6 +140,7 @@ settings registered with defaults, lines 640 to 770), `launcher/FileSystem.cpp` 
    the default, both warnings; settings defaults, unknown keys kept across a save, the clamp, the `.bak`
    fallback, the broken-file rename, a newer `format_version` left alone; `from_io` for each mapped code
    (Unix codes under `cfg(unix)`, Windows codes under `cfg(windows)`, which run on Windows in brief 04);
+   `sentence()` is empty for Unsupported and Invalid only, and `Error::sentence()` gives their context;
    `write_atomic` leaves a `.bak` and no temp file; a second `DataLock` on one folder is AlreadyRunning;
    `logs::init` writes a file in a temp logs folder.
 7. Root `CLAUDE.md` Commands: `cargo xtask check`, `cargo xtask fast`, `cargo run -p prism-rust-cli -- <command>`,
@@ -150,6 +153,7 @@ settings registered with defaults, lines 640 to 770), `launcher/FileSystem.cpp` 
       each, then removed.
 - [ ] On this machine, `cargo run -p prism-rust-cli -- paths` prints the XDG data and cache folders and a
       log file appears in the data folder's `logs/`; with a `portable.txt` beside the built exe it prints the
-      exe's folder; `--data-dir` wins over both. The three outputs go in the outcome note.
+      exe's folder; `--data-dir` wins over both. The three outputs go in the outcome note with the home
+      folder replaced by `~`.
 - [ ] `cargo run -p prism-rust` builds and exits at once.
 - [ ] `bash corpus/lint.sh` passes, with no warning about `crates`, `xtask` or `.cargo`.

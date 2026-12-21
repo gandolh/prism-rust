@@ -51,11 +51,17 @@ names in `launcher/SysInfo.cpp` belong to its meta server, not to Mojang: don't 
 - **Install** goes into `<platform key>.new/` beside the final folder. Packed bodies go through the engine
   into `.lzma/` inside it (checked against the `lzma` sha1 and size), are decoded into place and deleted; raw
   files go through the engine straight to their place. Then directories, then links (Unix: a symlink;
-  Windows: a copy of the target, java-runtime.md), then mode 0755 on executable files (Unix). Then an old
-  folder is renamed to `<platform key>.old`, the new one takes its place, the marker is written and the old
-  folder deleted (if that fails, the next install deletes it). A newer manifest installs the same way,
-  beside the old runtime, so a running game keeps working. A cancelled install leaves `.new/` holding only
-  whole, verified files, so the next try resumes; nothing truncated anywhere.
+  Windows: a copy of the target, java-runtime.md), then mode 0755 on executable files (Unix), then
+  `<platform key>.new.toml` (the marker's fields), which says `.new/` is whole. A cancelled install leaves
+  `.new/` holding only whole, verified files, so the next try resumes; nothing truncated anywhere.
+- **The swap:** the current folder, if any, is renamed to `<platform key>.old` (`fs::rename_retry`), `.new/`
+  takes its place, the marker is written, `.new.toml` and the old folder are deleted (a failed delete is
+  retried by the next install). On Linux the rename works while a game or a server uses the runtime. On
+  Windows it fails while a running Java holds the folder (FileInUse or NoPermission after the retries):
+  then nothing moves, `ensure` returns the current runtime, logs the reason, and sends the warning "A
+  newer Java was downloaded. It replaces the current one next time, once no game or server is using
+  it."; the next `ensure` finds `.new.toml` matching the index and finishes the swap without a download.
+  If the second rename fails after the first worked, `.old` is renamed back.
 - **Java binary:** `java_executable(runtime_dir, os)`: Windows `<runtime>/bin/javaw.exe` (no console window,
   output still pipes), Linux `<runtime>/bin/java`, macOS `<runtime>/jre.bundle/Contents/Home/bin/java`.
 - **Entry point:** `java::ensure(version, host, paths, client, job_ctx) -> Result<JavaRuntime { dir, java,
@@ -94,9 +100,11 @@ names in `launcher/SysInfo.cpp` belong to its meta server, not to Mojang: don't 
    - The three trimmed fixture manifests parse; a `../x` path and a link escaping the folder are refused.
    - Install through `Endpoints::mock` from a synthetic manifest: a raw file, an LZMA file (packed in the
      test), a directory, a link and an executable file. Afterwards every file hashes right, the link points
-     at its target (Unix), the mode is 0755, the marker exists and `.new/` and `.old/` are gone; a second
+     at its target (Unix), the mode is 0755, the marker exists and `.new/`, `.new.toml` and `.old/` are gone; a second
      `ensure` makes no request; a damaged LZMA body falls back to raw; a cancel mid-install leaves no
      truncated file.
+   - The swap, with the rename injected: a newer manifest whose first rename fails with FileInUse returns
+     the current runtime and the warning and keeps `.new/`; the next `ensure` swaps with no request.
    - A live `#[ignore]` test, `live_java_runtimes` (Linux): installs `java-runtime-epsilon` and `jre-legacy`
      into a temp data folder, rehashes every file against the manifest's `raw` sha1 in a separate pass,
      checks every link resolves, and runs each `java -version` (exit 0; the output names 25 and 1.8).

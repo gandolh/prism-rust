@@ -35,7 +35,7 @@ Base `https://meta.fabricmc.net/v2`. All endpoints are plain GETs, no key.
 |---|---|
 | `/versions/game` | `[{version, stable}]`, newest first (548 entries, newest `26.4.1`) |
 | `/versions/loader` | `[{separator, build, maven, version, stable}]` (newest stable `0.20.1`) |
-| `/versions/loader/{game}` | `[{loader, intermediary, launcherMeta}]` newest first; `[]` when unsupported (1.12.2) |
+| `/versions/loader/{game}` | `[{loader, intermediary, launcherMeta}]` newest first. For a game version with no loader (1.12.2), Fabric answers HTTP 400 with the body `[]` and Quilt HTTP 404 (`{"code":"not_found",...}`); both mean "no loader for this version" (checked 2026-12-21) |
 | `/versions/loader/{game}/{loader}/profile/json` | client launcher profile |
 | `/versions/loader/{game}/{loader}/server/json` | server profile (`mainClass` `...knot.KnotServer`) |
 | `/versions/loader/{game}/{loader}/{installer}/server/jar` | executable server launcher jar |
@@ -52,7 +52,7 @@ Client profile (trimmed):
    {"name": "net.fabricmc:fabric-loader:0.20.1", "url": "https://maven.fabricmc.net/"}]}
 ```
 
-Libraries are maven coordinates plus a repository `url`; the path follows maven layout. Most entries carry `sha1`, `sha256`, `sha512`, `size`; `fabric-loader` itself carries none, so check it against the repository's `.sha1` file. The set is asm (5 jars), `sponge-mixin`, `intermediary` and `fabric-loader`. For 26.x the meta reports intermediary `0.0.0` and the profile has no intermediary library, because 26.x game jars ship unobfuscated.
+Libraries are maven coordinates plus a repository `url`; the path follows maven layout. Most entries carry `sha1`, `sha256`, `sha512`, `size`; `intermediary` and `fabric-loader` carry none, so check those against the repository's `.sha1` file (`<url>.sha1` answers 200 for both). The set is asm (5 jars), `sponge-mixin`, `intermediary` and `fabric-loader`. For 26.x the meta reports intermediary `0.0.0` and the profile has no intermediary library, because 26.x game jars ship unobfuscated.
 
 ## Quilt
 
@@ -60,7 +60,7 @@ Base `https://meta.quiltmc.org/v3`, same paths as Fabric for `/versions/game`, `
 
 - No `/server/jar` (404).
 - `/versions/loader/{game}` is not sorted (for 1.20.1 it starts `0.20.0-beta.9, 0.20.0-beta.7, 0.20.0-beta.8`) and has no `stable` flag. Sort by semver; treat pre-release suffixes (`-beta.N`) as unstable. `/versions/loader` (all versions) is newest first.
-- Entries carry `hashes` (sha1/sha256/sha512) and `file_size` for the loader.
+- The `/versions/loader/{game}` entries carry `hashes` (sha1/sha256/sha512) and `file_size` for the loader jar only. Profile libraries carry no hash at all (each is only `{name, url}`): fetch `<url>.sha1` for every one (both the Fabric and the Quilt maven serve them; checked 2026-12-21).
 - Profile libraries add `org.quiltmc:hashed:<game>`, `quilt-json5`, `quilt-config` and Fabric's `intermediary`; repositories are both the Fabric and the Quilt maven.
 - The server JSON adds `launcherMainClass: org.quiltmc.loader.impl.launch.server.QuiltServerLauncher` next to `mainClass` (KnotServer).
 
@@ -74,7 +74,7 @@ The base rule lives in [launching.md](launching.md) (`inheritsFrom`): child libr
 4. `jar` (legacy Forge `"jar": "1.12.2"`): take the client jar from that version.
 5. Substitute `${library_directory}`, `${classpath_separator}` and `${version_name}`, which only loader profiles use.
 
-Store the loader profile with the installation (its loader version is a component) and merge at launch.
+The installation records the loader and its version as a component; the loader profile itself is stored once in the data folder at `versions/<profile id>/<profile id>.json` (the official layout), shared by every installation that uses it, and merged at launch. (Corrected 2026-12-21: this line said to store the profile with the installation.)
 
 ## Server side: Fabric and Quilt
 
@@ -104,7 +104,7 @@ We do not copy this because: it needs a converted metadata feed, which we ruled 
 ## Traps
 
 - Fabric's JVM arg `-DFabricMcEmu= net.minecraft.client.main.Main ` contains spaces. Pass it as one argv element; never build a shell string or split on spaces.
-- An empty Fabric/Quilt loader list means "loader not available for this game version", not an error.
+- An empty Fabric/Quilt loader list means "loader not available for this game version", not an error. It doesn't arrive as `200 []`: Fabric sends HTTP 400 with `[]`, Quilt HTTP 404. Map both to an empty list before any generic HTTP error handling.
 - 26.x is unobfuscated: no intermediary for Fabric, no mapping processors for Forge 26.x. Never hard-code mapping steps.
 - Version strings differ per loader: Forge `1.7.10-10.13.4.1614-1.7.10` has a branch suffix; NeoForge 26.x has four parts (`26.3.0.119`); NeoForge for 1.20.1 is `net.neoforged:forge:1.20.1-47.1.106`. Take the game version from the profile (`inheritsFrom` or `minecraft`), never from a position in the loader version.
 - Forge 26.x JVM args include `-XX:+UseCompactObjectHeaders`, which older runtimes reject at JVM start. Always launch with the vanilla version's runtime component.

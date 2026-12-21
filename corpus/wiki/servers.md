@@ -1,5 +1,5 @@
 ---
-summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Read before the server briefs (26 to 29).
+summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Read before the server briefs (26 to 29 and 32 to 34).
 updated: 2026-12-21
 ---
 
@@ -59,7 +59,7 @@ Because a fresh 26.x file has the whitelist on, write `white-list` explicitly at
 - Ready: `Done (<seconds>s)! For help, type "help"` (string checked in 26.4.1). Match `Done (` ... `)! For help, type "help"`; show "Starting" until then. Modded servers log it after mod loading, which can take minutes.
 - Startup lines: `Starting minecraft server version <v>`, `Starting Minecraft server on *:25565`, `Preparing level "world"`.
 - Join and leave: `<name> joined the game`, `<name> left the game`; login also logs `UUID of player <name> is <uuid>`. Rather than tracking joins, send `list` when asked.
-- Stop: write `stop`; the server logs `Stopping server`, saves, and exits with code 0. Wait (30 seconds, longer for modded), then SIGTERM on Linux (the JVM runs its shutdown hooks and saves), then a forced kill of the whole process tree as the last resort (a job object on Windows, [engineering.md](engineering.md)). Windows has no clean signal for a console-less child: `stop` is the only graceful path there. A forced kill can lose the last minutes of chunks. Stop the server when the launcher exits, and when the player closes the Servers screen.
+- Stop: write `stop`; the server logs `Stopping server`, saves, and exits with code 0. Wait (30 seconds, longer for modded), then SIGTERM on Linux (the JVM runs its shutdown hooks and saves), then a forced kill of the whole process tree as the last resort (a job object on Windows, [engineering.md](engineering.md)). Windows has no clean signal for a console-less child: `stop` is the only graceful path there. A forced kill can lose the last minutes of chunks. Stop the server when the launcher exits. Closing the Servers screen stops nothing: a server running while the player is elsewhere in the launcher, or in the game, is the point (corrected 2026-12-21; this line used to stop it there too).
 - Port in use: the log shows `**** FAILED TO BIND TO PORT!` and `Perhaps a server is already running on that port?`, then exit. Check by binding a listener to the port before the start (also catches another launcher instance), and offer the next free port.
 - Crash: non-zero exit, or `crash-reports/crash-*.txt` newer than the start, `hs_err_pid*.log` for a JVM crash. Out of memory shows as `OutOfMemoryError`; offer more `-Xmx`.
 - `Can't keep up! Is the server overloaded?` is a warning, not a failure.
@@ -142,10 +142,11 @@ Files (downloaded 2026-12-21, each SHA-1 matched its address):
 `https://launcher.mojang.com/v1/objects/02937d122c86ce73319ef9975b58896fc1b491d1/log4j2_112-116.xml`.
 Versions below 1.7 are not affected (the advisory's German and Danish copies). Clients need nothing
 extra: their version JSON's `logging.client` file already carries the fix ([launching.md](launching.md)).
-Fabric and Quilt servers use the vanilla logging, so the same fix applies. Forge servers are unverified:
-Forge brings its own log4j config, which Mojang's file would replace, and the flag works only on
-log4j 2.10 and newer (1.12.2 ships 2.8.1). Brief 28 checks which log4j each Forge era bundles before
-picking the flag, Mojang's file, or a minimum Forge build.
+Fabric and Quilt servers use the vanilla logging, so the same fix applies. Forge and NeoForge servers
+get the same arguments. Mojang's file only adds `nolookups` to the message pattern, and log4j has
+supported that since 2.7; current Forge builds for 1.12.2 and 1.16.5 also pin log4j 2.15.0
+([mod-loaders.md](mod-loaders.md)). The file replaces Forge's own logging config, so Forge's extra log
+files may not be written (unverified).
 
 ## Traps
 

@@ -78,9 +78,10 @@ screen with the same assets, font and window size.
 ## How to measure
 
 Windows numbers decide; WSLg numbers are recorded and labelled (its Mesa D3D12 driver changes both
-memory and the renderer picked). Window at 1280 x 720, 100% scale, nothing else open. Five runs per
-configuration, median reported; on Windows drop the first run after each new build (Defender scans a
-new exe). Run Windows builds from a folder on the Windows drive, not from the WSL share.
+memory and the renderer picked). Window at 1280 x 720, 100% scale, nothing else open. On Windows, five
+runs per configuration, median reported; drop the first run after each new build (Defender scans a
+new exe). Under WSLg, one run per configuration. Run Windows builds from a folder on the Windows drive,
+not from the WSL share.
 
 | Metric | Windows | Linux (WSLg) |
 |---|---|---|
@@ -89,7 +90,7 @@ new exe). Run Windows builds from a folder on the Windows drive, not from the WS
 | Start | process creation to the first-frame log line, with `--exit-after-first-frame` | same |
 | Binary size | bytes of the stripped exe | same |
 | Idle CPU | `TotalProcessorTime` before and after 10 idle minutes | `utime + stime` from `/proc/<pid>/stat` |
-| Window closed | memory with the window torn down and the process alive (as while the game runs) | same |
+| Window closed | memory with the window torn down and the process alive (as while the game runs) | not measured |
 
 ## The rule that picks
 

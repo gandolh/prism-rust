@@ -52,21 +52,22 @@ leniently), `launcher/minecraft/mod/Resource.cpp` (the `.disabled` suffix), `lau
   after the new one is in place. A jar that doesn't fit the loader asks "Add anyway?" (mod-files.md, trap 2).
 - Two enabled jars with one mod id show a warning row (trap 3).
 - Every change is refused while the installation's game runs (`GameRunning`). The window is gone while the game runs
-  (brief 09), so this guards core and the dev CLI: use the running-game state `launch::play` keeps; if it has no query
-  by installation, add `is_running(installation_id)` in `crates/core/src/launch/process.rs`.
+  (brief 09), so this guards core and the dev CLI: ask brief 10's `launch::is_running(installation_id)`.
 - File picker: `rfd` 0.18.0 (MIT, needs Rust 1.92) in the app crate only, default features (the XDG portal over
   Wayland, no GTK). When it can't open (no portal, as under WSL), the screen says so and offers "Open mods folder"
   with the `open` crate brief 09 added.
-- Dropped files: add them the same way if the toolkit brief 08 picked reports file drops (iced reports them as window
-  events; Slint 1.19.1 is unverified). If it doesn't, leave drops out and say so in the outcome.
+- Dropped files: left out, unless the toolkit brief 08 picked gives them for free (a drop event carrying the path, so
+  the only code is a call to `add_file`; iced reports them as window events, Slint 1.19.1 is unverified). Spend no time
+  making drops work; say in the outcome which way it went.
 - The list shows name, version, fit and the switch, sorted by name without case; no icons, no descriptions (resource
   use). A disabled mod stays in its place, greyed.
 
 ## Files you OWN
 
+- The `mod mods;` line in `crates/core/src/lib.rs` (architecture.md: a brief registers its own modules and
+  dependencies).
 - `crates/core/src/mods/` (module root, `jar_meta.rs`, `folder.rs`; new), their tests. Test jars are built in the
   tests with the `zip` crate; no jar is committed.
-- `crates/core/src/launch/process.rs`: `is_running(installation_id)` only, if brief 09 left it out.
 - `crates/app/src/screens/mods.rs` (it replaces brief 09's placeholder) and its drawing in the toolkit glue, this
   brief's sentences in `crates/app/src/messages.rs`, `rfd` in `crates/app/Cargo.toml` and the workspace `Cargo.toml`.
 - In `crates/cli/src/`: a new `mods` command (`list`, `enable`, `disable`, `remove`, `add`).
@@ -114,7 +115,8 @@ GPL-3.0-compatible and named in the outcome.
 - [ ] `cargo test -p prism-rust-core -- --ignored live_real_mod_jars`: real jars downloaded from Modrinth at test time
       into a temp folder (Fabric API for 1.21.1; a Quilt-only mod; a Forge 1.20.1 mod; a NeoForge 1.21.1 mod; a
       1.12.2 mod with `mcmod.info`; each found through Modrinth's API) give the name, version and loader that Modrinth
-      lists for them.
+      lists for them, or the outcome explains each difference (a jar's version often differs from Modrinth's
+      `version_number`, and old `mcmod.info` files often say `${version}`).
 - [ ] Under WSLg, in a Fabric 1.21.1 installation: `mods add` puts in Fabric API from a file, a launch with `--offline`
       lists `fabric-api` in Fabric's mod list in `logs/latest.log`; `mods disable` then a second launch: it is gone
       from the list and the game still reaches the title screen.

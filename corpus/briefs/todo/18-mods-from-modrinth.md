@@ -10,7 +10,8 @@
 
 After brief 17 the Mods screen lists, switches and adds jars from files. This brief lets the player search Modrinth from
 that screen, filtered to the installation's game version and loader, and install a mod with the mods it requires. It
-also lays down the Modrinth API client that modpacks (19) and updates (23) use.
+also lays down the Modrinth API client that modpacks (19) and updates (23) use, and adds the files cache to brief 02's
+engine, so a mod file is downloaded once however many installations use it.
 
 Read [mod-platforms.md](../../wiki/mod-platforms.md) (the API, search facets, versions, dependencies, hash lookups,
 the traps), [mod-files.md](../../wiki/mod-files.md) (duplicates, loops), [engineering.md](../../wiki/engineering.md)
@@ -28,8 +29,10 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
   handles 429 and `Retry-After`.
 - One client in `crates/core/src/modplatform/modrinth/api.rs` with typed calls: `search`, `project`,
   `project_versions` (filtered by `loaders` and `game_versions`, `include_changelog=false`), `versions`,
-  `version_files` (hashes to versions) and `version_files_update` (for brief 23). List parameters are JSON arrays,
-  URL-encoded. Parsing is lenient (serde defaults; unknown fields kept out of the way).
+  `version_files(hashes, algo: HashAlgo)` (hashes to versions) and `version_files_update(hashes, algo: HashAlgo, ..)`
+  (for brief 23), with `HashAlgo::{Sha1, Sha512}` sent as the body's `algorithm` every time (mod-platforms.md, trap 2:
+  the default is SHA-1). This brief sends `Sha512`; brief 24 sends `Sha1` for CurseForge files. List parameters are
+  JSON arrays, URL-encoded. Parsing is lenient (serde defaults; unknown fields kept out of the way).
 - Search facets: `[["project_type:mod"],["versions:<game>"],[one "categories:<name>" per accepted loader]]`, the names
   from brief 16's `accepted_mod_loaders()`, so a Quilt installation also finds Fabric mods. 20 results a page with
   "More results". An empty query sorts by downloads (popular mods first); a typed one by relevance, sent after 300 ms
@@ -52,8 +55,16 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
   that file is switched off, the install switches it on, and the confirmation says so.
 - Jars Modrinth doesn't know can still hold the same mod: every downloaded jar goes into `mods/` through brief 17's
   `add_file`, and one whose mod id is already present is not added; the result says which file was kept.
-- All or nothing: every file downloads (SHA-512 and size checked, `use_files_cache` on in brief 02's engine) before any goes into
-  `mods/`. Cancel or a failed download leaves `mods/` as it was.
+- **Files cache** (`crates/core/src/net/files_cache.rs`, new): `cache/files/<algo>/<first two hex>/<hash>` in the cache
+  folder (brief 01's `cache_files`). This brief adds a `use_files_cache` field to brief 02's `DownloadItem`, off by
+  default and set through a setter like the others, and its hook in the engine: with it on, the engine hard-links
+  (same volume) or copies from the cache instead of downloading, and stores each new download there once its hash
+  matches. A cache entry whose size or hash doesn't match is deleted and downloaded again. The folder is cache, safe
+  to delete. Brief 02's other behaviour (retries, resume, cancel, the verify index) doesn't change.
+- All or nothing: every file downloads (SHA-512 and size checked, `use_files_cache` on) before any goes into
+  `mods/`. Cancel or a failed download leaves `mods/` as it was. If a later `add_file` fails after earlier ones
+  succeeded (FileInUse, say), the jars this install added are removed and any it switched on are switched off again,
+  so `mods/` still ends as it was.
 - A file name from Modrinth must end in `.jar` and hold no `/`, `\` or `..`; otherwise the mod is refused.
 - Changes are refused while the installation's game runs, as in brief 17.
 - No icons in results (each would be a download and an image decoder for WebP): title, author, one-line description,
@@ -61,10 +72,13 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
 
 ## Files you OWN
 
+- The `mod modplatform;` line in `crates/core/src/lib.rs` (architecture.md: a brief registers its own modules).
 - `crates/core/src/modplatform/` (module root), `crates/core/src/modplatform/modrinth/` (module root, `api.rs`,
   `install.rs`; new), their tests, recorded fixtures under `crates/core/tests/fixtures/modrinth/` (a search answer, a
   project, its versions, a `version_files` answer), and their entries in `xtask/src/fixtures.rs`.
 - `crates/core/src/endpoints.rs`: the Modrinth base, only if brief 02 left it out.
+- `crates/core/src/net/files_cache.rs` (new), its `mod` line in `crates/core/src/net/mod.rs`, and in
+  `crates/core/src/net/download.rs` the `use_files_cache` field, its setter and the engine's hook only; their tests.
 - `crates/app/src/screens/mods.rs` and its drawing in the toolkit glue (the "Find mods" view), this brief's sentences
   in `crates/app/src/messages.rs`.
 - In `crates/cli/src/`: `mods search <installation> <text>` and `mods install <installation> <slug> [--version <id>]`.
@@ -72,13 +86,14 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
 
 ## Files you must NOT touch
 
-`crates/core/src/mods/` and `crates/core/src/loader/` (call them), `crates/core/src/modplatform/modrinth/mrpack.rs` and
-`updates.rs` (19, 23), every other screen, `LICENSE`, `README.md`.
+`crates/core/src/mods/` and `crates/core/src/loader/` (call them), the rest of `crates/core/src/net/` (brief 02's),
+`crates/core/src/modplatform/modrinth/mrpack.rs` and `updates.rs` (19, 23), every other screen, `LICENSE`, `README.md`.
 
 ## What to do
 
 1. **API client.** The calls above, each with a fixture test of its query string (the facets array exactly, for a
-   Quilt and a NeoForge 1.20.1 installation too).
+   Quilt and a NeoForge 1.20.1 installation too), and a fixture test of the `version_files` and
+   `version_files_update` bodies with each `HashAlgo`.
 2. **Resolver.** `plan_install(installation, project, version) -> InstallPlan { add, already_there, switch_on }` and
    `run_install(plan)` as a job with progress ("Downloading 2 of 3 mods") and cancel.
 3. **The screen.** "Find mods" on the Mods screen opens a search box over a result list for this installation ("Mods
@@ -97,8 +112,9 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
 5. **Tests** (`wiremock`, no network): facets for each loader; empty query sorted by downloads; the version pick (release
    first, then beta); a dependency chain, a loop, a pinned version, a dependency with no fitting version, an installed
    `incompatible`; a present project at an older version skipped; a switched-off one switched on; a hash mismatch on the
-   third file leaves `mods/` untouched; cancel leaves no file; an ETag answered with 304 serves the cached search; a bad
-   file name refused.
+   third file leaves `mods/` untouched; a failing second `add_file` removes the first jar again; cancel leaves no file; an ETag answered with 304 serves the cached search; a bad
+   file name refused. The files cache: a second download of the same file makes no request (`expect(0)`) and lands
+   whole; a damaged cache entry is downloaded again; a cancelled download leaves no partial entry in the cache.
 
 ## Acceptance
 
@@ -108,7 +124,8 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
 - [ ] Under WSLg, in a Fabric 1.21.1 installation, the dev CLI installs a mod whose chosen version lists a `required`
       dependency (find one through the API and name it in the outcome). A launch with `--offline` shows both mod ids
       in Fabric's mod list in `logs/latest.log`, then the title-screen line. Installing it again adds no file and says
-      it is installed.
+      it is installed. Installing it into a second Fabric 1.21.1 installation sends no download request: the launcher
+      log names the files cache for each file.
 - [ ] `bash corpus/lint.sh` passes.
 
 ## Owner steps

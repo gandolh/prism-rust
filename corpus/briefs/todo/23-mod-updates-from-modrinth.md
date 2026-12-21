@@ -22,7 +22,7 @@ Prism file, for concepts: `launcher/modplatform/modrinth/ModrinthCheckUpdate.cpp
 
 - No stored records (no `.pw.toml`, [overview.md](../../wiki/overview.md)): hash every jar in `mods/`, switched off
   ones included, with SHA-512 off the UI thread, reusing brief 17's (name, size, mtime) cache. Always send
-  `algorithm: "sha512"` (mod-platforms.md, trap 2).
+  `HashAlgo::Sha512` through brief 18's calls (mod-platforms.md, trap 2).
 - Two kinds of request, all through brief 18's client: one `version_files` (what each file is now: project, version,
   `version_type`, `date_published`), then `version_files_update` with `loaders` from brief 16's
   `accepted_mod_loaders()`, `game_versions` `[<game>]` and `version_types` by channel, once per channel present: a mod
@@ -32,7 +32,7 @@ Prism file, for concepts: `launcher/modplatform/modrinth/ModrinthCheckUpdate.cpp
   an older file.
 - Checks run when the player presses "Check for updates", never on their own (no background work). The answer holds
   until the folder changes.
-- Updating one mod: the new file downloads (SHA-512 and size checked) through brief 02's files cache (`use_files_cache`), then goes into
+- Updating one mod: the new file downloads (SHA-512 and size checked) through brief 18's files cache (`use_files_cache`), then goes into
   `mods/` through a temp file in `mods/` and a rename, under Modrinth's new file name plus `.disabled` if the old one
   was switched off; then the old file is deleted. Same name: the rename replaces it in one step. If the old file can't
   be deleted (in use, after brief 17's retries), the new one is deleted and the old one stays. The old file is never
@@ -48,6 +48,8 @@ Prism file, for concepts: `launcher/modplatform/modrinth/ModrinthCheckUpdate.cpp
 
 ## Files you OWN
 
+- The `mod updates;` line in brief 18's `crates/core/src/modplatform/modrinth/mod.rs` (architecture.md: a brief
+  registers its own modules).
 - `crates/core/src/modplatform/modrinth/updates.rs` (new), its tests, a recorded `POST /version_files/update` answer under
   `crates/core/tests/fixtures/modrinth/` and its entry in `xtask/src/fixtures.rs`.
 - `crates/app/src/screens/mods.rs` and its drawing in the toolkit glue (the update controls), this brief's sentences
@@ -75,8 +77,8 @@ it), `crates/core/src/loader/`, every other screen, `LICENSE`, `README.md`.
    - "Can't reach Modrinth. Check your connection and try again."
 4. **Tests** (`wiremock`, files built in tests): the request bodies (SHA-512, loaders for a Quilt installation, channel
    groups); an answer older than the installed version ignored; an unknown hash ignored; a same-name swap; a new-name
-   swap; a switched-off mod updated and still off; an old file that can't be deleted (a read-only folder on Unix) leaving
-   the old file only; a damaged download leaving the old file only; a new required dependency installed; update all
+   swap; a switched-off mod updated and still off; an old file that can't be deleted (the swap takes its file remover as a
+   parameter, and the test injects one that fails) leaving the old file only and the new one removed; a damaged download leaving the old file only; a new required dependency installed; update all
    with one failure.
 
 ## Acceptance

@@ -8,8 +8,8 @@
 
 ## Context
 
-After brief 09 the window comes back when the game exits and says only "The game stopped unexpectedly
-(exit code N)". A casual player needs to know why and what to do. This brief reads what the game left
+After brief 09 the window comes back when the game exits and says only brief 07's "The game stopped
+with an error (exit code N). Its output is in <path>." A casual player needs to know why and what to do. This brief reads what the game left
 behind, picks one plain reason, and offers the two files worth opening. There is no live log while
 the game runs: the window is gone then, on purpose ([overview.md](../../wiki/overview.md)).
 
@@ -96,7 +96,8 @@ Other core modules, other screens, `xtask/`, `deny.toml`, `LICENSE`, `README.md`
 
 - [ ] `cargo xtask check` passes, and the tests above.
 - [ ] Linux, WSLg: the tiny-heap launch of 1.20.1 ends in `OutOfMemory`, printed by the dev CLI with
-      the paths it found. The outcome note quotes the exit code and the line that matched.
+      the paths it found. The outcome note quotes the exit code and the line that matched, with the
+      home folder in any path written as `~` and the Windows profile folder as `%LOCALAPPDATA%`.
 - [ ] Windows, through `cargo xtask win`: the same launch through the dev build's `--autoplay`; the
       app's log names the verdict it showed. A normal launch, closed at the title screen with
       `taskkill /PID <pid>` without `/F` (it closes the game's window, as brief 07's `--stop-after`
@@ -105,5 +106,7 @@ Other core modules, other screens, `xtask/`, `deny.toml`, `LICENSE`, `README.md`
 
 ## Owner steps
 
+- Before the run: the controller tells the owner that the Windows check opens Minecraft, with sound, on
+  their desktop.
 - On the Windows PC, start the tiny-heap installation from a dev build, read the panel, press both buttons,
   and say whether the words help.

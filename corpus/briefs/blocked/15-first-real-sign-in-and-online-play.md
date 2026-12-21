@@ -2,7 +2,8 @@
 
 **Blocked by:** Mojang's approval of the Azure app
 
-**Depends on:** brief 14, in `done/`.
+**Depends on:** briefs 14 and 35, both in `done/`. Brief 32 is optional: joining a local server needs
+it in `done/`.
 
 **Builder:** Opus: the first contact with the live sign-in services, where the open questions in sign-in.md get settled and any fix touches token handling.
 
@@ -10,8 +11,8 @@
 
 ## Context
 
-Briefs 13 and 14 built the sign-in chain, the Accounts screen and the keyring, all proven against a
-local fake, because Mojang must approve a launcher's Azure app before the Minecraft login answers
+Briefs 13, 14 and 35 built the sign-in chain, the keyring and the Accounts screen, all proven against
+a local fake, because Mojang must approve a launcher's Azure app before the Minecraft login answers
 anything but 403 ([sign-in.md](../../wiki/sign-in.md), "The owner's steps"). This brief starts when
 the owner reports the approval. It builds with the approved client ID, makes the first real sign-in
 on Windows, joins an online-mode server, and settles what sign-in.md could only guess: the scope
@@ -44,8 +45,8 @@ In Prism, read `launcher/minecraft/auth/steps/MSAStep.cpp` (its scope string) an
   report, change nothing.
 - Nothing personal is recorded: no player name, gamertag, email, server address or token prefix in
   the outcome note, the wiki or a commit. The note says the name matched, not what it was.
-- The join target is the owner's pick: a public online-mode server, or brief 26's local server with
-  `online-mode=true` if brief 26 is in `done/`.
+- The join target is the owner's pick: a public online-mode server, or, if brief 32 is in `done/`, a
+  local server with `online-mode=true` joined from brief 32's Servers screen.
 
 ## Files you OWN
 

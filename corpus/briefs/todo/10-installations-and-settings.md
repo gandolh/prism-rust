@@ -41,10 +41,12 @@ Take the ideas; our file is TOML ([prism-reference.md](../../wiki/prism-referenc
   components into the version JSON to launch. Today it loads the `net.minecraft` version; brief 16
   adds the loader step there. Brief 07's `launch::play` takes its version from `resolve_version`
   instead of a bare id, and `PlayRequest::from_installation` fills the game folder and the memory.
-- First start with no installations at all: each `dev-games/<version id>/` holding a world in
-  `saves/` becomes an installation "Minecraft <version id>", its folder moved (a rename) to
-  `installations/<id>/minecraft/`. With none, make "Minecraft <latest release>" once the version list
-  loads. The first one is selected. Later dev CLI runs in `dev-games/` are never adopted.
+- First start with no installations at all: make "Minecraft <latest release>" once the version list
+  loads, and select it. Nothing in `dev-games/` is adopted: only dev builds ever played there, and a
+  test world can be copied by hand.
+- Running games: a process-wide registry in `crates/core/src/launch/mod.rs`, set at spawn and cleared
+  when `RunningGame::wait()` returns, with `launch::is_running(installation_id) -> bool`. One process
+  is enough, since the data lock allows one launcher at a time. Delete asks it; later briefs do too.
 - Play's picker lists installations (name, then version in a quieter style), sorted by name. The pick
   is saved as `selected_installation` in `settings.toml`; a missing one falls back to the first.
   The version list and "Show snapshots" move into the new-installation form.
@@ -72,7 +74,8 @@ Take the ideas; our file is TOML ([prism-reference.md](../../wiki/prism-referenc
   tests and `crates/core/tests/fixtures/installations/`
 - `crates/core/src/settings.rs`: `default_memory_mb` and `selected_installation`
 - `crates/core/src/launch/mod.rs` (`PlayRequest::from_installation`, the version from
-  `resolve_version`) and the memory arguments in `crates/core/src/launch/args.rs`
+  `resolve_version`, the running-game registry and `is_running`) and the memory arguments in
+  `crates/core/src/launch/args.rs`
 - `crates/cli/src/`: the commands above
 - `crates/app/src/screens/play.rs` (the picker), `crates/app/src/screens/installations.rs`,
   `crates/app/src/screens/settings.rs`, `crates/app/src/main.rs` (`--autoplay`), this brief's
@@ -92,11 +95,11 @@ Core modules other than the ones above (`crates/core/src/meta/`, `crates/core/sr
 ## What to do
 
 1. Model and store, with `InstallationStore::{list, get, create, update, delete, game_folder}` and the
-   damaged state. Delete refuses while that installation's game runs (`GameRunning`) and retries a
-   locked file 5 times from 100 ms to 2 s, then fails with `FileInUse`.
+   damaged state. Delete refuses while `launch::is_running` says that installation's game runs
+   (`GameRunning`) and retries a locked file 5 times from 100 ms to 2 s, then fails with `FileInUse`.
 2. `resolve.rs`, `memory.rs` (`total_memory_mb()`, `automatic_memory_mb(total)`), the launch job on
    an installation, the memory arguments.
-3. The first-start adoption or installation, the CLI commands.
+3. The running-game registry, the first-start installation, the CLI commands.
 4. Installations screen: a "New installation" button and one row per installation (name, version,
    memory) with Play, Edit, Open folder and Delete. The form: name (defaults to the version id),
    version (the picker and "Show snapshots" from brief 09), memory. Save writes the file; nothing
@@ -117,9 +120,10 @@ Core modules other than the ones above (`crates/core/src/meta/`, `crates/core/sr
 7. Tests: the file round trip with unknown keys kept; a title with `:` and `CON` written and read
    back while the folder stays the id; the scan skipping dot folders and folders without a file; the
    id clash retry (inject the id source); `.bak` loaded when the main file is cut short; damaged and
-   newer-format entries; the first-start adoption (a `dev-games/` folder with and without `saves/`); Automatic memory at 4 GB, 6 GB and 16 GB of total memory
-   and for a version with `default-user-jvm`; `insta` snapshots of the JVM arguments for "Use the
-   default" and a set size.
+   newer-format entries; the first-start installation; `is_running` true from spawn until `wait()`
+   returns, with delete refused meanwhile (a script standing in for java, as in brief 07's tests);
+   Automatic memory at 4 GB, 6 GB and 16 GB of total memory and for a version with `default-user-jvm`;
+   `insta` snapshots of the JVM arguments for "Use the default" and a set size.
 8. Update the wiki pages you own.
 
 ## Acceptance
@@ -128,12 +132,15 @@ Core modules other than the ones above (`crates/core/src/meta/`, `crates/core/sr
 - [ ] Linux, WSLg: the dev CLI makes two installations (the latest release, and 1.20.1 with
       `--memory 3072`) and launches both; each `installations/<id>/minecraft/logs/latest.log` reaches
       the title screen by brief 07's check, and the game folders are separate.
-- [ ] Windows, through `cargo xtask win`: the dev build with `--autoplay <name>` starts the 1.20.1
-      installation, and the game's command line read with `Get-CimInstance Win32_Process` holds
-      `-Xmx3072M`.
+- [ ] Windows, through `cargo xtask win`: first `cargo xtask win installation create "Old world" --version
+      1.20.1 --memory 3072` (the Linux installations live in another data folder), then the dev build
+      with `--autoplay "Old world"` starts it, and the game's command line read with
+      `Get-CimInstance Win32_Process` holds `-Xmx3072M`.
 - [ ] `bash corpus/lint.sh` passes.
 
 ## Owner steps
 
+- Before the run: the controller tells the owner that the Windows check opens Minecraft, with sound, on
+  their desktop.
 - In a dev build on the Windows PC: make an installation, rename it, change its memory, play it,
   delete another, and change the default memory. Say what felt wrong.
