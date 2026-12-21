@@ -143,9 +143,11 @@ Files (downloaded 2026-12-21, each SHA-1 matched its address):
 Versions below 1.7 are not affected (the advisory's German and Danish copies). Clients need nothing
 extra: their version JSON's `logging.client` file already carries the fix ([launching.md](launching.md)).
 Fabric and Quilt servers use the vanilla logging, so the same fix applies. Forge and NeoForge servers
-get the same arguments. Mojang's file only adds `nolookups` to the message pattern, and log4j has
-supported that since 2.7; current Forge builds for 1.12.2 and 1.16.5 also pin log4j 2.15.0
-([mod-loaders.md](mod-loaders.md)). The file replaces Forge's own logging config, so Forge's extra log
+get the same arguments. The two files are the vanilla logging config with one change each (read
+2026-12-21): `log4j2_112-116.xml` writes messages as `%msg{nolookups}` (1.12 to 1.16.5 ship log4j
+2.8.1); `log4j2_17-111.xml` adds a `RegexFilter` that drops any message containing `${...}`, since
+1.7.10's log4j 2.0-beta9 has no `nolookups`. Current Forge builds for 1.12.2 and 1.16.5 also pin
+log4j 2.15.0 ([mod-loaders.md](mod-loaders.md)). The file replaces Forge's own logging config, so Forge's extra log
 files may not be written (unverified).
 
 ## Traps

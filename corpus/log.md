@@ -49,3 +49,13 @@ screen), 28 and 33 (modern and old Forge servers), 34 (a modded server that won'
 (accounts core and the Accounts screen). Joining your own server keeps the window-closes rule; the
 player adds friends from the game's chat as the server's operator. Builders run one at a time in this
 repo. The roadmap is now 35 briefs ([status.md](wiki/status.md)).
+
+## [2026-12-21] resume | Briefs written, reviewed and pushed; nothing built: start with brief 01
+
+State at the end of the brief-writing session: 35 briefs (32 in `briefs/todo/`, 15, 24 and 25 in
+`briefs/blocked/`), pushed to the remote's `main` and synced to the board. No code exists yet;
+`bash corpus/lint.sh` is clean. The earlier pause entry at the top of this log is closed by this one.
+Build one brief at a time, in the order of [status.md](wiki/status.md), which is not the numeric order
+(31 to 35 sit beside the briefs they were split from). Owner steps that come before a builder session:
+the Microsoft licence answer before brief 04, a warning before any run that opens Minecraft on the
+Windows desktop, and the owner's own EULA click on scratch servers before 29, 32 and 34. Next: brief 01.
