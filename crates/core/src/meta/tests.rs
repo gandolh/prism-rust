@@ -60,31 +60,37 @@ fn values<'a>(args: &'a [Arg], context: &RuleContext) -> Vec<&'a str> {
     values.map(String::as_str).collect()
 }
 
+/// Nothing here names the newest version or the exact count: both change with every recording.
 #[test]
 fn mojangs_list_parses_whole_and_in_order() {
     let manifest = manifest();
-    assert_eq!(manifest.versions.len(), 936);
-    assert_eq!(manifest.latest.release, "26.4.1");
-    assert_eq!(manifest.latest.snapshot, "26.4.1");
+    assert!(manifest.versions.len() >= 936);
+    manifest.find(&manifest.latest.release).unwrap();
+    manifest.find(&manifest.latest.snapshot).unwrap();
 
-    let newest = &manifest.versions[0];
-    let sha1 = "2e78ccd27d8b41f8450ba452a9d47689ee544578";
-    assert_eq!(newest.id, "26.4.1");
-    assert_eq!(newest.kind, VersionType::Release);
-    assert_eq!(newest.time, "2026-12-17T14:42:22+00:00");
-    assert_eq!(newest.release_time, "2026-12-17T14:36:40+00:00");
-    assert_eq!(newest.sha1.to_string(), sha1);
+    let entry = manifest.find("17w43a").unwrap();
+    assert_eq!(entry.kind, VersionType::Snapshot);
+    assert_eq!(entry.release_time, "2017-10-25T14:43:50+00:00");
+    assert!(entry.time > entry.release_time, "changed since: {entry:?}");
     assert_eq!(
-        newest.url.as_str(),
-        format!("https://piston-meta.mojang.com/v1/packages/{sha1}/26.4.1.json")
+        entry.url.as_str(),
+        format!(
+            "https://piston-meta.mojang.com/v1/packages/{}/17w43a.json",
+            entry.sha1
+        )
     );
-    let oldest = &manifest.versions[935];
+    let oldest = manifest.versions.last().unwrap();
     assert_eq!(oldest.id, "rd-132211");
     assert_eq!(oldest.kind, VersionType::OldAlpha);
 
     // `support` and later comparisons read times as text, which needs them all in UTC.
-    let mut times = manifest.versions.iter().map(|entry| &entry.release_time);
-    assert!(times.all(|time| time.len() == 25 && time.ends_with("+00:00")));
+    let times = manifest.versions.iter().map(|entry| &entry.release_time);
+    assert!(
+        times
+            .clone()
+            .all(|time| time.len() == 25 && time.ends_with("+00:00"))
+    );
+    assert!(times.is_sorted_by(|newer, older| newer >= older));
 }
 
 #[test]
@@ -275,28 +281,31 @@ fn a_loader_on_top_keeps_both_of_a_vanilla_librarys_entries() {
     );
 }
 
-fn snapshot_applying_libraries(id: &str) {
+/// `counts` are for Windows, Linux and macOS, counted in the file without this code.
+fn snapshot_applying_libraries(id: &str, counts: [usize; 3]) {
     let version = version(id);
-    for (name, context) in [
+    let contexts = [
         ("windows_x86_64", windows("10.0.19045")),
         ("linux_x86_64", linux()),
         ("macos_aarch64", mac()),
-    ] {
+    ];
+    for ((name, context), count) in contexts.into_iter().zip(counts) {
         let applying = version
             .libraries
             .iter()
             .filter(|library| library.applies(&context));
         let names: Vec<&str> = applying.map(|library| library.name.as_str()).collect();
+        assert_eq!(names.len(), count, "{id} on {name}");
         insta::assert_snapshot!(format!("libraries_{id}_{name}"), names.join("\n"));
     }
 }
 
 #[test]
 fn snapshot_libraries_of_1_16_5() {
-    snapshot_applying_libraries("1.16.5");
+    snapshot_applying_libraries("1.16.5", [41, 41, 43]);
 }
 
 #[test]
 fn snapshot_libraries_of_26_4_1() {
-    snapshot_applying_libraries("26.4.1");
+    snapshot_applying_libraries("26.4.1", [75, 67, 81]);
 }
