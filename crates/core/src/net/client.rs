@@ -123,18 +123,20 @@ impl Client {
     /// Sends a request, trying again after a network failure, a 5xx or a 429. Every other status
     /// comes back as it is, with its body unread, for callers whose service means something by it.
     pub async fn send(&self, request: RequestBuilder) -> Result<Response, Error> {
-        self.retry(&self.retry_delays, async || match request.try_clone() {
-            Some(request) => try_send(request).await,
-            None => Err(Refusal::Final(Error::new(
-                ErrorKind::Other,
-                "a streamed request body can't be sent again",
-            ))),
+        self.retry(&self.retry_delays, || async {
+            match request.try_clone() {
+                Some(request) => try_send(request).await,
+                None => Err(Refusal::Final(Error::new(
+                    ErrorKind::Other,
+                    "a streamed request body can't be sent again",
+                ))),
+            }
         })
         .await
     }
 
     pub async fn get_bytes(&self, url: &Url) -> Result<Vec<u8>, Error> {
-        self.retry(&self.retry_delays, async || {
+        self.retry(&self.retry_delays, || async {
             let request = self.request(Method::GET, url).map_err(Refusal::Final)?;
             read_body(success(try_send(request).await?)?).await
         })
@@ -168,7 +170,7 @@ impl Client {
         } else {
             &[]
         };
-        self.retry(delays, async || {
+        self.retry(delays, || async {
             let request = self
                 .request(Method::GET, url)
                 .map_err(Refusal::Final)?
@@ -192,10 +194,12 @@ impl Client {
         .await
     }
 
-    async fn retry<T>(
+    /// `once` is no `AsyncFn`: the compiler can't tell that such a one's future is `Send`, and a
+    /// job's future has to be.
+    async fn retry<T, F: Future<Output = Result<T, Refusal>>>(
         &self,
         delays: &[Duration],
-        once: impl AsyncFn() -> Result<T, Refusal>,
+        once: impl Fn() -> F,
     ) -> Result<T, Error> {
         let mut delays = delays.iter();
         loop {
@@ -203,8 +207,8 @@ impl Client {
                 (Ok(answer), _) => return Ok(answer),
                 (Err(Refusal::Again { error, after }), Some(delay)) => {
                     let pause = pause(*delay, after);
-                    let error = &error as &dyn StdError;
-                    tracing::debug!(error, "trying again in {pause:?}");
+                    // Written in place: held across the wait, it would tie the future to one thread.
+                    tracing::debug!(error = &error as &dyn StdError, "trying again in {pause:?}");
                     tokio::time::sleep(pause).await;
                 }
                 (Err(Refusal::Again { error, .. } | Refusal::Final(error)), _) => {

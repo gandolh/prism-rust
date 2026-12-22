@@ -114,3 +114,7 @@ pass on Windows. The brief's outcome note has the public API. Next: brief 06.
 its java. Java 25 and Java 8 ran on Linux, Java 25 on Windows. A newer runtime goes in beside the old one, and
 Windows was seen to refuse the swap while a file in the old one is open. `cargo xtask check` passes with 149
 tests, and the core's tests pass on Windows. Next: brief 07.
+
+## [2026-12-22] maintenance | A job can load a version
+
+`Client::retry` took an `AsyncFn` and held a `&dyn Error` across its wait, so no future that reached it was `Send`: `Version::load` and the Java index couldn't be awaited inside `spawn_job`. It takes a plain function now, brief 06's `block_on` is gone, and a test stops compiling if it comes back.

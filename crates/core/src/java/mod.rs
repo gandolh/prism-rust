@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tokio::runtime::Handle;
 
 use crate::error::{Error, ErrorKind};
 use crate::fs::{Stored, read_with_backup, remove_retry, rename_retry, write_atomic};
@@ -124,11 +123,7 @@ impl Runtime {
                 format!("{component:?} isn't the name of a Java runtime"),
             ));
         }
-        // On its own thread: the client's retry holds a `&dyn Error` across its wait, so this
-        // future can't move between threads, and a job's future has to.
-        let (to_ask, at) = (client.clone(), paths.clone());
-        let handle = Handle::current();
-        let index = blocking(move || handle.block_on(index::load(&to_ask, &at))).await?;
+        let index = index::load(client, paths).await?;
         let Some(choice) = choose(&index, component, host)? else {
             return Err(unsupported(&version.id, host));
         };

@@ -4,6 +4,8 @@ use super::manifest::{VersionManifest, VersionSupport, VersionType};
 use super::merge::merge;
 use super::rules::{Features, RuleContext};
 use super::version::{Arg, Version};
+use crate::net::client::Client;
+use crate::paths::DataPaths;
 use crate::platform::{Arch, Os, Platform};
 
 macro_rules! recorded {
@@ -308,4 +310,13 @@ fn snapshot_libraries_of_1_16_5() {
 #[test]
 fn snapshot_libraries_of_26_4_1() {
     snapshot_applying_libraries("26.4.1", [75, 67, 81]);
+}
+
+/// A job's future moves between threads. Compiling is the whole test.
+#[test]
+fn a_job_can_load_a_version() {
+    fn moves<T: Send>(_: T) {}
+    let _load = |client: Client, paths: DataPaths| {
+        moves(async move { Version::load("26.4.1", &client, &paths).await });
+    };
 }
