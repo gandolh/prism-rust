@@ -1,6 +1,6 @@
 ---
 summary: How to pick, download, verify and run Mojang's own Java runtimes for a version: the component names, the per-platform index and file manifests, file/directory/link entries, LZMA entries, executable bits, where the java binary sits, and which platforms have no runtime. Read it before building the runtime installer or the launch step that chooses the java executable.
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 # Java runtime
 
@@ -72,7 +72,7 @@ Prism fills these gaps differently: its metadata server adds Adoptium and Azul b
 ```
 
 - `file`: `raw` is always present; `lzma` is optional. Download `lzma` when present (smaller), decompress, then check the result against `raw.sha1` and `raw.size`. The `lzma.sha1` is the hash of the compressed bytes.
-- The LZMA entries are the legacy "LZMA alone" format (header `5d 00 00 80 00` then an unknown-size marker of eight `ff` bytes), not `.xz`. Checked by decoding one entry and matching its raw sha1.
+- The LZMA entries are the legacy "LZMA alone" format (header `5d 00 00 80 00` then an unknown-size marker of eight `ff` bytes), not `.xz`. Checked by decoding one entry and matching its raw sha1. Core decodes with `lzma-rust2`'s `LzmaReader::new_mem_limit(reader, 65_536, None)` (64 MiB at most; Mojang's dictionary is 8 MiB). A packed file that arrives damaged, or unpacks to other bytes, is downloaded raw instead.
 - `executable: true`: set mode 0755 on Unix after writing. Ignore on Windows.
 - `directory`: create it. Do not rely on these entries: the `mac-os` `jre-legacy` manifest has 179 files and zero directory entries, so always create parent folders before writing a file.
 - `link`: a symlink whose `target` is relative to the link's own folder. Linux and macOS manifests have them (205 in Linux epsilon, all under `legal/`; 3 in Linux jre-legacy, one of them `<runtime>/lib/amd64/server/libjsig.so`). None appeared in the Windows manifests checked; if one ever does, copy the target file instead of linking.
@@ -90,17 +90,31 @@ Use `javaw.exe` on Windows: it opens no console window, and its stdout and stder
 
 ## Layout and reuse
 
-- Suggested store: `runtimes/<component>/<platform>/` holding the files, plus a small marker file with the manifest sha1 and `version.name`. The official launcher uses `runtime/<component>/<platform>/<component>/` plus a `<component>.sha1` file listing every file's hash (per the Minecraft Wiki game-files page).
-- One runtime serves every installation and server that needs that component. Install it once, in the data folder.
-- On each launch, check that the marker's manifest sha1 equals the index entry and that the executable exists. Re-hash every file only on install or on an explicit repair: there are 200 to 500 files per runtime.
-- When the index lists a newer manifest, install the new one beside the old one and switch only after it verified, so a running game keeps working.
+As built (`crates/core/src/java/`):
+
+```text
+runtimes/<component>/<platform key>/           the runtime's files
+runtimes/<component>/<platform key>.toml       format_version, manifest_sha1, version_name
+runtimes/<component>/<platform key>.new/       a newer one being installed
+runtimes/<component>/<platform key>.new.toml   the same fields: .new/ is whole
+runtimes/<component>/<platform key>.old/       the replaced one, until it is deleted
+meta/java-runtime-index.json                   the index, with its ETag
+meta/java-runtime/<component>-<platform key>.json   the file list
+```
+
+- One runtime serves every installation and server that needs that component.
+- On each launch, the marker's `manifest_sha1` must equal the index entry and the executable must exist. Files are hashed only on install and on `--repair`: there are 150 to 500 per runtime.
+- A newer manifest is installed into `.new/` and renamed into place once whole, so a running game keeps working. Windows refuses the rename while a file in the folder is open; the current runtime is then used, and the next start finishes the swap.
+- Downloaded and unpacked on 2026-12-22: Linux `java-runtime-epsilon` 82 MB for 116 MB of files, Linux `jre-legacy` 63 MB for 235, windows-x64 `java-runtime-epsilon` 81 MB for 106.
+
+The official launcher uses `runtime/<component>/<platform>/<component>/` plus a `<component>.sha1` file listing every file's hash (per the Minecraft Wiki game-files page).
 
 ## Traps
 
 - Platform key names differ from the OS names used in version JSON rules (`mac-os` here, `osx` there).
 - Java 8 from Mojang is old: `8u51` on Windows, `8u74` on macOS, `8u202` on Linux. Old Java 8 builds miss newer root certificates; this matters only if the game itself makes HTTPS calls (unverified whether any vanilla version breaks on it).
 - `windows-x64` also lists `minecraft-java-exe`, a single `MinecraftJava.exe`. It is the official launcher's wrapper, not a Java runtime; skip it.
-- `gamecore` is an empty object today; skip unknown platforms instead of failing.
+- `gamecore` has the eight component names as keys, each with an empty list (2026-12-22, the recorded index); skip unknown platforms instead of failing.
 - The index lives on the older `launchermeta.mojang.com` host while the manifests it points to live on `piston-meta`; both hosts answered on 2026-12-21. Use the URL above as given.
 
 ## Sources

@@ -36,6 +36,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Crypto provider | `aws-lc-rs` 1.20.0, ISC AND (Apache-2.0 OR ISC); reqwest's default; `aws-lc-sys` terms are all permissive. `aws-lc-sys` 0.48.0 builds with gcc alone on Linux and with llvm-mingw's clang for Windows, no CMake and no NASM (2026-12-22) | maintained, released 2026-12-12 | `ring` 0.17.14 (last release 2025-03); size gain unverified, check with `cargo bloat` |
 | JSON | `serde` 1.0.230, `serde_json` 1.0.157, MIT/Apache | standard | `simd-json` (unsafe code, little gain here) |
 | Zip | `zip` 9.10.0, MIT, `default-features = false`, `features = ["deflate-flate2-zlib-rs"]` | jars, mods, modpacks; `enclosed_name()` | default features pull AES, bzip2, lzma, zstd, xz; `async_zip` 0.0.19 |
+| LZMA | `lzma-rust2` 0.27.0, Apache-2.0, `default-features = false`, `features = ["std"]`; its `encoder` in core's tests only | Mojang's Java runtimes come as "LZMA alone", 63 MB instead of 235 for Java 8 on Linux; pure Rust, and without the `optimization` feature no `unsafe` of its own decoder speed-ups | raw files only; `lzma-rs` |
 | SHA-1, SHA-512 | `sha1` 0.11.0, `sha2` 0.11.3, MIT/Apache | Mojang lists SHA-1, Modrinth SHA-512; hash while streaming | `sha1_smol` 1.0.1 (slower) |
 | CurseForge fingerprint | own MurmurHash2, about 20 lines with tests | CF matches files by it | `murmur2` 0.1.0 (one release, 2022) |
 | Config | `toml` 1.2.3, MIT/Apache | settings and installation files a player may open | YAML (`serde_yaml` unmaintained), RON |

@@ -107,3 +107,10 @@ the logging config on disk, in the official layout, and returns the classpath, t
 argument for brief 07. 26.4.1 (613 MB) and 1.16.5 installed from Mojang and every file rehashed against the
 version files. A second run downloads nothing. `cargo xtask check` passes with 137 tests, and the core's tests
 pass on Windows. The brief's outcome note has the public API. Next: brief 06.
+
+## [2026-12-22] done | Brief 06: Java runtimes from Mojang
+
+`java <version>` in the dev CLI installs the runtime a version names, or `jre-legacy`, and prints the path of
+its java. Java 25 and Java 8 ran on Linux, Java 25 on Windows. A newer runtime goes in beside the old one, and
+Windows was seen to refuse the swap while a file in the old one is open. `cargo xtask check` passes with 149
+tests, and the core's tests pass on Windows. Next: brief 07.

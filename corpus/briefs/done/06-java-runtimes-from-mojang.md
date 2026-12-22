@@ -111,9 +111,56 @@ names in `launcher/SysInfo.cpp` belong to its meta server, not to Mojang: don't 
 
 ## Acceptance
 
-- [ ] `cargo xtask check` passes.
-- [ ] `cargo test -p prism-rust-core -- --ignored live_java_runtimes` passes against Mojang; the outcome notes
+- [x] `cargo xtask check` passes.
+- [x] `cargo test -p prism-rust-core -- --ignored live_java_runtimes` passes against Mojang; the outcome notes
       the MB downloaded for each runtime against its raw total.
-- [ ] `cargo run --release -p prism-rust-cli -- java 26.4.1` prints a path, and running that binary with
+- [x] `cargo run --release -p prism-rust-cli -- java 26.4.1` prints a path, and running that binary with
       `-version` prints Java 25; the same for `1.16.5` and Java 1.8.
-- [ ] `bash corpus/lint.sh` passes.
+- [x] `bash corpus/lint.sh` passes.
+
+## Outcome (2026-12-22)
+
+Built. `cargo xtask check` passes with 149 tests, 12 of them new, all in core's `java`.
+
+**Against Mojang on 2026-12-22:** `live_java_runtimes` passed. `java-runtime-epsilon` 25.0.5.1-1: 148 files and
+205 links, 82 MB downloaded for 116 MB of files, 10 s. `jre-legacy` 8u202: 300 files and 3 links, 63 MB for
+235 MB, 15 s. `cargo run --release -- --data-dir <folder> java 26.4.1` and `java 1.16.5` printed paths whose
+`-version` says 25.0.5.1 and 1.8.0_202. On Windows `cargo xtask win --release java 26.4.1` installed
+`windows-x64` (411 files, no links, 81 MB downloaded for 106 MB) in 12 s, under
+`%LOCALAPPDATA%\PrismRustDev`, and its `java.exe -version` ran. `cargo xtask win test -p prism-rust-core`
+passed, the real open-file swap included.
+
+**The public API of core (`java`):**
+
+```rust
+ensure(&Version, host: Platform, &DataPaths, &Client, &JobContext) -> Result<JavaRuntime, Error>  // async
+repair(..the same..) -> Result<JavaRuntime, Error>                                               // async
+java_executable(runtime_dir: &Path, os: Os) -> PathBuf
+struct JavaRuntime { dir: PathBuf, java: PathBuf, choice: RuntimeChoice }
+index::load(&Client, &DataPaths) -> Result<RuntimeIndex, Error>                                   // async
+index::platform_key(Platform) -> Option<&'static str>
+index::choose(&RuntimeIndex, component: &str, host: Platform) -> Result<Option<RuntimeChoice>, Error>
+struct RuntimeChoice { component: String, platform_key: &'static str, runtime_platform: Platform,
+    manifest: ManifestRef { url: Url, sha1: Hash, size: u64 }, version_name: String }
+manifest::parse(&[u8]) -> Result<Manifest, Error>
+struct Manifest { files: Vec<File>, directories: Vec<Directory>, links: Vec<Link> }
+```
+
+- `ensure` and `repair` take no data lock: the caller does. `host` is this computer; `choice.runtime_platform`
+  is what goes into the rule context at launch. `java` is `javaw.exe` on Windows.
+- A ready runtime costs one request, the index asked whether it changed.
+- With no network the installed runtime is returned, also when the saved index lists a newer one. That takes
+  the engine's retries, about 11 s.
+
+**Not as the brief says:** `choose` returns `Result<Option<_>>`, `None` being Unsupported, because the
+sentence needs the version's id, which `choose` doesn't get. "A second `ensure` makes no request" holds for
+the manifest and the files: the index is revalidated, as `CachedJson` always does. `ensure` loads the index
+through `Handle::block_on` on a blocking thread: the client's retry keeps a `&dyn Error` across its sleep
+(`crates/core/src/net/client.rs`), so the future of `CachedJson::load` isn't `Send`, and `net/` wasn't this
+brief's. A link whose way passes through another link, and a file under a link, are Corrupted too.
+
+**Not covered:** macOS. No manifest that Windows was offered has a link, so copying a link's target ran only
+on the tests' own runtimes.
+
+**Traps:** `VersionManifest::load`, `Version::load` and `index::load` can't be awaited inside `spawn_job`
+until the client's retry drops that reference before sleeping.
