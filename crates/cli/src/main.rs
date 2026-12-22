@@ -53,6 +53,7 @@ commands! {
     Versions => versions,
     Install => install,
     Java => java,
+    Launch => launch,
     #[command(hide = true)]
     Download => download,
 }
@@ -73,6 +74,7 @@ fn main() -> ExitCode {
     let log_folder = paths.logs();
     match run(cli.command, paths) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(err) if err.is::<cmd::Told>() => ExitCode::FAILURE,
         Err(err) => {
             // Not `error!`: stderr is about to say it in better words.
             tracing::info!("the command failed: {err:#}");

@@ -10,7 +10,7 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 prism-rust-core.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", "time"] }
 tracing.workspace = true
 
 [dev-dependencies]
