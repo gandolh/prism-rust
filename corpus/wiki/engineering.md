@@ -96,7 +96,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 
 ## Errors a player can act on
 
-- Core errors are `thiserror` enums with a `kind()`: Offline, ServerDown, ClockWrong, DiskFull, NoPermission, FileInUse, Corrupted, GameRunning. Core's `ErrorKind::sentence()` gives each kind one sentence on what happened and one on what to do; the dev CLI prints it, and the app shows it with a "Copy details" button holding the chain and the log path.
+- Core has one `Error` struct (thiserror) with a `kind()`, a context and an optional source: Offline, ServerDown, ClockWrong, DiskFull, NoPermission, FileInUse, Corrupted, GameRunning, AlreadyRunning, Unsupported, Invalid, Cancelled and Other. Unsupported and Invalid speak through their context. Core's `ErrorKind::sentence()` gives each kind one sentence on what happened and one on what to do; the dev CLI prints it, and the app shows it with a "Copy details" button holding the chain and the log path.
 - Map OS codes in one place: ENOSPC and ERROR_DISK_FULL; EACCES and ERROR_ACCESS_DENIED (mention antivirus and Controlled Folder Access); ERROR_SHARING_VIOLATION (the game or a scanner holds the file). Error-kind words live once, in core's `error.rs`; each binary keeps its other sentences in its own `messages.rs`.
 - A panic hook writes a crash file and shows a dialog. With `panic = "unwind"` a panic inside a job becomes a `JoinError`, so the job fails and the launcher stays up.
 
