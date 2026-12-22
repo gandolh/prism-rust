@@ -1,0 +1,654 @@
+{
+  "files": {
+    "bin": {
+      "type": "directory"
+    },
+    "bin/api-ms-win-core-console-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "6966f0b36abed6f27cfc93ceb575986de4e56774",
+          "size": 7354,
+          "url": "https://piston-data.mojang.com/v1/objects/6966f0b36abed6f27cfc93ceb575986de4e56774/api-ms-win-core-console-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "fc7b39ea653d61f0e04faf229404b05c0c003753",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/fc7b39ea653d61f0e04faf229404b05c0c003753/api-ms-win-core-console-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-console-l1-2-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "678ad3eeb1449e9d981832b10064c4a7bc9d74de",
+          "size": 7402,
+          "url": "https://piston-data.mojang.com/v1/objects/678ad3eeb1449e9d981832b10064c4a7bc9d74de/api-ms-win-core-console-l1-2-0.dll"
+        },
+        "raw": {
+          "sha1": "081e87bc5b31499c88179d4c83ebcbb321d4b724",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/081e87bc5b31499c88179d4c83ebcbb321d4b724/api-ms-win-core-console-l1-2-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-datetime-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "1954b91a51b36048fb6aa4f90c8ee0335ae079a0",
+          "size": 7224,
+          "url": "https://piston-data.mojang.com/v1/objects/1954b91a51b36048fb6aa4f90c8ee0335ae079a0/api-ms-win-core-datetime-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "4b22c0b18ec15ffe24746b5fe3628fae5fe7aacb",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/4b22c0b18ec15ffe24746b5fe3628fae5fe7aacb/api-ms-win-core-datetime-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-debug-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "e3cea065561da93be16fd41c7c537c1d77e44aaf",
+          "size": 7244,
+          "url": "https://piston-data.mojang.com/v1/objects/e3cea065561da93be16fd41c7c537c1d77e44aaf/api-ms-win-core-debug-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "ace90b2c80cb9bfff85d4872d7e15c2761939dbc",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/ace90b2c80cb9bfff85d4872d7e15c2761939dbc/api-ms-win-core-debug-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-errorhandling-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "e77cec97c995f8b9485c52eed8631d1e70bb0497",
+          "size": 7279,
+          "url": "https://piston-data.mojang.com/v1/objects/e77cec97c995f8b9485c52eed8631d1e70bb0497/api-ms-win-core-errorhandling-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "2392b5db4a87f87793bf3d6df5a849187bd2f9ba",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/2392b5db4a87f87793bf3d6df5a849187bd2f9ba/api-ms-win-core-errorhandling-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-fibers-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "c24f5ad551d9c0e690dcfac5a7b68dfbb87d22c1",
+          "size": 7223,
+          "url": "https://piston-data.mojang.com/v1/objects/c24f5ad551d9c0e690dcfac5a7b68dfbb87d22c1/api-ms-win-core-fibers-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "97b8bf42f400484997875e00f97d43767a91af5f",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/97b8bf42f400484997875e00f97d43767a91af5f/api-ms-win-core-fibers-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-file-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "e1f7897d79d1061ef1b845b2dcc9cc0e19c37ec4",
+          "size": 8114,
+          "url": "https://piston-data.mojang.com/v1/objects/e1f7897d79d1061ef1b845b2dcc9cc0e19c37ec4/api-ms-win-core-file-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "b8b14d8341fc5ec8362b83aa241e829ebaad7b3c",
+          "size": 26168,
+          "url": "https://piston-data.mojang.com/v1/objects/b8b14d8341fc5ec8362b83aa241e829ebaad7b3c/api-ms-win-core-file-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-file-l1-2-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "885c3b9e4e39444b057f549787dd3674de8ada68",
+          "size": 7251,
+          "url": "https://piston-data.mojang.com/v1/objects/885c3b9e4e39444b057f549787dd3674de8ada68/api-ms-win-core-file-l1-2-0.dll"
+        },
+        "raw": {
+          "sha1": "fae6e0da1c755072074d4ab81846f106fc9a7ec3",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/fae6e0da1c755072074d4ab81846f106fc9a7ec3/api-ms-win-core-file-l1-2-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-file-l2-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "f05daf4ff302e0788d93de1f09ca0105ce8b87ef",
+          "size": 7345,
+          "url": "https://piston-data.mojang.com/v1/objects/f05daf4ff302e0788d93de1f09ca0105ce8b87ef/api-ms-win-core-file-l2-1-0.dll"
+        },
+        "raw": {
+          "sha1": "2e6d6d269a4963008250e74a4c742b99d056e1c6",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/2e6d6d269a4963008250e74a4c742b99d056e1c6/api-ms-win-core-file-l2-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-handle-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "5d2f85750fcdfa085d8f8bf09cf99a4c6b7b0fcb",
+          "size": 7269,
+          "url": "https://piston-data.mojang.com/v1/objects/5d2f85750fcdfa085d8f8bf09cf99a4c6b7b0fcb/api-ms-win-core-handle-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "1ed0ed6131b2057bfd09e8ba7eecd8006656cc52",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/1ed0ed6131b2057bfd09e8ba7eecd8006656cc52/api-ms-win-core-handle-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-heap-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "aaa2a1ed521a21ffd9e931a8d62b811f2308b7e5",
+          "size": 7377,
+          "url": "https://piston-data.mojang.com/v1/objects/aaa2a1ed521a21ffd9e931a8d62b811f2308b7e5/api-ms-win-core-heap-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "aeeb66103012a917f7a0cc9b9e35851f493c9e8c",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/aeeb66103012a917f7a0cc9b9e35851f493c9e8c/api-ms-win-core-heap-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-interlocked-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "41439d49722f0b64b3a89db8be89f2b70d817eda",
+          "size": 7287,
+          "url": "https://piston-data.mojang.com/v1/objects/41439d49722f0b64b3a89db8be89f2b70d817eda/api-ms-win-core-interlocked-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "5a2ec61b297b1c8a9341090aef29245b0c03af4e",
+          "size": 22072,
+          "url": "https://piston-data.mojang.com/v1/objects/5a2ec61b297b1c8a9341090aef29245b0c03af4e/api-ms-win-core-interlocked-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-libraryloader-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "f3c9fbb5448209b178eaf6a11279c65f334dbf79",
+          "size": 7512,
+          "url": "https://piston-data.mojang.com/v1/objects/f3c9fbb5448209b178eaf6a11279c65f334dbf79/api-ms-win-core-libraryloader-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "487d81e5d99dc5882f3814e5283d040a778c49f1",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/487d81e5d99dc5882f3814e5283d040a778c49f1/api-ms-win-core-libraryloader-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-localization-l1-2-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "f6d7929fb3a6d4ec2e797006cc124de240c47a2b",
+          "size": 7938,
+          "url": "https://piston-data.mojang.com/v1/objects/f6d7929fb3a6d4ec2e797006cc124de240c47a2b/api-ms-win-core-localization-l1-2-0.dll"
+        },
+        "raw": {
+          "sha1": "fdccb22e138b58cfedb35695abc8e59fa7a8d300",
+          "size": 22080,
+          "url": "https://piston-data.mojang.com/v1/objects/fdccb22e138b58cfedb35695abc8e59fa7a8d300/api-ms-win-core-localization-l1-2-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-memory-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "8be532f0d0966e2d15492c22bda8234c4e69cdad",
+          "size": 7387,
+          "url": "https://piston-data.mojang.com/v1/objects/8be532f0d0966e2d15492c22bda8234c4e69cdad/api-ms-win-core-memory-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "0befcc4b668d6da9979de47a82006379b25f3efc",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/0befcc4b668d6da9979de47a82006379b25f3efc/api-ms-win-core-memory-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-namedpipe-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "fc76e7ad3ada9e41ad83f884d8585203037a9d95",
+          "size": 7333,
+          "url": "https://piston-data.mojang.com/v1/objects/fc76e7ad3ada9e41ad83f884d8585203037a9d95/api-ms-win-core-namedpipe-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "8adc066b41b2bfc7e51409beb22c7c2432ec44c0",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/8adc066b41b2bfc7e51409beb22c7c2432ec44c0/api-ms-win-core-namedpipe-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-processenvironment-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "e60ac30d8e1c196dfadf717b7046a5b7376818c0",
+          "size": 7459,
+          "url": "https://piston-data.mojang.com/v1/objects/e60ac30d8e1c196dfadf717b7046a5b7376818c0/api-ms-win-core-processenvironment-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "74f674d1a837a74a1ff61ccba96b57a3dae15c80",
+          "size": 22080,
+          "url": "https://piston-data.mojang.com/v1/objects/74f674d1a837a74a1ff61ccba96b57a3dae15c80/api-ms-win-core-processenvironment-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-processthreads-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "29a12f693edea5b76565fb12da26b179b0dd46ad",
+          "size": 7856,
+          "url": "https://piston-data.mojang.com/v1/objects/29a12f693edea5b76565fb12da26b179b0dd46ad/api-ms-win-core-processthreads-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "071217fdddf180ef7c10a0568e81ebe5388818fd",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/071217fdddf180ef7c10a0568e81ebe5388818fd/api-ms-win-core-processthreads-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-processthreads-l1-1-1.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "3c8e579d969066dd990167d8874f2799c727ee78",
+          "size": 7426,
+          "url": "https://piston-data.mojang.com/v1/objects/3c8e579d969066dd990167d8874f2799c727ee78/api-ms-win-core-processthreads-l1-1-1.dll"
+        },
+        "raw": {
+          "sha1": "911a2c14667f7356c83c47ce5bce7f11aadd0876",
+          "size": 22072,
+          "url": "https://piston-data.mojang.com/v1/objects/911a2c14667f7356c83c47ce5bce7f11aadd0876/api-ms-win-core-processthreads-l1-1-1.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-profile-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "09caee9612d21e3f7b4630911478c1a68c435e13",
+          "size": 7225,
+          "url": "https://piston-data.mojang.com/v1/objects/09caee9612d21e3f7b4630911478c1a68c435e13/api-ms-win-core-profile-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "fb530757ca855486de85da309231de845fbe89d3",
+          "size": 22080,
+          "url": "https://piston-data.mojang.com/v1/objects/fb530757ca855486de85da309231de845fbe89d3/api-ms-win-core-profile-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-rtlsupport-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "7b03f27e98081095c1d58f7d176850f6c378b07c",
+          "size": 7427,
+          "url": "https://piston-data.mojang.com/v1/objects/7b03f27e98081095c1d58f7d176850f6c378b07c/api-ms-win-core-rtlsupport-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "59bc185478523b9a8bfae0f05289e8483edefbb1",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/59bc185478523b9a8bfae0f05289e8483edefbb1/api-ms-win-core-rtlsupport-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-string-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "51a1ead046bf310534ee995373f71889b85e7fad",
+          "size": 7297,
+          "url": "https://piston-data.mojang.com/v1/objects/51a1ead046bf310534ee995373f71889b85e7fad/api-ms-win-core-string-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "17fae7bb7e74651dc14cb8fa858ee1ba47d6a90c",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/17fae7bb7e74651dc14cb8fa858ee1ba47d6a90c/api-ms-win-core-string-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-synch-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "18bfdb8a275bdfdc4bded3024219ff433fec1689",
+          "size": 7721,
+          "url": "https://piston-data.mojang.com/v1/objects/18bfdb8a275bdfdc4bded3024219ff433fec1689/api-ms-win-core-synch-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "1106d9944acdc55662ce89c1a16f17b3cdeb83c2",
+          "size": 22072,
+          "url": "https://piston-data.mojang.com/v1/objects/1106d9944acdc55662ce89c1a16f17b3cdeb83c2/api-ms-win-core-synch-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-synch-l1-2-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "3f27426cc7d35837914ac6f2aef8d8af8b0f32de",
+          "size": 7464,
+          "url": "https://piston-data.mojang.com/v1/objects/3f27426cc7d35837914ac6f2aef8d8af8b0f32de/api-ms-win-core-synch-l1-2-0.dll"
+        },
+        "raw": {
+          "sha1": "3ff8cb9e5e44e2963c7faacdc3b1e6f6554994dc",
+          "size": 22072,
+          "url": "https://piston-data.mojang.com/v1/objects/3ff8cb9e5e44e2963c7faacdc3b1e6f6554994dc/api-ms-win-core-synch-l1-2-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-sysinfo-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "9cdae1b1532d6027f624dea8a0fc6650d7fb1ddb",
+          "size": 7528,
+          "url": "https://piston-data.mojang.com/v1/objects/9cdae1b1532d6027f624dea8a0fc6650d7fb1ddb/api-ms-win-core-sysinfo-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "6b5b1d5422c120d3faffbfd1fea55034d217fda6",
+          "size": 22080,
+          "url": "https://piston-data.mojang.com/v1/objects/6b5b1d5422c120d3faffbfd1fea55034d217fda6/api-ms-win-core-sysinfo-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-timezone-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "5b9fc658413ae8a7fd7405822cf61e2f77405e2f",
+          "size": 7389,
+          "url": "https://piston-data.mojang.com/v1/objects/5b9fc658413ae8a7fd7405822cf61e2f77405e2f/api-ms-win-core-timezone-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "804484806642d23fce94b832524f974e688e2a85",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/804484806642d23fce94b832524f974e688e2a85/api-ms-win-core-timezone-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-core-util-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "9615687bcc3dd815cebcdf930e4e609b5fd164e8",
+          "size": 7245,
+          "url": "https://piston-data.mojang.com/v1/objects/9615687bcc3dd815cebcdf930e4e609b5fd164e8/api-ms-win-core-util-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "ccf4e2cbe984d5508bcdbb5bff74470a07d45e28",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/ccf4e2cbe984d5508bcdbb5bff74470a07d45e28/api-ms-win-core-util-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-conio-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "1ba908b08593fd75f9f22d73b22015b0e4a37823",
+          "size": 7512,
+          "url": "https://piston-data.mojang.com/v1/objects/1ba908b08593fd75f9f22d73b22015b0e4a37823/api-ms-win-crt-conio-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "a65e15907caf1b1c6922d702c6ccf941072ef101",
+          "size": 22080,
+          "url": "https://piston-data.mojang.com/v1/objects/a65e15907caf1b1c6922d702c6ccf941072ef101/api-ms-win-crt-conio-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-convert-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "13d6f6a022b9e64cffeb6b99445f3f4bb27fbe55",
+          "size": 8283,
+          "url": "https://piston-data.mojang.com/v1/objects/13d6f6a022b9e64cffeb6b99445f3f4bb27fbe55/api-ms-win-crt-convert-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "7a751ac05a8d3cbd0e1ecb30e0984fc269e1904a",
+          "size": 26192,
+          "url": "https://piston-data.mojang.com/v1/objects/7a751ac05a8d3cbd0e1ecb30e0984fc269e1904a/api-ms-win-crt-convert-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-environment-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "4511ac7bb099d5d683b6e1ae3d87da6ee0a1603c",
+          "size": 7372,
+          "url": "https://piston-data.mojang.com/v1/objects/4511ac7bb099d5d683b6e1ae3d87da6ee0a1603c/api-ms-win-crt-environment-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "ff9121a3672df119c3c87ec0c729868444bbc462",
+          "size": 22048,
+          "url": "https://piston-data.mojang.com/v1/objects/ff9121a3672df119c3c87ec0c729868444bbc462/api-ms-win-crt-environment-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-filesystem-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "4b5f4ead8ef7c828f9bf7e23eb4e98c5b95bedd3",
+          "size": 7856,
+          "url": "https://piston-data.mojang.com/v1/objects/4b5f4ead8ef7c828f9bf7e23eb4e98c5b95bedd3/api-ms-win-crt-filesystem-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "236c18719e14f018078f810b6b88740bc5d62d94",
+          "size": 22080,
+          "url": "https://piston-data.mojang.com/v1/objects/236c18719e14f018078f810b6b88740bc5d62d94/api-ms-win-crt-filesystem-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-heap-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "4f7b856b33be601005dd41b682afd5f9ea2b6728",
+          "size": 7505,
+          "url": "https://piston-data.mojang.com/v1/objects/4f7b856b33be601005dd41b682afd5f9ea2b6728/api-ms-win-crt-heap-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "6a625a225df6e89eac3ec8b6f871efdc535fa3fd",
+          "size": 22080,
+          "url": "https://piston-data.mojang.com/v1/objects/6a625a225df6e89eac3ec8b6f871efdc535fa3fd/api-ms-win-crt-heap-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-locale-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "b740dcb2d2a2422d96e629c9973aea417c5cb34f",
+          "size": 7483,
+          "url": "https://piston-data.mojang.com/v1/objects/b740dcb2d2a2422d96e629c9973aea417c5cb34f/api-ms-win-crt-locale-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "f0f146055b4b2fb49f7f95af4039be50e5709bd8",
+          "size": 22096,
+          "url": "https://piston-data.mojang.com/v1/objects/f0f146055b4b2fb49f7f95af4039be50e5709bd8/api-ms-win-crt-locale-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-math-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "0495a2b5833aefbcec97c9e288dfa91686cadaac",
+          "size": 9413,
+          "url": "https://piston-data.mojang.com/v1/objects/0495a2b5833aefbcec97c9e288dfa91686cadaac/api-ms-win-crt-math-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "3088e82fac8e2b44a8709dfc5a7c0046525a4c8d",
+          "size": 30272,
+          "url": "https://piston-data.mojang.com/v1/objects/3088e82fac8e2b44a8709dfc5a7c0046525a4c8d/api-ms-win-crt-math-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-multibyte-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "3dd8d2122bdffe5989962d394ffb90cd7b3841ff",
+          "size": 8914,
+          "url": "https://piston-data.mojang.com/v1/objects/3dd8d2122bdffe5989962d394ffb90cd7b3841ff/api-ms-win-crt-multibyte-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "3cceac017e70263f206cd6b4b4276d0e127ea1d5",
+          "size": 30288,
+          "url": "https://piston-data.mojang.com/v1/objects/3cceac017e70263f206cd6b4b4276d0e127ea1d5/api-ms-win-crt-multibyte-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-private-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "f8d224012a6eb73bdf74bb2474a7ea7d023f42d6",
+          "size": 17463,
+          "url": "https://piston-data.mojang.com/v1/objects/f8d224012a6eb73bdf74bb2474a7ea7d023f42d6/api-ms-win-crt-private-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "9e49f2026e0b1688aca479f3c2882050f46770c2",
+          "size": 75328,
+          "url": "https://piston-data.mojang.com/v1/objects/9e49f2026e0b1688aca479f3c2882050f46770c2/api-ms-win-crt-private-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/api-ms-win-crt-process-l1-1-0.dll": {
+      "downloads": {
+        "lzma": {
+          "sha1": "3815e4a28b47dd7ceaf263b267ed2cdc3d4f0e64",
+          "size": 7506,
+          "url": "https://piston-data.mojang.com/v1/objects/3815e4a28b47dd7ceaf263b267ed2cdc3d4f0e64/api-ms-win-crt-process-l1-1-0.dll"
+        },
+        "raw": {
+          "sha1": "13d531b5a2ffe1afffab4d7a50e43ca910b2dbd0",
+          "size": 22056,
+          "url": "https://piston-data.mojang.com/v1/objects/13d531b5a2ffe1afffab4d7a50e43ca910b2dbd0/api-ms-win-crt-process-l1-1-0.dll"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/java.exe": {
+      "downloads": {
+        "lzma": {
+          "sha1": "b7ecf925c753e3ac187e31278ce9b2d3481f64ba",
+          "size": 21602,
+          "url": "https://piston-data.mojang.com/v1/objects/b7ecf925c753e3ac187e31278ce9b2d3481f64ba/java.exe"
+        },
+        "raw": {
+          "sha1": "e99e3207743450779f3ef3f468acf588d916903f",
+          "size": 50008,
+          "url": "https://piston-data.mojang.com/v1/objects/e99e3207743450779f3ef3f468acf588d916903f/java.exe"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/javaw.exe": {
+      "downloads": {
+        "lzma": {
+          "sha1": "55536ff4a2bd27906687838e6bbc6e426c013747",
+          "size": 21620,
+          "url": "https://piston-data.mojang.com/v1/objects/55536ff4a2bd27906687838e6bbc6e426c013747/javaw.exe"
+        },
+        "raw": {
+          "sha1": "a2ca9a6925de17d7692bd6528ae58c3c26abde52",
+          "size": 50008,
+          "url": "https://piston-data.mojang.com/v1/objects/a2ca9a6925de17d7692bd6528ae58c3c26abde52/javaw.exe"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "conf": {
+      "type": "directory"
+    },
+    "conf/security": {
+      "type": "directory"
+    },
+    "conf/security/policy": {
+      "type": "directory"
+    },
+    "conf/security/policy/limited": {
+      "type": "directory"
+    },
+    "conf/security/policy/limited/default_US_export.policy": {
+      "downloads": {
+        "raw": {
+          "sha1": "f3f974d3f6245c50804dcc47173aa29d4d7f0e2c",
+          "size": 146,
+          "url": "https://piston-data.mojang.com/v1/objects/f3f974d3f6245c50804dcc47173aa29d4d7f0e2c/default_US_export.policy"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    }
+  }
+}

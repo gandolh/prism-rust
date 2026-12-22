@@ -1,2 +1,7 @@
 [alias]
 xtask = "run --package xtask --"
+
+[env]
+# Without it insta runs `cargo metadata` from inside the tests. A child process holds the parent's
+# open files for a moment, the lock file of the test beside it too, and that test then fails.
+INSTA_WORKSPACE_ROOT = { value = "", relative = true }

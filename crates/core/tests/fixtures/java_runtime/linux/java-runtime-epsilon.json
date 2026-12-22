@@ -1,0 +1,715 @@
+{
+  "files": {
+    "bin": {
+      "type": "directory"
+    },
+    "bin/jar": {
+      "downloads": {
+        "lzma": {
+          "sha1": "2f365bf98101713f668cd290a6f5109b07afbb14",
+          "size": 2738,
+          "url": "https://piston-data.mojang.com/v1/objects/2f365bf98101713f668cd290a6f5109b07afbb14/jar"
+        },
+        "raw": {
+          "sha1": "c1b53d3ff25d0b7756fd8af1e106d4168f2161ef",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/c1b53d3ff25d0b7756fd8af1e106d4168f2161ef/jar"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jarsigner": {
+      "downloads": {
+        "lzma": {
+          "sha1": "ef728101ef41a118c89fac8896d1f0ebf6e60a52",
+          "size": 2750,
+          "url": "https://piston-data.mojang.com/v1/objects/ef728101ef41a118c89fac8896d1f0ebf6e60a52/jarsigner"
+        },
+        "raw": {
+          "sha1": "a95d040fe41a47fc807e6c4e2af40a1f7c082834",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/a95d040fe41a47fc807e6c4e2af40a1f7c082834/jarsigner"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/java": {
+      "downloads": {
+        "lzma": {
+          "sha1": "ef1119577cc202e8cb21b3f74846f21a0d36614b",
+          "size": 2678,
+          "url": "https://piston-data.mojang.com/v1/objects/ef1119577cc202e8cb21b3f74846f21a0d36614b/java"
+        },
+        "raw": {
+          "sha1": "686bcb8435ffd8fef96ffcb84c4e1031ef6ac1bf",
+          "size": 12328,
+          "url": "https://piston-data.mojang.com/v1/objects/686bcb8435ffd8fef96ffcb84c4e1031ef6ac1bf/java"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/javac": {
+      "downloads": {
+        "lzma": {
+          "sha1": "976b71d231a79a668f9d55f51e565240710c5ac1",
+          "size": 2785,
+          "url": "https://piston-data.mojang.com/v1/objects/976b71d231a79a668f9d55f51e565240710c5ac1/javac"
+        },
+        "raw": {
+          "sha1": "968fa741f94edb81421df71f0c7a38d94892e616",
+          "size": 12416,
+          "url": "https://piston-data.mojang.com/v1/objects/968fa741f94edb81421df71f0c7a38d94892e616/javac"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/javadoc": {
+      "downloads": {
+        "lzma": {
+          "sha1": "d351fc736a36c61694ac4f6447afdf22d110b3f4",
+          "size": 2773,
+          "url": "https://piston-data.mojang.com/v1/objects/d351fc736a36c61694ac4f6447afdf22d110b3f4/javadoc"
+        },
+        "raw": {
+          "sha1": "7580d41c7544b529739ab8de122cca7dbb36cdb2",
+          "size": 12424,
+          "url": "https://piston-data.mojang.com/v1/objects/7580d41c7544b529739ab8de122cca7dbb36cdb2/javadoc"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/javap": {
+      "downloads": {
+        "lzma": {
+          "sha1": "f97d137689f97a4ef0934b09fe5dafe0ffb2c239",
+          "size": 2747,
+          "url": "https://piston-data.mojang.com/v1/objects/f97d137689f97a4ef0934b09fe5dafe0ffb2c239/javap"
+        },
+        "raw": {
+          "sha1": "e79d502d33245997b9469327a7756249f305ea63",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/e79d502d33245997b9469327a7756249f305ea63/javap"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jcmd": {
+      "downloads": {
+        "lzma": {
+          "sha1": "cbf6b8e008ee9115cab99ca626ea59a447e2fb4c",
+          "size": 2742,
+          "url": "https://piston-data.mojang.com/v1/objects/cbf6b8e008ee9115cab99ca626ea59a447e2fb4c/jcmd"
+        },
+        "raw": {
+          "sha1": "8af46815856f8de192b275f7c67f8e4558a5ab57",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/8af46815856f8de192b275f7c67f8e4558a5ab57/jcmd"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jconsole": {
+      "downloads": {
+        "lzma": {
+          "sha1": "b08b3ffb572e3ecc78a0259ca2c5487401b0bdbe",
+          "size": 2867,
+          "url": "https://piston-data.mojang.com/v1/objects/b08b3ffb572e3ecc78a0259ca2c5487401b0bdbe/jconsole"
+        },
+        "raw": {
+          "sha1": "2ec87f3e229c446de8b6e1587509130430ce3d32",
+          "size": 12456,
+          "url": "https://piston-data.mojang.com/v1/objects/2ec87f3e229c446de8b6e1587509130430ce3d32/jconsole"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jdb": {
+      "downloads": {
+        "lzma": {
+          "sha1": "fc77d6ce3a20f9efb2faa0db2d13797ca2eb36c3",
+          "size": 2752,
+          "url": "https://piston-data.mojang.com/v1/objects/fc77d6ce3a20f9efb2faa0db2d13797ca2eb36c3/jdb"
+        },
+        "raw": {
+          "sha1": "f2cc00d3ffce34045742464fda8fb1be77f7ae8f",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/f2cc00d3ffce34045742464fda8fb1be77f7ae8f/jdb"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jdeprscan": {
+      "downloads": {
+        "lzma": {
+          "sha1": "024f6c5f61c7b4d4330d530d8fd65aad7f5001f9",
+          "size": 2747,
+          "url": "https://piston-data.mojang.com/v1/objects/024f6c5f61c7b4d4330d530d8fd65aad7f5001f9/jdeprscan"
+        },
+        "raw": {
+          "sha1": "e47a9ed3905fde3fa574266bd383b0dfc2d9124d",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/e47a9ed3905fde3fa574266bd383b0dfc2d9124d/jdeprscan"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jdeps": {
+      "downloads": {
+        "lzma": {
+          "sha1": "ab087b63f2d8db6b53e0af83504d2d5941fd7439",
+          "size": 2743,
+          "url": "https://piston-data.mojang.com/v1/objects/ab087b63f2d8db6b53e0af83504d2d5941fd7439/jdeps"
+        },
+        "raw": {
+          "sha1": "74ecee73f4bb93539ab609809d4b21bbab10798a",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/74ecee73f4bb93539ab609809d4b21bbab10798a/jdeps"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jfr": {
+      "downloads": {
+        "lzma": {
+          "sha1": "de7149ddac8fab17feaf1046b47c84422741e450",
+          "size": 2744,
+          "url": "https://piston-data.mojang.com/v1/objects/de7149ddac8fab17feaf1046b47c84422741e450/jfr"
+        },
+        "raw": {
+          "sha1": "a6b7a26206e6e2111435f755f91d23d723ce58d8",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/a6b7a26206e6e2111435f755f91d23d723ce58d8/jfr"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jhsdb": {
+      "downloads": {
+        "lzma": {
+          "sha1": "131372f14cb61152742895b84f389cdfb0969803",
+          "size": 2749,
+          "url": "https://piston-data.mojang.com/v1/objects/131372f14cb61152742895b84f389cdfb0969803/jhsdb"
+        },
+        "raw": {
+          "sha1": "6f28af335bf600f3523d0cac9bb5847099a713bb",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/6f28af335bf600f3523d0cac9bb5847099a713bb/jhsdb"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jimage": {
+      "downloads": {
+        "lzma": {
+          "sha1": "cb724b3d21e0e146865c26c8b7c64c0df639963d",
+          "size": 2746,
+          "url": "https://piston-data.mojang.com/v1/objects/cb724b3d21e0e146865c26c8b7c64c0df639963d/jimage"
+        },
+        "raw": {
+          "sha1": "9469a4cfebdf3b28098bc639244ca0d646f8a7fd",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/9469a4cfebdf3b28098bc639244ca0d646f8a7fd/jimage"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jinfo": {
+      "downloads": {
+        "lzma": {
+          "sha1": "8cf78bc05bde817193d8f72377f8906e5548946a",
+          "size": 2795,
+          "url": "https://piston-data.mojang.com/v1/objects/8cf78bc05bde817193d8f72377f8906e5548946a/jinfo"
+        },
+        "raw": {
+          "sha1": "0c15339b6057d101b0737bf8e1ff86fed05040a0",
+          "size": 12416,
+          "url": "https://piston-data.mojang.com/v1/objects/0c15339b6057d101b0737bf8e1ff86fed05040a0/jinfo"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jlink": {
+      "downloads": {
+        "lzma": {
+          "sha1": "c75ae4e79508149c6b9b3c053ce3d79c85a6a9c1",
+          "size": 2784,
+          "url": "https://piston-data.mojang.com/v1/objects/c75ae4e79508149c6b9b3c053ce3d79c85a6a9c1/jlink"
+        },
+        "raw": {
+          "sha1": "414e605d73e5efe956550a210c363426f0f08e58",
+          "size": 12416,
+          "url": "https://piston-data.mojang.com/v1/objects/414e605d73e5efe956550a210c363426f0f08e58/jlink"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jmap": {
+      "downloads": {
+        "lzma": {
+          "sha1": "96f57c975c2dc5a62250d69bc19ff30e715fb823",
+          "size": 2793,
+          "url": "https://piston-data.mojang.com/v1/objects/96f57c975c2dc5a62250d69bc19ff30e715fb823/jmap"
+        },
+        "raw": {
+          "sha1": "3bab2b86385b2057f5059e138b9637814f631ec2",
+          "size": 12416,
+          "url": "https://piston-data.mojang.com/v1/objects/3bab2b86385b2057f5059e138b9637814f631ec2/jmap"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jmod": {
+      "downloads": {
+        "lzma": {
+          "sha1": "cc3f616b223c05d61efa13d1d9ee33d74ec4b06e",
+          "size": 2742,
+          "url": "https://piston-data.mojang.com/v1/objects/cc3f616b223c05d61efa13d1d9ee33d74ec4b06e/jmod"
+        },
+        "raw": {
+          "sha1": "55f983fccd3ad8bfe390783c03dad4f975d158ca",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/55f983fccd3ad8bfe390783c03dad4f975d158ca/jmod"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jnativescan": {
+      "downloads": {
+        "lzma": {
+          "sha1": "3d061787e11fbdb329464dbc5723617b779654b1",
+          "size": 2748,
+          "url": "https://piston-data.mojang.com/v1/objects/3d061787e11fbdb329464dbc5723617b779654b1/jnativescan"
+        },
+        "raw": {
+          "sha1": "d5e0361e568891fdbcf3151c5fe6ca6e6d9063e0",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/d5e0361e568891fdbcf3151c5fe6ca6e6d9063e0/jnativescan"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jpackage": {
+      "downloads": {
+        "lzma": {
+          "sha1": "b78f10a641182b700cd477a8772f9d30edbdaaed",
+          "size": 2742,
+          "url": "https://piston-data.mojang.com/v1/objects/b78f10a641182b700cd477a8772f9d30edbdaaed/jpackage"
+        },
+        "raw": {
+          "sha1": "4cb977937c0f4e1426f77af98cfd12fb847e2b2a",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/4cb977937c0f4e1426f77af98cfd12fb847e2b2a/jpackage"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jps": {
+      "downloads": {
+        "lzma": {
+          "sha1": "25d2a8ea26ffc706d68824074c69e231c537c3ca",
+          "size": 2740,
+          "url": "https://piston-data.mojang.com/v1/objects/25d2a8ea26ffc706d68824074c69e231c537c3ca/jps"
+        },
+        "raw": {
+          "sha1": "adcd9c4175fc12035b1f8888106b6648dc40f920",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/adcd9c4175fc12035b1f8888106b6648dc40f920/jps"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jrunscript": {
+      "downloads": {
+        "lzma": {
+          "sha1": "320e36b0c5d751b40f8752ceee4db72baa8fe7f2",
+          "size": 2787,
+          "url": "https://piston-data.mojang.com/v1/objects/320e36b0c5d751b40f8752ceee4db72baa8fe7f2/jrunscript"
+        },
+        "raw": {
+          "sha1": "e5df5c1f0fcf5a697001a9929656a6073f4a6d3c",
+          "size": 12424,
+          "url": "https://piston-data.mojang.com/v1/objects/e5df5c1f0fcf5a697001a9929656a6073f4a6d3c/jrunscript"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jshell": {
+      "downloads": {
+        "lzma": {
+          "sha1": "964b0e3c451753234c90694958a8df0188a74757",
+          "size": 2752,
+          "url": "https://piston-data.mojang.com/v1/objects/964b0e3c451753234c90694958a8df0188a74757/jshell"
+        },
+        "raw": {
+          "sha1": "10f8e844578eb964e5aff213024490563d94d917",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/10f8e844578eb964e5aff213024490563d94d917/jshell"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jstack": {
+      "downloads": {
+        "lzma": {
+          "sha1": "04b8cd390359e56e5effa1cfe25ba3f4c018e244",
+          "size": 2797,
+          "url": "https://piston-data.mojang.com/v1/objects/04b8cd390359e56e5effa1cfe25ba3f4c018e244/jstack"
+        },
+        "raw": {
+          "sha1": "c31327cb94366f7f513edda755d1bd45d3e9dbab",
+          "size": 12424,
+          "url": "https://piston-data.mojang.com/v1/objects/c31327cb94366f7f513edda755d1bd45d3e9dbab/jstack"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jstat": {
+      "downloads": {
+        "lzma": {
+          "sha1": "1c018553d6c91293b2cf6d28e93ac1787c9e3890",
+          "size": 2739,
+          "url": "https://piston-data.mojang.com/v1/objects/1c018553d6c91293b2cf6d28e93ac1787c9e3890/jstat"
+        },
+        "raw": {
+          "sha1": "deceb27ceb28aa44e0f4d3d024f963de8c0ee9d1",
+          "size": 12384,
+          "url": "https://piston-data.mojang.com/v1/objects/deceb27ceb28aa44e0f4d3d024f963de8c0ee9d1/jstat"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jstatd": {
+      "downloads": {
+        "lzma": {
+          "sha1": "7c17abc28eccdb59e7bd7eea1ac13f6409ca6640",
+          "size": 2746,
+          "url": "https://piston-data.mojang.com/v1/objects/7c17abc28eccdb59e7bd7eea1ac13f6409ca6640/jstatd"
+        },
+        "raw": {
+          "sha1": "d84fbbae3a1d2f880a18cfe723b6b1ccd34feb5c",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/d84fbbae3a1d2f880a18cfe723b6b1ccd34feb5c/jstatd"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/jwebserver": {
+      "downloads": {
+        "lzma": {
+          "sha1": "c9e13485a78aee0d9bae85874c365dbaf8eacedd",
+          "size": 2755,
+          "url": "https://piston-data.mojang.com/v1/objects/c9e13485a78aee0d9bae85874c365dbaf8eacedd/jwebserver"
+        },
+        "raw": {
+          "sha1": "441bb5d47b6d25e432ff6c3251a6564152dae517",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/441bb5d47b6d25e432ff6c3251a6564152dae517/jwebserver"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/keytool": {
+      "downloads": {
+        "lzma": {
+          "sha1": "5b566d4f569d9201e01a66bfc2cce859af88acd0",
+          "size": 2744,
+          "url": "https://piston-data.mojang.com/v1/objects/5b566d4f569d9201e01a66bfc2cce859af88acd0/keytool"
+        },
+        "raw": {
+          "sha1": "81b9ffb84a09d3fe0f1c4c7a17deac10495280b0",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/81b9ffb84a09d3fe0f1c4c7a17deac10495280b0/keytool"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/rmiregistry": {
+      "downloads": {
+        "lzma": {
+          "sha1": "b22becacaff6fdac4976d56fb9655b7a7c8fd83d",
+          "size": 2741,
+          "url": "https://piston-data.mojang.com/v1/objects/b22becacaff6fdac4976d56fb9655b7a7c8fd83d/rmiregistry"
+        },
+        "raw": {
+          "sha1": "1665307431682ce5ad4404bf3a954271229c5df1",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/1665307431682ce5ad4404bf3a954271229c5df1/rmiregistry"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "bin/serialver": {
+      "downloads": {
+        "lzma": {
+          "sha1": "b351b179d9cde68952e20ce9bb38c40d337f586c",
+          "size": 2748,
+          "url": "https://piston-data.mojang.com/v1/objects/b351b179d9cde68952e20ce9bb38c40d337f586c/serialver"
+        },
+        "raw": {
+          "sha1": "fee73040f49461667b4be43c40f5ea90631c055a",
+          "size": 12392,
+          "url": "https://piston-data.mojang.com/v1/objects/fee73040f49461667b4be43c40f5ea90631c055a/serialver"
+        }
+      },
+      "executable": true,
+      "type": "file"
+    },
+    "conf": {
+      "type": "directory"
+    },
+    "conf/jaxp-strict.properties.template": {
+      "downloads": {
+        "lzma": {
+          "sha1": "0265cf4f943dab66222db95db01c2bf4e9960f51",
+          "size": 1664,
+          "url": "https://piston-data.mojang.com/v1/objects/0265cf4f943dab66222db95db01c2bf4e9960f51/jaxp-strict.properties.template"
+        },
+        "raw": {
+          "sha1": "c965c754dd6e44602d9763c2061a6c5abc95ccbe",
+          "size": 4937,
+          "url": "https://piston-data.mojang.com/v1/objects/c965c754dd6e44602d9763c2061a6c5abc95ccbe/jaxp-strict.properties.template"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "conf/jaxp.properties": {
+      "downloads": {
+        "lzma": {
+          "sha1": "ac5390321fa9ae35f94e8a61395b508e88653d0b",
+          "size": 2627,
+          "url": "https://piston-data.mojang.com/v1/objects/ac5390321fa9ae35f94e8a61395b508e88653d0b/jaxp.properties"
+        },
+        "raw": {
+          "sha1": "ed8df3f663c669bbe7d9dffd03d4800fae364ba9",
+          "size": 8222,
+          "url": "https://piston-data.mojang.com/v1/objects/ed8df3f663c669bbe7d9dffd03d4800fae364ba9/jaxp.properties"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "conf/logging.properties": {
+      "downloads": {
+        "lzma": {
+          "sha1": "84936e0ea5c1ba4e13c818cead7610c6911c5c5c",
+          "size": 1008,
+          "url": "https://piston-data.mojang.com/v1/objects/84936e0ea5c1ba4e13c818cead7610c6911c5c5c/logging.properties"
+        },
+        "raw": {
+          "sha1": "5795edcb624326bbefdedcdb6a11d9c18071d8ce",
+          "size": 2740,
+          "url": "https://piston-data.mojang.com/v1/objects/5795edcb624326bbefdedcdb6a11d9c18071d8ce/logging.properties"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "conf/management": {
+      "type": "directory"
+    },
+    "conf/management/jmxremote.access": {
+      "downloads": {
+        "lzma": {
+          "sha1": "ca1986d5aec894b6d6281ee33c91cf86a14d7276",
+          "size": 1418,
+          "url": "https://piston-data.mojang.com/v1/objects/ca1986d5aec894b6d6281ee33c91cf86a14d7276/jmxremote.access"
+        },
+        "raw": {
+          "sha1": "db484eb763831db19c089c9820a54cc875e4f624",
+          "size": 3997,
+          "url": "https://piston-data.mojang.com/v1/objects/db484eb763831db19c089c9820a54cc875e4f624/jmxremote.access"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "conf/management/jmxremote.password.template": {
+      "downloads": {
+        "lzma": {
+          "sha1": "2c4c07471fad1c77ef5856d18c64b33e4bb76498",
+          "size": 2228,
+          "url": "https://piston-data.mojang.com/v1/objects/2c4c07471fad1c77ef5856d18c64b33e4bb76498/jmxremote.password.template"
+        },
+        "raw": {
+          "sha1": "3bad5b040b6d7117df4c40609ea0f8074339ee47",
+          "size": 5690,
+          "url": "https://piston-data.mojang.com/v1/objects/3bad5b040b6d7117df4c40609ea0f8074339ee47/jmxremote.password.template"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "conf/management/management.properties": {
+      "downloads": {
+        "lzma": {
+          "sha1": "042c3cb95cbf412e7014a782f8f6b90524f62934",
+          "size": 3791,
+          "url": "https://piston-data.mojang.com/v1/objects/042c3cb95cbf412e7014a782f8f6b90524f62934/management.properties"
+        },
+        "raw": {
+          "sha1": "dff7cd177dbba6166dd782af2f49628e3045f1a4",
+          "size": 15015,
+          "url": "https://piston-data.mojang.com/v1/objects/dff7cd177dbba6166dd782af2f49628e3045f1a4/management.properties"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "conf/security": {
+      "type": "directory"
+    },
+    "conf/security/policy": {
+      "type": "directory"
+    },
+    "conf/security/policy/limited": {
+      "type": "directory"
+    },
+    "conf/security/policy/limited/default_US_export.policy": {
+      "downloads": {
+        "raw": {
+          "sha1": "f3f974d3f6245c50804dcc47173aa29d4d7f0e2c",
+          "size": 146,
+          "url": "https://piston-data.mojang.com/v1/objects/f3f974d3f6245c50804dcc47173aa29d4d7f0e2c/default_US_export.policy"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "legal": {
+      "type": "directory"
+    },
+    "legal/java.base": {
+      "type": "directory"
+    },
+    "legal/java.base/ADDITIONAL_LICENSE_INFO": {
+      "downloads": {
+        "lzma": {
+          "sha1": "353d632b48754d8f87aeca4c25cb76362d0fbae2",
+          "size": 1042,
+          "url": "https://piston-data.mojang.com/v1/objects/353d632b48754d8f87aeca4c25cb76362d0fbae2/ADDITIONAL_LICENSE_INFO"
+        },
+        "raw": {
+          "sha1": "1a5c553e71bdb7d94995b206bc9eaa49abd1e888",
+          "size": 2114,
+          "url": "https://piston-data.mojang.com/v1/objects/1a5c553e71bdb7d94995b206bc9eaa49abd1e888/ADDITIONAL_LICENSE_INFO"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "legal/java.base/ASSEMBLY_EXCEPTION": {
+      "downloads": {
+        "lzma": {
+          "sha1": "218ece616945da67657df3812297b7dc428cf43e",
+          "size": 803,
+          "url": "https://piston-data.mojang.com/v1/objects/218ece616945da67657df3812297b7dc428cf43e/ASSEMBLY_EXCEPTION"
+        },
+        "raw": {
+          "sha1": "515a539c34f00a4bd68500033ea60f5a45e3adfc",
+          "size": 1514,
+          "url": "https://piston-data.mojang.com/v1/objects/515a539c34f00a4bd68500033ea60f5a45e3adfc/ASSEMBLY_EXCEPTION"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "legal/java.base/LICENSE": {
+      "downloads": {
+        "lzma": {
+          "sha1": "3a80edf6a53feb3b27360f0f9ed159db84c5df9a",
+          "size": 6842,
+          "url": "https://piston-data.mojang.com/v1/objects/3a80edf6a53feb3b27360f0f9ed159db84c5df9a/LICENSE"
+        },
+        "raw": {
+          "sha1": "a4fb972c240d89131ee9e16b845cd302e0ecb05f",
+          "size": 19274,
+          "url": "https://piston-data.mojang.com/v1/objects/a4fb972c240d89131ee9e16b845cd302e0ecb05f/LICENSE"
+        }
+      },
+      "executable": false,
+      "type": "file"
+    },
+    "legal/java.compiler": {
+      "type": "directory"
+    },
+    "legal/java.compiler/ADDITIONAL_LICENSE_INFO": {
+      "target": "../java.base/ADDITIONAL_LICENSE_INFO",
+      "type": "link"
+    },
+    "legal/java.compiler/ASSEMBLY_EXCEPTION": {
+      "target": "../java.base/ASSEMBLY_EXCEPTION",
+      "type": "link"
+    },
+    "legal/java.compiler/LICENSE": {
+      "target": "../java.base/LICENSE",
+      "type": "link"
+    },
+    "legal/java.datatransfer": {
+      "type": "directory"
+    },
+    "legal/java.datatransfer/ADDITIONAL_LICENSE_INFO": {
+      "target": "../java.base/ADDITIONAL_LICENSE_INFO",
+      "type": "link"
+    },
+    "legal/java.datatransfer/ASSEMBLY_EXCEPTION": {
+      "target": "../java.base/ASSEMBLY_EXCEPTION",
+      "type": "link"
+    },
+    "legal/java.datatransfer/LICENSE": {
+      "target": "../java.base/LICENSE",
+      "type": "link"
+    },
+    "legal/java.desktop": {
+      "type": "directory"
+    },
+    "legal/java.desktop/ADDITIONAL_LICENSE_INFO": {
+      "target": "../java.base/ADDITIONAL_LICENSE_INFO",
+      "type": "link"
+    },
+    "legal/java.desktop/ASSEMBLY_EXCEPTION": {
+      "target": "../java.base/ASSEMBLY_EXCEPTION",
+      "type": "link"
+    },
+    "legal/java.desktop/LICENSE": {
+      "target": "../java.base/LICENSE",
+      "type": "link"
+    },
+    "legal/java.instrument": {
+      "type": "directory"
+    },
+    "legal/java.instrument/ADDITIONAL_LICENSE_INFO": {
+      "target": "../java.base/ADDITIONAL_LICENSE_INFO",
+      "type": "link"
+    }
+  }
+}

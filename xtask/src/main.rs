@@ -1,5 +1,7 @@
 //! The repo's own commands, run as `cargo xtask <command>`.
 
+mod fixtures;
+
 use std::env;
 use std::ffi::OsString;
 use std::path::Path;
@@ -9,8 +11,9 @@ const USAGE: &str = "\
 Usage: cargo xtask <command>
 
 Commands:
-  check   format, clippy, tests and cargo-deny: the gate before a commit that ends a brief
-  fast    format and clippy only";
+  check      format, clippy, tests and cargo-deny: the gate before a commit that ends a brief
+  fast       format and clippy only
+  fixtures   record the metadata the tests read again, from the real servers";
 
 const FMT: &[&str] = &["fmt", "--all", "--check"];
 const CLIPPY: &[&str] = &[
@@ -29,6 +32,10 @@ fn main() -> ExitCode {
     let result = match command.as_deref() {
         Some("check") => run_all(&[FMT, CLIPPY, TEST, DENY]),
         Some("fast") => run_all(&[FMT, CLIPPY]),
+        Some("fixtures") => fixtures::record().map_err(|err| {
+            eprintln!("{err:#}");
+            ExitCode::FAILURE
+        }),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

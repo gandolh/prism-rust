@@ -6,6 +6,9 @@ pub mod merge;
 pub mod rules;
 pub mod version;
 
+#[cfg(test)]
+mod tests;
+
 use serde::{Deserialize, Deserializer, de};
 
 use crate::net::Url;

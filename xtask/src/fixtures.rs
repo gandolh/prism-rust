@@ -1,0 +1,216 @@
+//! `cargo xtask fixtures`: records the metadata the core's tests read, from the real servers into
+//! `crates/core/tests/fixtures/`. Metadata only: never a jar, an asset or a Java runtime's files.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, ensure};
+use prism_rust_core::build_info::user_agent;
+use prism_rust_core::endpoints::Endpoints;
+use prism_rust_core::meta::manifest::VersionManifest;
+use prism_rust_core::meta::version::Version;
+use prism_rust_core::net::Url;
+use prism_rust_core::net::client::{Client, ClientOptions};
+use prism_rust_core::net::download::Hash;
+use serde_json::{Map, Value};
+use sha1::{Digest, Sha1};
+
+/// Pinned, so that recording again changes contents and never names.
+const VERSIONS: [&str; 10] = [
+    "1.7.10",
+    "1.12.2",
+    "1.13",
+    "1.14 Pre-Release 1",
+    "1.16.5",
+    "1.18.2",
+    "1.19",
+    "1.20.1",
+    "1.21.1",
+    "26.4.1",
+];
+const ASSETS_OF: &str = "26.4.1";
+const ASSETS_KEPT: usize = 50;
+
+const RUNTIME_INDEX: &str =
+    "v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
+const RUNTIMES: [(&str, &str); 3] = [
+    ("linux", "java-runtime-epsilon"),
+    ("linux", "jre-legacy"),
+    ("windows-x64", "java-runtime-epsilon"),
+];
+const RUNTIME_FILES_KEPT: usize = 40;
+const RUNTIME_LINKS_KEPT: usize = 10;
+
+pub fn record() -> anyhow::Result<()> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(record_all())
+}
+
+async fn record_all() -> anyhow::Result<()> {
+    let endpoints = Endpoints::live()?;
+    let manifest_url = endpoints
+        .piston_meta
+        .join("mc/game/version_manifest_v2.json")?;
+    let runtimes_url = endpoints.launcher_meta.join(RUNTIME_INDEX)?;
+    let client = Client::new(endpoints, &user_agent(None), ClientOptions::default())?;
+    let mut fixtures = Fixtures {
+        folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/fixtures"),
+        changed: 0,
+    };
+
+    let bytes = client.get_bytes(&manifest_url).await?;
+    fixtures.write("version_manifest_v2.json", &bytes)?;
+    let manifest: VersionManifest = serde_json::from_slice(&bytes)?;
+
+    for id in VERSIONS {
+        let entry = manifest.find(id)?;
+        let bytes = get_checked(&client, &entry.url, entry.sha1).await?;
+        fixtures.write(&format!("versions/{id}.json"), &bytes)?;
+        if id == ASSETS_OF {
+            let version: Version = serde_json::from_slice(&bytes)?;
+            let index = version.asset_index.context("no asset index")?.file;
+            let (url, sha1) = index.url.zip(index.sha1).context("no URL or SHA-1")?;
+            let bytes = get_checked(&client, &url, sha1).await?;
+            let index = trim_assets(serde_json::from_slice(&bytes)?)?;
+            fixtures.write_json(&format!("asset_index/{id}.json"), &index)?;
+        }
+    }
+
+    let bytes = client.get_bytes(&runtimes_url).await?;
+    fixtures.write("java_runtime/index.json", &bytes)?;
+    let index: Value = serde_json::from_slice(&bytes)?;
+    for (platform, component) in RUNTIMES {
+        let manifest = &index[platform][component][0]["manifest"];
+        let url = Url::parse(manifest["url"].as_str().context("no URL")?)?;
+        let sha1 = manifest["sha1"].as_str().and_then(Hash::from_hex);
+        let bytes = get_checked(&client, &url, sha1.context("no SHA-1")?).await?;
+        let trimmed = trim_runtime(serde_json::from_slice(&bytes)?)
+            .with_context(|| format!("{component} for {platform}"))?;
+        fixtures.write_json(
+            &format!("java_runtime/{platform}/{component}.json"),
+            &trimmed,
+        )?;
+    }
+    eprintln!("{} files changed", fixtures.changed);
+    Ok(())
+}
+
+async fn get_checked(client: &Client, url: &Url, sha1: Hash) -> anyhow::Result<Vec<u8>> {
+    let bytes = client.get_bytes(url).await?;
+    let actual = Hash::Sha1(Sha1::digest(&bytes).into());
+    ensure!(actual == sha1, "{url} has the SHA-1 {actual}, not {sha1}");
+    Ok(bytes)
+}
+
+struct Fixtures {
+    folder: PathBuf,
+    changed: usize,
+}
+
+impl Fixtures {
+    /// Prints the name when the contents are new.
+    fn write(&mut self, name: &str, bytes: &[u8]) -> anyhow::Result<()> {
+        let file = self.folder.join(name);
+        if fs::read(&file).is_ok_and(|old| old == bytes) {
+            return Ok(());
+        }
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(&file, bytes).with_context(|| file.display().to_string())?;
+        eprintln!("changed: {name}");
+        self.changed += 1;
+        Ok(())
+    }
+
+    fn write_json(&mut self, name: &str, value: &Value) -> anyhow::Result<()> {
+        let mut text = serde_json::to_string_pretty(value)?;
+        text.push('\n');
+        self.write(name, text.as_bytes())
+    }
+}
+
+/// The first objects by name.
+fn trim_assets(mut index: Value) -> anyhow::Result<Value> {
+    let objects = index["objects"].as_object_mut().context("no objects")?;
+    *objects = std::mem::take(objects)
+        .into_iter()
+        .take(ASSETS_KEPT)
+        .collect();
+    Ok(index)
+}
+
+/// Keeps the first links by path and what they point at, the Java program, a file with and one
+/// without a compressed copy, then the first files by path, and the folders all of these are in.
+fn trim_runtime(mut manifest: Value) -> anyhow::Result<Value> {
+    let entries = manifest["files"].as_object_mut().context("no files")?;
+    let paths_of = |kind: &str| -> Vec<&String> {
+        let of_kind = entries.iter().filter(|(_, entry)| entry["type"] == kind);
+        of_kind.map(|(path, _)| path).collect()
+    };
+    let files = paths_of("file");
+    let mut links = paths_of("link");
+    links.truncate(RUNTIME_LINKS_KEPT);
+    let has_lzma = |path: &&&String| entries[**path]["downloads"].get("lzma").is_some();
+
+    let targets: BTreeSet<String> = links
+        .iter()
+        .filter_map(|link| target(link, entries[*link]["target"].as_str()?))
+        .collect();
+    let mut kept: BTreeSet<&String> = files
+        .iter()
+        .filter(|path| {
+            targets.contains(**path)
+                || matches!(path.as_str(), "bin/java" | "bin/java.exe" | "bin/javaw.exe")
+        })
+        .chain(files.iter().find(has_lzma))
+        .chain(files.iter().find(|path| !has_lzma(path)))
+        .copied()
+        .collect();
+    ensure!(
+        kept.iter().any(|path| entries[*path]["executable"] == true),
+        "no Java program"
+    );
+    for path in &files {
+        if kept.len() < RUNTIME_FILES_KEPT {
+            kept.insert(path);
+        }
+    }
+    kept.extend(links);
+    let is_above_kept = |folder: &str| {
+        targets.contains(folder)
+            || kept.iter().any(|path| {
+                path.strip_prefix(folder)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
+    };
+    kept.extend(
+        paths_of("directory")
+            .into_iter()
+            .filter(|folder| is_above_kept(folder))
+            .collect::<Vec<_>>(),
+    );
+    let trimmed: Map<String, Value> = kept
+        .into_iter()
+        .map(|path| (path.clone(), entries[path].clone()))
+        .collect();
+    *entries = trimmed;
+    Ok(manifest)
+}
+
+/// Where a link points, as a path from the runtime's folder.
+fn target(link: &str, to: &str) -> Option<String> {
+    let mut path: Vec<&str> = link.split('/').collect();
+    path.pop();
+    for part in to.split('/') {
+        if part == ".." {
+            path.pop()?;
+        } else {
+            path.push(part);
+        }
+    }
+    Some(path.join("/"))
+}
