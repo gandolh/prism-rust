@@ -3,9 +3,13 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
+pub mod build_info;
+pub mod endpoints;
 pub mod error;
 pub mod fs;
 pub mod lock;
 pub mod logs;
+pub mod net;
 pub mod paths;
 pub mod settings;
+pub mod task;
