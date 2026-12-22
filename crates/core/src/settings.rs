@@ -59,13 +59,13 @@ impl Settings {
             }
             Stored::Damaged(err) => {
                 tracing::warn!(error = &err as &dyn std::error::Error, "using defaults");
-                let broken = if file.exists() {
-                    file
-                } else {
-                    fs::backup_path(&file)
-                };
-                fs::rename_retry(&broken, &paths.root.join("settings.toml.broken"))?;
-                (Self::default(), Some(SettingsWarning::BrokenFileKept))
+                // With only a damaged `.bak` left, an earlier start has moved the file already.
+                let found = file.exists();
+                if found {
+                    fs::rename_retry(&file, &paths.root.join("settings.toml.broken"))?;
+                }
+                let warning = found.then_some(SettingsWarning::BrokenFileKept);
+                (Self::default(), warning)
             }
         };
         Ok(LoadedSettings { settings, warning })
@@ -235,6 +235,11 @@ mod tests {
         assert_eq!(loaded.settings, Settings::default());
         assert_eq!(loaded.warning, Some(SettingsWarning::BrokenFileKept));
         assert_eq!(folder.read("settings.toml"), None);
+
+        // The next start finds the damaged `.bak` alone. It must not replace the file just kept.
+        let again = folder.load();
+        assert_eq!(again.settings, Settings::default());
+        assert_eq!(again.warning, None);
         assert_eq!(
             folder.read("settings.toml.broken").as_deref(),
             Some("concurrent_downloads = \"many\"")

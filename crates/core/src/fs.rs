@@ -19,9 +19,10 @@ const RETRY_DELAYS: [Duration; 4] = [
     Duration::from_secs(2),
 ];
 
-/// Replaces `path` with `bytes` so that a crash leaves the old file or the new one, never half of
-/// one. The old file becomes `<name>.bak`, which [`read_with_backup`] falls back to. The folder must
-/// exist. On Unix the new file is readable by its owner only.
+/// Replaces `path` with `bytes`, never leaving half a file. The old file becomes `<name>.bak`. A
+/// crash, or a failure, between the two renames leaves only that copy: a file that matters is read
+/// back with [`read_with_backup`]. The folder must exist. On Unix only the owner can read the new
+/// file.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let fail = |err| Error::io(path, err);
     let folder = match path.parent() {
@@ -124,7 +125,7 @@ pub fn remove_retry(path: &Path) -> Result<(), Error> {
     .map_err(|err| Error::io(path, err))
 }
 
-pub(crate) fn backup_path(path: &Path) -> PathBuf {
+fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".bak");
     PathBuf::from(name)
