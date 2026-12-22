@@ -1,6 +1,6 @@
 ---
 summary: How a third-party launcher signs a player in with a Microsoft account and gets a Minecraft token, exact enough to build and to fake - the Microsoft OAuth flows (authorization code with PKCE on a loopback redirect first, device code as the fallback), the Xbox Live and XSTS calls, the Minecraft login, entitlements and profile, what fills the launch arguments, lifetimes, refresh, keyring storage, several accounts and the errors to map. Also the owner's Azure registration and Mojang's review form, where Prism does each step, and the offline-profile rule. Checked on 2026-12-21 against Microsoft's identity docs, the Minecraft Wiki, Mojang's review form and Prism's source; no endpoint was called.
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 # Signing in with a Microsoft account
 
@@ -149,7 +149,7 @@ Before sign-in exists, an offline profile is a dev CLI flag only. After, Prism's
 - `localhost` may resolve to `::1`: a listener on `127.0.0.1` alone can miss the redirect.
 - `redirect_uri` must be the same string in both requests, port included.
 - `username` from step 4 isn't the player's name or UUID.
-- Refresh tokens rotate: two launcher processes refreshing one account lose a token. Allow one process, or lock per account.
+- Refresh tokens rotate: two launcher processes refreshing one account lose the newer token. Microsoft doesn't revoke the older one ([refresh tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens), read 2026-12-22), but it expires sooner. Allow one process, or lock per account.
 - Dev and release builds with different client IDs can't share accounts.
 - The game's command line holds the token: mask it in logs, crash reports and support copies.
 

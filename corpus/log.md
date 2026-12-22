@@ -126,3 +126,10 @@ job the app will use too. 26.4.1 reached its title screen's log lines on Windows
 the game's output lands in `logs/launcher-output.log` as plain lines. [launching.md](wiki/launching.md) has the check
 that later briefs reuse. `cargo xtask check` passes with 171 tests. Milestone 1 is built; the owner plays once on the
 Windows PC. Next: brief 08.
+
+## [2026-12-22] research | What to take from Horizon's launcher
+
+Horizon, a Minecraft rewrite in Rust, ships its own launcher for the real game. [horizon-2026-12.md](wiki/horizon-2026-12.md)
+says what is worth taking: eight details for unbuilt briefs, an explicit unlock in the data lock (the fault was reproduced),
+and whether screen readers should count in brief 08's choice. No new feature. The briefs aren't changed yet: the owner
+decides. sign-in.md now says that Microsoft doesn't revoke an older refresh token.
