@@ -7,7 +7,16 @@ Launcher is the reference for its ideas. Started on 2026-12-21 from an empty rep
 
 ## Commands
 
-None yet: brief 01 lays down the workspace and fills this section.
+- `cargo xtask check`: rustfmt, clippy, the tests and cargo-deny, stopping at the first failure. The
+  gate before the commit that ends a brief.
+- `cargo xtask fast`: rustfmt and clippy only, for commits mid-brief.
+- `cargo run -p prism-rust-cli -- <command>`: the dev CLI. `--data-dir <path>` keeps everything in that
+  folder, `-v` prints debug messages, `--help` lists the commands.
+- `cargo test -p prism-rust-core`: the core's tests, without the app.
+- `cargo test -- --ignored <name>`: one live test, against the real services.
+
+rustup fetches the pinned toolchain by itself. `cargo xtask check` needs cargo-deny once per machine:
+`cargo install --locked cargo-deny`.
 
 ## Hard rules
 
