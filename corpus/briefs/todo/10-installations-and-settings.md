@@ -61,7 +61,18 @@ Take the ideas; our file is TOML ([prism-reference.md](../../wiki/prism-referenc
 - Total memory comes from `sysinfo` 0.40.5 (MIT, needs Rust 1.95), default features off, `system`
   only, read once in `spawn_blocking`: core forbids the unsafe code a Windows call needs.
 - Concurrent downloads: brief 01's `concurrent_downloads` (1 to 16, default 6), which brief 02's
-  engine reads.
+  engine reads. The 6 is Prism's and was never measured here; Horizon's launcher uses 16
+  ([horizon-2026-12.md](../../wiki/horizon-2026-12.md)). Measure once, with a release build of the dev
+  CLI: `--data-dir <empty scratch folder> install 26.4.1` with 6 and with 16 in that folder's
+  `settings.toml`, two runs each, alternating, one at a time (about 2.5 GB in all). The default becomes
+  16 if the slower run with 16 beats the faster run with 6 by more than 15%; otherwise 6 stays. Measure
+  only while the 1-minute load is under a quarter of the cores; if it never is, keep 6 and say so.
+- One bad setting doesn't reset the others. `settings.toml` is read as a `toml::Table`, then each known
+  key alone: a value of the wrong type takes that key's default, a log warning names the key, and it
+  doesn't go into `extra`. A file that isn't TOML, or whose `format_version` isn't a number, still goes
+  the `.bak`, then `settings.toml.broken` way. A newer version's file keeps every value that still
+  reads. `memory_mb` in `installation.toml` is read the same way; a bad `name` or `[[components]]` means
+  a damaged installation.
 - The dev CLI gets `installation list`, `installation create <name> --version <v> [--memory <MB>]`,
   `installation delete <id>` and `launch --installation <id>`. The app's `--autoplay` now takes an
   installation's name or id.
@@ -72,7 +83,8 @@ Take the ideas; our file is TOML ([prism-reference.md](../../wiki/prism-referenc
 
 - `crates/core/src/installation/` (`mod.rs`, `model.rs`, `store.rs`, `resolve.rs`, `memory.rs`), its
   tests and `crates/core/tests/fixtures/installations/`
-- `crates/core/src/settings.rs`: `default_memory_mb` and `selected_installation`
+- `crates/core/src/settings.rs`: `default_memory_mb`, `selected_installation`, reading each key alone,
+  and the default of `concurrent_downloads`
 - `crates/core/src/launch/mod.rs` (`PlayRequest::from_installation`, the version from
   `resolve_version`, the running-game registry and `is_running`) and the memory arguments in
   `crates/core/src/launch/args.rs`
@@ -123,7 +135,10 @@ Core modules other than the ones above (`crates/core/src/meta/`, `crates/core/sr
    newer-format entries; the first-start installation; `is_running` true from spawn until `wait()`
    returns, with delete refused meanwhile (a script standing in for java, as in brief 07's tests);
    Automatic memory at 4 GB, 6 GB and 16 GB of total memory and for a version with `default-user-jvm`;
-   `insta` snapshots of the JVM arguments for "Use the default" and a set size.
+   `insta` snapshots of the JVM arguments for "Use the default" and a set size; a setting of the wrong
+   type beside good ones (the good ones load, a save writes the default in its place and keeps unknown
+   keys); a `memory_mb` that is text. The test that keeps a broken file uses `concurrent_downloads =
+   "many"`, which now loads: give it a file that isn't TOML.
 8. Update the wiki pages you own.
 
 ## Acceptance
@@ -136,6 +151,7 @@ Core modules other than the ones above (`crates/core/src/meta/`, `crates/core/sr
       1.20.1 --memory 3072` (the Linux installations live in another data folder), then the dev build
       with `--autoplay "Old world"` starts it, and the game's command line read with
       `Get-CimInstance Win32_Process` holds `-Xmx3072M`.
+- [ ] The outcome note gives the four download times and the load they ran under, or says why there are none.
 - [ ] `bash corpus/lint.sh` passes.
 
 ## Owner steps

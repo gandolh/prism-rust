@@ -101,6 +101,8 @@ not from the WSL share.
 3. Otherwise, lower Windows idle Private Bytes with the CPU renderer forced wins if more than 15% lower.
 4. Otherwise, the smaller stripped Windows exe wins.
 
+Accessibility doesn't count: the owner wants no screen reader support yet (2026-12-22).
+
 The builder records the numbers and the winner in [decisions.md](decisions.md) and closes the brief;
 the owner is told, not asked.
 

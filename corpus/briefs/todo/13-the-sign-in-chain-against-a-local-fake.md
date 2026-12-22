@@ -47,9 +47,13 @@ take Prism's client ID.
   the login pair. `LoginApi::Launcher` (Prism's `/launcher/login` and `/entitlements/license`) is the
   default; `LoginApi::Xbox` (`/authentication/login_with_xbox`, `/entitlements/mcstore`) sits behind the switch. Both
   gate on `product_minecraft`. Not owned stops before the profile call.
+- A sign-in returns `SignedIn { profile { uuid, name }, minecraft_token, expires_at, refresh_token,
+  client_id }`.
 - `chain::refresh(config, refresh_token)` runs the token grant and steps 2 to 6 again (no Xbox token
-  cached). Every success returns `SignedIn { profile { uuid, name }, minecraft_token, expires_at,
-  refresh_token, client_id }`; the caller saves the rotated refresh token at once (brief 14).
+  cached) and returns `Refreshed { refresh_token: Option<Secret>, result: Result<SignedIn, auth::Error> }`.
+  The token is there once the grant has answered with one, even when a later step fails: Microsoft
+  hands out a new one on every use, and the older one expires sooner. The caller saves it at once,
+  whatever the result (brief 14).
 - Tokens live in a `Secret` newtype whose `Debug` and `Display` print `<redacted>`; reading one takes
   an explicit `expose()`. No tracing field ever holds one. `SignedIn`'s `Debug` prints its client ID as
   `<redacted>` too.
@@ -57,7 +61,9 @@ take Prism's client ID.
   in all (Prism's numbers).
 - Errors, `auth::Error` with a `kind()`: `NotAvailable`, `AppNotRegistered` (step 1's `invalid_client`
   or `unauthorized_client`), `Cancelled` (`access_denied` or the cancel token), `Declined`,
-  `CodeExpired`, `Xbox(refusal)` with one variant per XErr in sign-in.md and `Other(code)`,
+  `CodeExpired`, `Xbox { refusal, code }` (the refusal has one variant per XErr in sign-in.md, and
+  `Other`; the code is always kept, and the error's text ends "(Xbox error 2148916238)", because adults
+  have been told they have a child account and only the code settles it),
   `AppNotApproved` (step 4's 403 "Invalid app registration"), `NotOwned`, `NoProfileName` (404),
   `RateLimited`, `SignInAgain` (`invalid_grant`), `ServiceDown` (5xx, timeouts), `Offline`, and
   `Protocol` for a bad `state`, a `uhs` mismatch, device code's `bad_verification_code` (Microsoft
@@ -112,8 +118,9 @@ launches), `xtask/`, `LICENSE`, `README.md`.
      `bad_verification_code` is `Protocol`.
    - Every XErr in sign-in.md's table, and an unknown one; the 403 with "Invalid app registration";
      not owned (empty `items`, and items without `product_minecraft`); 404 profile; a `uhs`
-     mismatch; 429 with `Retry-After` then success; 429 four times; 500; `invalid_grant` on refresh;
-     refresh rotating the token.
+     mismatch; 429 with `Retry-After` then success; 429 four times; 500; `invalid_grant` on refresh
+     (no token back); refresh rotating the token; a refresh whose Xbox step answers 500 still giving
+     back the new refresh token. Every Xbox error's text holds its code.
    - Both login pairs.
    - `format!("{:?}")` of `SignedIn` and of every error holds none of the fake's token strings and not
      the made-up client ID.

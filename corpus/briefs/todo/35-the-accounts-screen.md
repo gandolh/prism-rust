@@ -35,7 +35,9 @@ the Qt structure.
   `auth`; the tests use a stub. The app never enables core's `fake-services`.
 - The add-offline form labels its field "Name". Release builds show the form while an owning account
   exists; brief 30's release scan looks only for its `dev-offline` marker, so no label trips it.
-- Core already writes brief 14's words (no keyring, offline mode, sign in again, the release
+- A failed sign-in shows in brief 09's error view, whose Details hold brief 13's error text. For every
+  Xbox refusal that text carries Xbox's code, so a player told the wrong reason can report it.
+- Core already writes brief 14's words (no keyring, a full password store, offline mode, sign in again, the release
   refusals), and the screen shows them unchanged. This brief writes only the screen's and the dialog's
   words.
 
@@ -78,7 +80,7 @@ the Qt structure.
      again."; terms "This account hasn't accepted Xbox's terms." / "Accept them at xbox.com, then try
      again."; country "Xbox Live isn't offered in this account's country."; age "This account needs
      age verification." / "Follow the steps Microsoft shows at xbox.com."; child "This child account
-     isn't in a Microsoft family." / "An adult adds it to a family, then try again."; other "Xbox
+     isn't in a Microsoft family." / "An adult adds it in Microsoft Family, then try again."; other "Xbox
      refused the sign-in (code <n>)." / "Try again later."
    - `NotOwned`: "This Microsoft account doesn't own Minecraft: Java Edition." / "Sign in with the
      account that bought it."
@@ -90,7 +92,7 @@ the Qt structure.
    - Remove: "Remove <name> from Prism Rust? You can add it again later." Buttons "Remove", "Keep".
 5. Tests, no window, against the `SignInFlow` stub: the browser flow to success, the switch to the
    code, a listener that can't start falling back to the code, cancel, and each failure kind showing
-   its words; the first-start offline profile made once in a dev build and never in a release build;
+   its words, the Xbox ones with the code in the details; the first-start offline profile made once in a dev build and never in a release build;
    "Add offline profile" in a release build only while an owning account exists.
 
 ## Acceptance

@@ -65,7 +65,13 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
   `mods/`. Cancel or a failed download leaves `mods/` as it was. If a later `add_file` fails after earlier ones
   succeeded (FileInUse, say), the jars this install added are removed and any it switched on are switched off again,
   so `mods/` still ends as it was.
-- A file name from Modrinth must end in `.jar` and hold no `/`, `\` or `..`; otherwise the mod is refused.
+- A file name from Modrinth goes through `modplatform/file_name.rs`, `safe_file_name(name, extension)`, the same on
+  every system. Modrinth does serve names Windows can't hold ("Yet Another Bingo: Ultimate-3.0.0.mrpack"), and there a
+  `:` would write into a hidden stream of another file. Each of `: * ? " < > |` becomes `-`. Refused, and the mod with
+  it: an empty name, `/`, `\`, a control character, a leading dot, a trailing dot or space, more than 200 bytes,
+  another extension than the one asked for (`.jar` here), or a Windows device name before the first dot (`CON`, `PRN`,
+  `AUX`, `NUL`, `COM` and `LPT` with 1 to 9 or `¹`, `²`, `³`, in any case). `is_device_name` is public: brief 19's path
+  rules use it, and briefs 23 and 24 name their files through this module.
 - Changes are refused while the installation's game runs, as in brief 17.
 - No icons in results (each would be a download and an image decoder for WebP): title, author, one-line description,
   downloads.
@@ -73,8 +79,8 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
 ## Files you OWN
 
 - The `mod modplatform;` line in `crates/core/src/lib.rs` (architecture.md: a brief registers its own modules).
-- `crates/core/src/modplatform/` (module root), `crates/core/src/modplatform/modrinth/` (module root, `api.rs`,
-  `install.rs`; new), their tests, recorded fixtures under `crates/core/tests/fixtures/modrinth/` (a search answer, a
+- `crates/core/src/modplatform/` (module root, `file_name.rs`), `crates/core/src/modplatform/modrinth/` (module root,
+  `api.rs`, `install.rs`; new), their tests, recorded fixtures under `crates/core/tests/fixtures/modrinth/` (a search answer, a
   project, its versions, a `version_files` answer), and their entries in `xtask/src/fixtures.rs`.
 - `crates/core/src/endpoints.rs`: the Modrinth base, only if brief 02 left it out.
 - `crates/core/src/net/files_cache.rs` (new), its `mod` line in `crates/core/src/net/mod.rs`, and in
@@ -112,8 +118,9 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
 5. **Tests** (`wiremock`, no network): facets for each loader; empty query sorted by downloads; the version pick (release
    first, then beta); a dependency chain, a loop, a pinned version, a dependency with no fitting version, an installed
    `incompatible`; a present project at an older version skipped; a switched-off one switched on; a hash mismatch on the
-   third file leaves `mods/` untouched; a failing second `add_file` removes the first jar again; cancel leaves no file; an ETag answered with 304 serves the cached search; a bad
-   file name refused. The files cache: a second download of the same file makes no request (`expect(0)`) and lands
+   third file leaves `mods/` untouched; a failing second `add_file` removes the first jar again; cancel leaves no file; an ETag answered with 304 serves the cached search; the
+   file names (`A: B.jar` saved as `A- B.jar`; `a/b.jar`, `..\a.jar`, `.a.jar`, `NUL.jar`, `com1.x.jar`, `a.zip` and
+   `a.jar.` refused; `CONfig.jar` and `a..b.jar` kept). The files cache: a second download of the same file makes no request (`expect(0)`) and lands
    whole; a damaged cache entry is downloaded again; a cancelled download leaves no partial entry in the cache.
 
 ## Acceptance

@@ -63,6 +63,7 @@ best-effort.
 | The launcher updating itself, a store, analytics | Not needed; the player downloads a new build |
 | Hosting in the cloud, a server panel for remote machines | The server runs on the player's own computer |
 | Other languages than English | Later, if ever |
+| Screen reader support | Not yet, by the owner on 2026-12-22; it doesn't count in brief 08's toolkit choice |
 
 ## What only the owner can do
 

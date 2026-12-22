@@ -133,3 +133,10 @@ Horizon, a Minecraft rewrite in Rust, ships its own launcher for the real game. 
 says what is worth taking: eight details for unbuilt briefs, an explicit unlock in the data lock (the fault was reproduced),
 and whether screen readers should count in brief 08's choice. No new feature. The briefs aren't changed yet: the owner
 decides. sign-in.md now says that Microsoft doesn't revoke an older refresh token.
+
+## [2026-12-22] decision | Horizon's details go into the briefs; no screen readers yet
+
+The owner said yes to the details in [horizon-2026-12.md](wiki/horizon-2026-12.md): briefs 10, 13, 14, 15, 18, 19, 23, 24,
+26, 30 and 35 changed, and no new brief was needed. Brief 10 also measures 6 against 16 downloads at once. The data lock
+unlocks before it closes, so a process being started can't keep the folder locked; the new test failed before the fix.
+Screen reader support is left out for now ([overview.md](wiki/overview.md)) and doesn't count in brief 08's choice.

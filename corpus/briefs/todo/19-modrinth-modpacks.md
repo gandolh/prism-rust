@@ -41,8 +41,8 @@ dependency refusal), `launcher/InstanceTask.cpp` and `launcher/InstanceImportTas
   `downloads` URL leads to one question listing every such host before anything downloads. Only the listed URL's host
   is checked, not redirect targets (GitHub redirects to its own storage). Mirrors are tried in order.
 - Paths, for `files[].path` and every override entry: reject an absolute path, a leading `/` or `\`, any `\` or `:`,
-  an empty, `.` or `..` component, and Windows device names (`CON`, `NUL`, `AUX`, `PRN`, `COM1` to `COM9`, `LPT1` to
-  `LPT9`, with or without an extension) in any component; then check the joined path still starts with the game
+  an empty, `.` or `..` component, a component ending in a dot or a space, and Windows device names (brief 18's
+  `is_device_name`, with or without an extension) in any component; then check the joined path still starts with the game
   folder. Override entries also go through `enclosed_name()`, and symlink entries (a Unix mode of a link) are skipped.
   A pack whose overrides add up to more than 8 GiB uncompressed is refused (a zip bomb guard).
 - Staging: the installation is built in a folder inside `installations/` whose name starts with `.` (brief 10's scan
@@ -51,6 +51,8 @@ dependency refusal), `launcher/InstanceTask.cpp` and `launcher/InstanceImportTas
 - Name: the pack's `name`, with " (2)" and so on when taken. Memory: the default from settings.
 - The game, its Java runtime and the loader install on first Play, as for any installation (brief 16). The pack
   install downloads only the pack's files.
+- The downloaded `.mrpack` never takes Modrinth's file name, which can hold a `:`: it goes to a temp file with a name of
+  our own in the cache folder, deleted when the install ends.
 - The `.mrpack` and its mods download with `use_files_cache` on (brief 18's files cache), so installing the same pack
   again reuses them.
 - Pack files go straight to their `path` (the pack decides), not through brief 17's duplicate checks.
@@ -96,7 +98,8 @@ dependency refusal), `launcher/InstanceTask.cpp` and `launcher/InstanceImportTas
    - "A file in this modpack didn't match its checksum (<path>). Nothing was installed. Try again."
 5. **Tests.** Packs built in tests: a good Fabric pack (files, `overrides/`, `client-overrides/` winning over
    `overrides/`); `env` filtering; optional files ticked and not; each rejected path (`../x`, `/x`, `\x`, `C:/x`,
-   `mods/../../x`, `mods/CON.jar`, an override symlink); an unknown key; two loaders; `formatVersion` 2; a foreign host;
+   `mods/../../x`, `mods/CON.jar`, `mods/a.jar.`, an override symlink); a pack
+   whose Modrinth file name holds a `:`; an unknown key; two loaders; `formatVersion` 2; a foreign host;
    a hash mismatch and a cancel, each leaving no staging folder and no installation; `NotYet` with an injected table
    stopping before any request (`wiremock` sees none).
 

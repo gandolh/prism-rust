@@ -11,7 +11,7 @@ use crate::paths::DataPaths;
 #[derive(Debug)]
 #[must_use]
 pub struct DataLock {
-    _file: File,
+    file: File,
 }
 
 impl DataLock {
@@ -27,12 +27,21 @@ impl DataLock {
             .map_err(|err| Error::io(&path, err))?;
         // Called by its full path: std's `File` has a `try_lock` of its own, which would win.
         match FileExt::try_lock(&file) {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(TryLockError::WouldBlock) => Err(Error::new(
                 ErrorKind::AlreadyRunning,
                 format!("another copy holds {}", path.display()),
             )),
             Err(TryLockError::Error(err)) => Err(Error::io(&path, err)),
+        }
+    }
+}
+
+impl Drop for DataLock {
+    /// Closing the file isn't enough: a process being started at that moment holds a copy of it.
+    fn drop(&mut self) {
+        if let Err(err) = FileExt::unlock(&self.file) {
+            tracing::warn!("the data folder's lock wasn't released: {err}");
         }
     }
 }
@@ -54,6 +63,18 @@ mod tests {
             ErrorKind::AlreadyRunning
         );
         let _elsewhere = DataLock::acquire(&other).unwrap();
+        drop(held);
+        let _again = DataLock::acquire(&paths).unwrap();
+    }
+
+    /// A child process holds such a copy of our open file from its fork until its exec.
+    #[test]
+    fn a_dropped_lock_is_free_while_a_copy_of_its_file_is_open() {
+        let folder = tempfile::tempdir().unwrap();
+        let paths = DataPaths::current(Some(folder.path().to_owned())).unwrap();
+
+        let held = DataLock::acquire(&paths).unwrap();
+        let _copy = held.file.try_clone().unwrap();
         drop(held);
         let _again = DataLock::acquire(&paths).unwrap();
     }

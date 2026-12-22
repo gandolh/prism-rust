@@ -33,8 +33,8 @@ Prism file, for concepts: `launcher/modplatform/modrinth/ModrinthCheckUpdate.cpp
 - Checks run when the player presses "Check for updates", never on their own (no background work). The answer holds
   until the folder changes.
 - Updating one mod: the new file downloads (SHA-512 and size checked) through brief 18's files cache (`use_files_cache`), then goes into
-  `mods/` through a temp file in `mods/` and a rename, under Modrinth's new file name plus `.disabled` if the old one
-  was switched off; then the old file is deleted. Same name: the rename replaces it in one step. If the old file can't
+  `mods/` through a temp file in `mods/` and a rename, under Modrinth's new file name (through brief 18's
+  `safe_file_name`) plus `.disabled` if the old one was switched off; then the old file is deleted. Same name: the rename replaces it in one step. If the old file can't
   be deleted (in use, after brief 17's retries), the new one is deleted and the old one stays. The old file is never
   removed before the new one is verified and in place, so there is never zero or two copies after a step.
 - New `required` dependencies of the new version go through brief 18's resolver: listed in the confirmation and

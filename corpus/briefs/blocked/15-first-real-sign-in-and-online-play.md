@@ -70,7 +70,9 @@ core modules, `xtask/`, `deny.toml`, `LICENSE`, `README.md`.
 4. The owner opens the app, adds the account through the browser, and presses Play. The game starts
    signed in; the owner joins the chosen server.
 5. The owner closes the app, opens it again and presses Play without signing in: the refresh token
-   came back from Credential Manager and refreshed.
+   came back from Credential Manager and refreshed. For this first Play after a start, and for step 4's,
+   read two times from the launcher's log: how long the refresh took (brief 14 logs it), and from Play to
+   the game's process.
 6. In the release-like build, check the offline rule with the owner: "Add offline profile" appears
    only while the owning account is listed, and after removing that account an offline profile won't
    start ("Offline profiles need a Microsoft account that owns Minecraft.").
@@ -80,6 +82,8 @@ core modules, `xtask/`, `deny.toml`, `LICENSE`, `README.md`.
 8. Record in sign-in.md, dated: the scope that returned a refresh token, the login pair that stays,
    the refresh token's length in characters and the keyring parts it took, any XErr or error kind
    seen, and whether the 1,000-character split was needed. Mark the guesses this settles as checked.
+   Record step 5's times beside them. If a refresh took over a second, the outcome note asks the
+   controller for a brief that refreshes when the app opens instead of at Play; this one doesn't change it.
    Mark "The Mojang approval" in open-questions.md as answered.
 
 ## Acceptance
@@ -90,7 +94,8 @@ core modules, `xtask/`, `deny.toml`, `LICENSE`, `README.md`.
       connection with no "Invalid session" or "Failed to verify username" disconnect.
 - [ ] After a restart the app plays without a new sign-in.
 - [ ] The grep in step 7 finds nothing; its command and counts are in the outcome note.
-- [ ] sign-in.md holds the measured refresh-token length and the settled scope and pair.
+- [ ] sign-in.md holds the measured refresh-token length, the settled scope and pair, and how long the
+      refresh took on the first Play after a start.
 - [ ] `bash corpus/lint.sh` passes.
 
 ## Owner steps

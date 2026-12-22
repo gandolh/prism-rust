@@ -36,5 +36,7 @@ proves it works.
 
 ## Signing Windows builds
 
-Unsigned builds trip SmartScreen ("Windows protected your PC"). A certificate costs money every year.
+Unsigned builds trip SmartScreen ("Windows protected your PC"), which the player can pass. Windows 11's Smart
+App Control blocks an unsigned app its cloud check doesn't know, with no exception for one app
+([engineering.md](engineering.md)), so some players can't run them at all. A certificate costs money every year.
 Brief 30 ships unsigned and says so in the README; signing waits for a reason.

@@ -39,12 +39,19 @@ In Prism, read `launcher/minecraft/auth/AccountList.cpp` (`addAccount` replacing
   parts" and nothing more; brief 15 reads that line.
 - No keyring (a probe write, read and delete fails, as under WSL): `MemoryStore` for the session, and
   `AccountList::keyring_available()` says so, for brief 35's notice. Never a file.
+- A full keyring is its own case. Windows Credential Manager refuses a write with error 8
+  (`ERROR_NOT_ENOUGH_MEMORY`) once the player's store is full, often of entries the Xbox app left
+  ([horizon-2026-12.md](../../wiki/horizon-2026-12.md)). `SecretStore`'s error has a `Full` kind, found
+  by walking the error's sources for that code, on Windows only; if the `keyring` crate hides the code,
+  the write-failed sentence stays and the outcome note says so. The probe can fail this way too: also
+  `MemoryStore`, with the full-store sentence instead of "no password store".
 - `OfflinePolicy::{Always, NeedsOwnedAccount}`, passed in: the dev CLI and `dev-offline` builds pass
   `Always`; release builds pass `NeedsOwnedAccount`, checked when an offline profile is added and
   again at launch from the saved `owns_game`, so removing the last owning account locks offline play.
 - Before a launch with a Microsoft account, inside the launch job (`Stage::Preparing`): refresh when no
-  Minecraft token is in memory or under 12 hours remain, and save the rotated refresh token at once. A
-  stored `client_id_hash` that doesn't match this build marks the account "Sign in again". Network down
+  Minecraft token is in memory or under 12 hours remain, and save `Refreshed.refresh_token` whenever
+  there is one, before looking at the result (a refresh that failed at Xbox changed it too). The log says
+  how long the refresh took, in milliseconds: brief 15 reads it. A stored `client_id_hash` that doesn't match this build marks the account "Sign in again". Network down
   or service down with `owns_game` true: launch in offline mode with the saved name and UUID and say
   so. `SignInAgain` marks the account and stops; `NotOwned` on a refresh sets `owns_game` to false and
   stops.
@@ -89,7 +96,9 @@ other dev CLI commands; `xtask/`, `LICENSE`, `README.md`.
    - No keyring (a warning when the list loads): "This computer has no password store, so Prism Rust
      can't remember your sign-in. You'll sign in again next time you open it." Keyring write failed:
      "Couldn't save your sign-in in the system's password store. You'll sign in again next time you
-     open it."
+     open it." Full: "Windows' password store is full, so your sign-in can't be saved. You'll sign in
+     again next time you open Prism Rust. To fix it, open Credential Manager, then Windows Credentials,
+     and remove entries you no longer use."
    - Offline mode at launch (a warning): "Couldn't reach Microsoft, so the game starts in offline mode.
      Singleplayer works; online servers will refuse you."
    - `SignInAgain` or another build's ID at launch: "Your sign-in for <name> has expired. Sign in again
@@ -99,7 +108,9 @@ other dev CLI commands; `xtask/`, `LICENSE`, `README.md`.
 4. Tests, with `MemoryStore` and the fake: the split at 999, 1,000, 1,001 and 3,000 characters and a
    shorter replacement; add, replace by UUID, remove, switch; the offline rule both ways, including
    removing the last owning account; refresh at 11 and 13 hours left; the other-build hash; offline
-   mode on a fake that is down; a store that refuses writes gives the write-failed warning; masking in
+   mode on a fake that is down; a store that refuses writes gives the write-failed warning;
+   a full store gives the full-store one, on a write and on the probe; a refresh that fails at Xbox still
+   saves the new refresh token; masking in
    the output file and the log with fake tokens; the `accounts` commands against a temp `--data-dir`.
 
 ## Acceptance
