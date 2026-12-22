@@ -1,5 +1,6 @@
 //! One module per command, each with an `Args` and an `async fn run(Args, &Context)`.
 
+pub mod download;
 pub mod paths;
 
 use prism_rust_core::paths::DataPaths;

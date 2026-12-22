@@ -50,6 +50,8 @@ macro_rules! commands {
 
 commands! {
     Paths => paths,
+    #[command(hide = true)]
+    Download => download,
 }
 
 fn main() -> ExitCode {
