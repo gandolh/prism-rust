@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 dirs.workspace = true
 fs4.workspace = true
+regex-lite.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true
@@ -24,7 +25,12 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-version.workspace = true
+
 [dev-dependencies]
+insta.workspace = true
+tokio = { workspace = true, features = ["net"] }
 wiremock.workspace = true
 
 [lints]
