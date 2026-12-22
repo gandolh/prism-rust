@@ -1,6 +1,6 @@
 ---
 summary: How to build Prism Rust well in Rust, checked 2026-12-21. The workspace layout (UI-free core, app, dev CLI, xtask); the crate for each job with version, license and the rejected alternative; patterns for keeping the UI thread free, the download engine, the data folder, saved state, player-facing errors and tests; quality gates, release profile, Windows builds from WSL2 and packaging without CI; and a table of traps with what to do about each. Read before a brief that adds a crate or touches downloads, files, processes, errors, tests or packaging.
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Engineering Prism Rust
@@ -32,7 +32,8 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Cancel | `tokio-util` 0.7.20, MIT | `CancellationToken` | ad hoc `AtomicBool` |
 | HTTP | `reqwest` 0.13.5, MIT/Apache | HTTP/2, timeouts, streamed bodies, `system-proxy` on by default | `ureq` 3.6.0: blocking, HTTP/1.1, bundled roots by default |
 | TLS | rustls 0.23.49 (Apache/ISC/MIT) through reqwest's default `rustls` feature, which uses `rustls-platform-verifier` 0.7.1 (MIT/Apache) | OS trust store, so antivirus HTTPS scanning and office proxies work; no OpenSSL to match on Linux | `native-tls` (links the distro's OpenSSL) |
-| Crypto provider | `aws-lc-rs` 1.20.0, ISC AND (Apache-2.0 OR ISC); reqwest's default; `aws-lc-sys` terms are all permissive | maintained, released 2026-12-12 | `ring` 0.17.14 (last release 2025-03); size gain unverified, check with `cargo bloat` |
+| TLS error kinds | `rustls` 0.23.49 as a direct dependency, `default-features = false`, `features = ["std"]` | names the certificate errors that mean a wrong clock; it was in the tree through reqwest already | reading the error's text |
+| Crypto provider | `aws-lc-rs` 1.20.0, ISC AND (Apache-2.0 OR ISC); reqwest's default; `aws-lc-sys` terms are all permissive. `aws-lc-sys` 0.48.0 builds on Linux with gcc alone, no CMake and no NASM (2026-12-22) | maintained, released 2026-12-12 | `ring` 0.17.14 (last release 2025-03); size gain unverified, check with `cargo bloat` |
 | JSON | `serde` 1.0.230, `serde_json` 1.0.157, MIT/Apache | standard | `simd-json` (unsafe code, little gain here) |
 | Zip | `zip` 9.10.0, MIT, `default-features = false`, `features = ["deflate-flate2-zlib-rs"]` | jars, mods, modpacks; `enclosed_name()` | default features pull AES, bzip2, lzma, zstd, xz; `async_zip` 0.0.19 |
 | SHA-1, SHA-512 | `sha1` 0.11.0, `sha2` 0.11.3, MIT/Apache | Mojang lists SHA-1, Modrinth SHA-512; hash while streaming | `sha1_smol` 1.0.1 (slower) |

@@ -144,11 +144,111 @@ Brief 01's modules (beyond the module lines), `xtask/`, `LICENSE`, `README.md`, 
 
 ## Acceptance
 
-- [ ] `cargo xtask check` passes.
-- [ ] A real download from Mojang: take the `raw` url and sha1 of the runtime's modules file (about 66 MB, the largest
+- [x] `cargo xtask check` passes.
+- [x] A real download from Mojang: take the `raw` url and sha1 of the runtime's modules file (about 66 MB, the largest
       file) from the Linux `java-runtime-epsilon` manifest that java-runtime.md's index points to, then run
       `cargo run --release -p prism-rust-cli -- download <url> <sha1>` under `/usr/bin/time -v`. It succeeds,
       and its maximum resident set size stays under 64 MB, which shows the body was streamed, not held.
       The number goes in the outcome note.
-- [ ] The same command with a wrong sha1 exits 1 with the Corrupted sentences and leaves no file.
-- [ ] `bash corpus/lint.sh` passes.
+- [x] The same command with a wrong sha1 exits 1 with the Corrupted sentences and leaves no file.
+- [x] `bash corpus/lint.sh` passes.
+
+## Outcome (2026-12-22)
+
+Built. `cargo xtask check` passes with 79 tests, 48 of them new: 46 in core's modules and 2 in
+`crates/cli/tests/download.rs`, which run the built dev CLI.
+
+**Acceptance, against Mojang:** `lib/modules` of `java-runtime-epsilon` 25.0.5.1-1 for Linux, 66,417,332
+bytes, on 2026-12-22. `cargo run --release` under `/usr/bin/time -v` succeeded in 6 s with a maximum resident
+set of 63,860 kB. That is cargo's own peak: `cargo run --release -- paths`, which downloads nothing, shows
+63,788 kB. The CLI run by itself, downloading the file twice because the sha1 was wrong, peaked at 14,864 kB.
+That run exited 1 with the Corrupted sentences and left no file, no partial download and no index. Measure
+the built exe, not `cargo run`.
+
+**Also tried by hand,** through the dev CLI: a 60 MB file onto a 20 MB disk (DiskFull, the disk empty again
+afterwards); an expired certificate from a local TLS server whose CA was trusted through `SSL_CERT_FILE`
+(ClockWrong, at once); a dead proxy (Offline after 11 s, the retries). Building with
+`PRISM_RUST_UA_CONTACT` set recompiles core.
+
+**The public API of core:**
+
+```rust
+// task
+struct JobId(pub u64);
+enum Stage { .. }                                // Default: Preparing
+struct Progress { stage, files_done, files_total, bytes_done, bytes_total }   // Copy, u64 counts
+enum JobEvent { Warning(String), Log(String), Finished, Failed { kind, message } }
+struct JobContext { progress: watch::Sender<Progress>, events: mpsc::Sender<JobEvent>, cancel: CancellationToken, .. }  // Clone
+JobContext::warn(&self, impl Into<String>)       // and log
+JobContext::start_stage(&self, Stage, files_total: u64, bytes_total: u64)   // zeroes what is done
+struct JobHandle<T> { id, progress: watch::Receiver<Progress>, events: mpsc::Receiver<JobEvent>, cancel, .. }
+JobHandle::wait(self) -> Result<T, Error>        // async
+spawn_job(&Handle, impl FnOnce(JobContext) -> impl Future<Output = Result<T, Error>>) -> JobHandle<T>
+// build_info
+struct BuildInfo { version, ua_contact, msa_client_id, curseforge_key }     // BuildInfo::current()
+user_agent(contact: Option<&str>) -> String
+// endpoints
+struct Endpoints { piston_meta, piston_data, launcher_meta, resources, libraries, microsoft_login, xbox_user, xsts,
+    minecraft_services, fabric_meta, fabric_maven, quilt_meta, forge_maven, neoforge_maven, modrinth_api,
+    modrinth_cdn, curseforge_api, curseforge_cdn, .. }                      // each a Url
+Endpoints::live() -> Result<Endpoints, Error>
+Endpoints::mock(base: &str) -> Result<Endpoints, Error>
+Endpoints::resolve(&self, &Url) -> Result<Url, Error>
+// net::client, with net::Url
+struct ClientOptions { connect_timeout, read_timeout, retry_delays: Vec<Duration> }     // Default
+Client::new(Endpoints, user_agent: &str, ClientOptions) -> Result<Client, Error>        // Clone
+Client::endpoints(&self) -> &Endpoints
+Client::request(&self, Method, &Url) -> Result<reqwest::RequestBuilder, Error>
+Client::send(&self, RequestBuilder) -> Result<reqwest::Response, Error>                 // async, like the rest
+Client::get_bytes(&self, &Url) -> Result<Vec<u8>, Error>
+Client::get_json::<T>(&self, &Url) -> Result<T, Error>
+Client::get_conditional(&self, &Url, etag: Option<&str>, last_modified: Option<&str>) -> Result<Conditional, Error>
+enum Conditional { Fresh { bytes, etag, last_modified }, NotModified }
+kind_of(&(dyn std::error::Error + 'static)) -> ErrorKind
+// net::download
+enum Hash { Sha1([u8; 20]), Sha512([u8; 64]) }   // Hash::from_hex(&str) -> Option<Hash>; Display is hex
+DownloadItem::new(Vec<Url>, impl Into<PathBuf>) -> DownloadItem
+    .size(impl Into<Option<u64>>).hash(impl Into<Option<Hash>>).executable(bool)
+struct DownloadOptions { paths: DataPaths, concurrency: u8, verify: Verify, stage: Stage, retry_delays, resume_threshold: u64 }
+DownloadOptions::new(&DataPaths, concurrency: u8) -> DownloadOptions                    // Quick, Stage::Downloading
+download(&Client, Vec<DownloadItem>, &DownloadOptions, &JobContext) -> Result<DownloadReport, Error>
+struct DownloadReport { files_checked, files_downloaded, bytes_downloaded }
+```
+
+What the signatures don't say:
+
+- `Failed`'s `message` is `Error::sentence()`; the details are in the error `wait` returns. `wait` closes the
+  event channel first, so read `events` until `None`, then wait. A job can't end while 256 events sit unread.
+- `Endpoints` holds hosts, and the paths (`v2/`, `releases/`) are the caller's. An `http://` URL on a listed
+  host is asked for over https. Hosts this brief didn't list, such as `launcher.mojang.com`, the Quilt maven
+  and `files.minecraftforge.net`, work as they are and are refused in a mock.
+- A mock client also ignores the computer's proxy and refuses a redirect that leaves the mock.
+- `send` tries again after a network failure, a 5xx or a 429 and hands back every other status, 404 and 400
+  included, body unread. For one try only, call the request's own `send` and map its error with `kind_of`.
+- `get_conditional` with an ETag or a date tries once, so a cached copy is used at once when there is no
+  network. Without them it retries like the others, about 11 s until Offline.
+- A reply that isn't the JSON asked for is Corrupted. A 4xx is ServerDown with the URL and the status.
+- The engine sets `Stage::Verifying` while it looks at what is there, then `options.stage` with totals that
+  count only what has to be downloaded. When nothing is missing, `options.stage` is never set.
+- `files_checked` counts every file asked for, once per destination. `bytes_downloaded` is what came over
+  the network, failed tries included.
+- Full downloads again a file that has no hash, since nothing can prove it right. Quick keeps it when the
+  size fits.
+- A kept file with `executable` gets its mode too, in case a crash came between the rename and the mode.
+- Bytes are hashed and written 256 KiB at a time on a blocking thread, so a small file takes one trip.
+- Two downloads of the same big file at once, in one job or two, don't share a `.part`: the second does
+  without one. A full disk deletes the `.part`, a cancel or a network failure keeps it.
+- New files have mode 0600, except one that came through a `.part` on the same disk, which has the usual one.
+
+**Not as the brief says:** `DownloadOptions` has a `paths` field, because `download` needs the cache folder and
+its signature has no other place for it. After the retries on one URL run out, the next URL is tried, not
+only after a 404 or a 403. architecture.md's row already listed `verify.rs`.
+
+**Not covered by a test:** a panic inside a download task. The temp file deletes itself when it is dropped and
+the engine turns the panic into an error, but nothing can make a task panic from outside. A launcher
+that is killed leaves its `.tmp*` files beside their destinations, and nothing sweeps them.
+
+**Traps:** wiremock sends a body in one piece and its `header` matcher splits values at commas (dates have
+one); `serve` in `crates/core/src/net/download/tests.rs` is for replies that stall. The gate
+fails on a dependency nothing uses, so a dependency and its first use go in one commit. `bool::then_some` builds
+its value even when it is false, which once locked the engine against itself.

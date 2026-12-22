@@ -68,3 +68,13 @@ writes, the one-launcher lock and daily log files; the dev CLI has `paths`; the 
 `--data-dir` or `portable.txt` the cache sits inside that folder on every system, and a held file is tried
 five times in all. The brief's outcome note lists the public API. The Windows-only code waits for brief
 04 to compile it. Next: brief 02.
+
+## [2026-12-22] done | Brief 02: the HTTP client and the download engine
+
+Core can download. Jobs report progress and events and can be cancelled; one HTTP client carries the
+User-Agent and sends every URL through `Endpoints`; the engine downloads up to 16 files at once, hashes
+them as they arrive, names them only when they are right, tries again, and resumes files over 8 MiB. The
+dev CLI has a hidden `download`. A 66 MB file from Mojang took 15 MB of memory. Checked by hand too: a full
+disk, an expired certificate on a real handshake and a dead proxy each give their own sentence and leave
+nothing behind. `cargo xtask check` passes with 79 tests. The brief's outcome note has the public API.
+Next: brief 03.
