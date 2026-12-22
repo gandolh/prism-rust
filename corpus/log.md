@@ -78,3 +78,12 @@ dev CLI has a hidden `download`. A 66 MB file from Mojang took 15 MB of memory. 
 disk, an expired certificate on a real handshake and a dead proxy each give their own sentence and leave
 nothing behind. `cargo xtask check` passes with 79 tests. The brief's outcome note has the public API.
 Next: brief 03.
+
+## [2026-12-22] done | Brief 03: versions, version files and rules
+
+Core reads Mojang's version list and version files, decides per platform which libraries and arguments
+apply, and merges a loader's file into the version it inherits from. What it reads is saved, so a later
+start works without a network. `versions` in the dev CLI lists every version as playable, later or not
+supported, and `cargo xtask fixtures` records Mojang's files for the tests (16 files, 668,626 bytes). The
+recorded files corrected two lines of [launching.md](wiki/launching.md). `cargo xtask check` passes with 116
+tests. Nothing ran on Windows yet. The brief's outcome note has the public API. Next: brief 04.

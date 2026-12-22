@@ -129,11 +129,115 @@ Briefs 01 and 02's modules (beyond module lines), `LICENSE`, `README.md`, the ot
 
 ## Acceptance
 
-- [ ] `cargo xtask check` passes.
-- [ ] `cargo run -p prism-rust-cli -- versions` against Mojang lists the current release first as playable
+- [x] `cargo xtask check` passes.
+- [x] `cargo run -p prism-rust-cli -- versions` against Mojang lists the current release first as playable
       and 1.12.2 as later; `--all` shows old alpha entries as not supported. Run twice with `-v`: the second
       run logs a 304 for the manifest.
-- [ ] With the network cut by a dead proxy (`HTTPS_PROXY=http://127.0.0.1:9`), the same command prints the
+- [x] With the network cut by a dead proxy (`HTTPS_PROXY=http://127.0.0.1:9`), the same command prints the
       same list from the cache plus the warning; with the proxy and an empty `--data-dir` it exits 1 with
       the Offline sentences.
-- [ ] `bash corpus/lint.sh` passes.
+- [x] `bash corpus/lint.sh` passes.
+
+## Outcome (2026-12-22)
+
+Built. `cargo xtask check` passes with 116 tests, 37 of them new: 36 in core's modules and one in
+`crates/cli/tests/versions.rs`, which runs the built dev CLI.
+
+**Acceptance, against Mojang on 2026-12-22:** `versions` prints 78 lines, `26.4.1  release  playable` first and
+`1.12.2  release  later` among them. The second run with `-v` logs "hasn't changed (304)". `--all` prints all
+936 versions, 35 of them `old_alpha  not supported`. With the dead proxy the same 78 lines come from the saved
+copy in 0.03 s, with a warning on stderr. With the proxy and an empty data folder it exits 1 after 12 s, the
+retries, with the Offline sentences and nothing on stdout.
+
+**The fixtures:** 16 files, 668,626 bytes, in `crates/core/tests/fixtures/`, written by `cargo xtask fixtures`: the
+version list, ten version files, 50 objects of 26.4.1's asset index, the Java runtime index, and cut-down
+manifests of `java-runtime-epsilon` (Linux, Windows) and `jre-legacy` (Linux). Recording again replaces the
+version list, so no test names the newest version or the exact count.
+
+**Also checked by hand:** 126 real version files spread over the whole list parse. For the libraries and arguments of
+the ten recorded files, a separate Python evaluation of the rules agrees with this one everywhere. Mojang
+answers the made-up ETag below with the whole file.
+
+**The public API of core:**
+
+```rust
+// platform
+enum Os { Windows, Linux, MacOs }                // rule_name(self) -> &'static str: windows, linux, osx
+enum Arch { X86_64, X86, Aarch64 }               // rule_name(self): x86_64, x86, aarch64
+struct Platform { os: Os, arch: Arch }           // Copy, Eq, Hash; Display is "windows x86_64"
+Platform::current() -> Result<Platform, Error>   // Unsupported on any other system
+os_version() -> String                           // read once; "" with a warning when it can't be read
+// meta::rules
+struct RuleContext { platform: Platform, os_version: String, features: Features }
+struct Features                                  // Default: all off; Features::from([("is_demo_user", true)])
+Features::get(&self, &str) -> bool
+struct Rule                                      // only read from JSON
+allows(&[Rule], &RuleContext) -> bool
+// meta::manifest
+struct VersionManifest { latest: Latest { release, snapshot }, versions: Vec<ManifestEntry>, .. }
+VersionManifest::load(&Client, &DataPaths) -> Result<VersionManifest, Error>            // async
+VersionManifest::find(&self, id: &str) -> Result<&ManifestEntry, Error>
+struct ManifestEntry { id, kind: VersionType, url: Url, time: String, release_time: String, sha1: Hash }
+ManifestEntry::support(&self) -> VersionSupport  // Playable, Later, Never
+enum VersionType { Release, Snapshot, OldBeta, OldAlpha, Other(String) }                // as_str(), Display
+// meta::version
+struct Version { id, main_class, libraries: Vec<Library>, kind: Option<VersionType>, inherits_from: Option<String>,
+    arguments: Option<Arguments>, minecraft_arguments: Option<String>, downloads: Downloads,
+    asset_index: Option<AssetIndex>, assets: Option<String>, java_version: Option<JavaVersion>, logging: Logging,
+    release_time: Option<String> }
+Version::load(id: &str, &Client, &DataPaths) -> Result<Version, Error>                  // async
+Version::is_modern(&self) -> bool
+struct Arguments { game: Vec<Arg>, jvm: Vec<Arg>, default_user_jvm: Vec<Arg> }
+enum Arg { Plain(String), Ruled { rules: Vec<Rule>, value: ArgValue } }
+Arg::values(&self, &RuleContext) -> &[String]    // empty when the rules say no
+enum ArgValue { One(String), Many(Vec<String>) }
+struct Library { name, downloads: Option<LibraryDownloads>, natives: BTreeMap<String, String>, extract: Extract,
+    rules: Vec<Rule>, url: Option<Url> }
+Library::applies(&self, &RuleContext) -> bool
+struct LibraryDownloads { artifact: Option<RemoteFile>, classifiers: BTreeMap<String, RemoteFile> }
+struct Extract { exclude: Vec<String> }
+struct RemoteFile { path: Option<String>, url: Option<Url>, sha1: Option<Hash>, size: Option<u64> }
+struct Downloads { client: Option<RemoteFile>, server: Option<RemoteFile> }
+struct AssetIndex { id, total_size: Option<u64>, file: RemoteFile }
+struct JavaVersion { component: String, major_version: u32 }
+struct Logging { client: Option<LogConfig { argument: String, file: LogFile { id, file: RemoteFile } }> }
+// meta::merge
+merge(child: Version, parent: Version) -> Version
+// meta::cache
+CachedJson::new(file: impl Into<PathBuf>, url: Url) -> CachedJson
+CachedJson::load::<T: DeserializeOwned + Send + 'static>(&self, &Client) -> Result<T, Error>    // async
+```
+
+What the signatures don't say:
+
+- `os_version()` is `major.minor.build` on Windows, the product version on macOS and the kernel release on Linux.
+- `versions` prints `<id>  <type>  <playable | later | not supported>`, two spaces between the columns. Its first
+  line on stderr is `Prism Rust on <os> <arch>, version <os version>`.
+- A saved copy has a sidecar, `<name>.etag.toml`, written after it, which holds the copy's sha1. The ETag is sent only
+  when that sha1 fits the main file. After a crash between the two writes, or a fall back to the `.bak`, the
+  file is fetched whole.
+- With a copy and no ETag for it, the request says `If-None-Match: "none"`. That makes brief 02's client try
+  once, so an offline start doesn't wait for the retries.
+- Any failure with a copy at hand, a 4xx included, uses the copy and logs a warning. A copy that can't be saved
+  is a warning too.
+- `Version::load` takes only ids in Mojang's list. A loader's own file goes through `CachedJson` and `merge`.
+- `merge` compares the parent's libraries with the child's only, by `group:artifact` and classifier. It keeps
+  the child's `inherits_from`.
+- A rule with a condition this build doesn't know never matches. An empty `rules` list applies.
+- An empty `url` reads as `None`. A `sha1` that isn't 40 hex digits fails the whole file.
+- `release_time` is text. Every time in Mojang's list is UTC in one format, so text order is time order.
+- `VersionManifest` has a private field; tests build one from JSON.
+
+**Not as the brief says:** `.cargo/config.toml` got an `[env]` table for insta (see Traps). `Downloads` has `server`
+as well, for brief 26. The warning about an old copy is a log line, which the dev CLI shows on stderr.
+launching.md has two corrections the fixtures prove, about `versionRange` and `default-user-jvm`, and a clearer
+sentence on the merge: 1.13 to 1.18.2 list LWJGL modules twice under one name.
+
+**Not covered:** nothing ran on Windows or macOS. Their branches of `os_version()` and the Windows test wait
+for brief 04 to compile them. `cargo xtask fixtures` ran once.
+
+**Traps:** a child process started inside core's tests holds the lock file for a moment, and `lock.rs`'s test then
+fails now and then. insta did that by running `cargo metadata`; `INSTA_WORKSPACE_ROOT` stops it, so
+keep that table. wiremock's `with_priority` sorts the mocks again, and dropping a scoped one then removes
+another. New snapshots need one run with `INSTA_UPDATE=always`. `cargo xtask` compiles core now, so while core
+doesn't build, call `cargo clippy` directly.
