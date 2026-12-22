@@ -24,6 +24,7 @@ toml.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-version.workspace = true

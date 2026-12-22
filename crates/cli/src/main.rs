@@ -51,6 +51,7 @@ macro_rules! commands {
 commands! {
     Paths => paths,
     Versions => versions,
+    Install => install,
     #[command(hide = true)]
     Download => download,
 }
