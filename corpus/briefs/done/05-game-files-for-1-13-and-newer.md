@@ -103,11 +103,50 @@ Prism, for concepts only: `launcher/minecraft/Library.cpp` (maven paths, classif
 
 ## Acceptance
 
-- [ ] `cargo xtask check` passes.
-- [ ] `cargo test -p prism-rust-core -- --ignored live_install_vanilla` passes against Mojang; the outcome
+- [x] `cargo xtask check` passes.
+- [x] `cargo test -p prism-rust-core -- --ignored live_install_vanilla` passes against Mojang; the outcome
       notes the time taken and the MB downloaded.
-- [ ] `cargo run --release -p prism-rust-cli -- install 26.4.1` succeeds; a second run downloads 0 MB, and its
+- [x] `cargo run --release -p prism-rust-cli -- install 26.4.1` succeeds; a second run downloads 0 MB, and its
       wall time (measured with `time`) goes in the outcome note.
-- [ ] `cargo run -p prism-rust-cli -- install 1.12.2` exits 1 with "Minecraft 1.12.2 comes in a later update
+- [x] `cargo run -p prism-rust-cli -- install 1.12.2` exits 1 with "Minecraft 1.12.2 comes in a later update
       of Prism Rust."
-- [ ] `bash corpus/lint.sh` passes.
+- [x] `bash corpus/lint.sh` passes.
+
+## Outcome (2026-12-22)
+
+Built. `cargo xtask check` passes with 137 tests, 18 of them new: 17 in core's `install` and one in the dev CLI.
+
+**Against Mojang on 2026-12-22:** `live_install_vanilla` passed: 26.4.1 (5,474 files rehashed, 613 MB) and 1.16.5
+(2,640 files, 398 MB), 1,011 MB downloaded in 135 s. `install 26.4.1` downloaded 613 MB; the second run downloaded
+0 MB in 1.4 s under `time` through `cargo run --release`, 0.3 s for the binary alone. `--repair` on the same folder
+took 3.2 s and downloaded nothing. `install 1.12.2` exits 1 with the later-update sentence. `cargo xtask win test -p
+prism-rust-core` passed on Windows too.
+
+**The public API of core (`install`):**
+
+```rust
+install(&Version, &RuleContext, &DataPaths, &Client, &InstallOptions, &JobContext) -> Result<InstallReport, Error>  // async
+struct InstallOptions { concurrency: u8, verify: Verify }                      // Verify::Full is repair
+struct InstallReport { files_checked, files_downloaded, bytes_downloaded: u64,
+    classpath: Vec<PathBuf>, natives: Vec<NativeArchive>, log_argument: Option<String> }
+libraries::resolve(&Version, &RuleContext) -> Result<ResolvedLibraries, Error>
+struct ResolvedLibraries { classpath: Vec<LibraryFile>, natives: Vec<NativeJar> }
+struct LibraryFile { path: String, url: Option<Url>, sha1: Option<Hash>, size: Option<u64> }   // path relative, with /
+struct NativeJar { file: LibraryFile, exclude: Vec<String> }
+natives::NativeArchive { path: PathBuf, exclude: Vec<String> }
+natives::prepare_natives_dir(&Path) -> Result<(), Error>                       // blocks
+natives::extract_natives(&[NativeArchive], &Path) -> Result<(), Error>         // blocks
+```
+
+- `InstallReport.classpath` is absolute: the libraries in their order, then the client jar. `natives` holds
+  absolute paths, ready for `extract_natives`. `log_argument` is the whole Java argument.
+- `files_checked` counts the asset index too. A complete install makes no request.
+- A version without `arguments`, or with a `virtual` or `map_to_resources` index, is Unsupported.
+- The index downloads under `Stage::Preparing`, the rest under `Stage::DownloadingGame`.
+
+**Not as the brief says:** `resolve` returns a `Result`, so a path that would leave the libraries folder, or a
+library name that isn't a Maven one, is an error. The dev CLI takes the data lock before it loads the version,
+because loading writes the data folder. `crates/cli/src/cmd/mod.rs` has the module line.
+
+**Not covered:** natives extraction ran only on zips built by tests, never on a Mojang jar: brief 07 is the first
+caller. Nothing was installed on Windows or macOS.

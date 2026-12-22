@@ -99,3 +99,11 @@ owner rejected Microsoft's license for its CRT and SDK, so there is no MSVC buil
 ## [2026-12-22] maintenance | Windows builds have their own page
 
 engineering.md had reached the lint's 200 lines, so its section on Windows builds is now [windows-builds.md](wiki/windows-builds.md). decisions.md no longer quotes Microsoft's licence: the quote couldn't be found on Microsoft's pages.
+
+## [2026-12-22] done | Brief 05: game files for 1.13 and newer
+
+`install <version>` in the dev CLI puts the client jar, the libraries, both styles of natives, the assets and
+the logging config on disk, in the official layout, and returns the classpath, the natives jars and the logging
+argument for brief 07. 26.4.1 (613 MB) and 1.16.5 installed from Mojang and every file rehashed against the
+version files. A second run downloads nothing. `cargo xtask check` passes with 137 tests, and the core's tests
+pass on Windows. The brief's outcome note has the public API. Next: brief 06.
