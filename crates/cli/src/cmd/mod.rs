@@ -5,6 +5,7 @@ pub mod install;
 pub mod java;
 pub mod launch;
 pub mod paths;
+pub mod sign_in;
 pub mod versions;
 
 use std::fmt;

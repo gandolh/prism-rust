@@ -1,10 +1,10 @@
 ---
-summary: How a third-party launcher signs a player in with a Microsoft account and gets a Minecraft token, exact enough to build and to fake - the Microsoft OAuth flows (authorization code with PKCE on a loopback redirect first, device code as the fallback), the Xbox Live and XSTS calls, the Minecraft login, entitlements and profile, what fills the launch arguments, lifetimes, refresh, keyring storage, several accounts and the errors to map. Also the owner's Azure registration and Mojang's review form, where Prism does each step, and the offline-profile rule. Checked on 2026-12-21 against Microsoft's identity docs, the Minecraft Wiki, Mojang's review form and Prism's source; no endpoint was called.
+summary: How a third-party launcher signs a player in with a Microsoft account and gets a Minecraft token, exact enough to build and to fake - the Microsoft OAuth flows (authorization code with PKCE on a loopback redirect first, device code as the fallback), the Xbox Live and XSTS calls, the Minecraft login, entitlements and profile, what fills the launch arguments, lifetimes, refresh, keyring storage, several accounts and the errors to map. Also the owner's Azure registration and Mojang's review form, where Prism does each step, and the offline-profile rule. Also what core's redirect listener does with each visitor, and Microsoft's real answer to an unknown client ID. Checked on 2026-12-21 against Microsoft's identity docs, the Minecraft Wiki, Mojang's review form and Prism's source; brief 13 built the chain against a fake, and one live call, to step 1, was made on 2026-12-22.
 updated: 2026-12-22
 ---
 # Signing in with a Microsoft account
 
-Checked on 2026-12-21 against Microsoft's identity platform docs, the Minecraft Wiki's Microsoft authentication page, the live text of Mojang's review form and Prism Launcher's source (commit of 2026-12-20). Prism Rust has no approved client ID yet, so no endpoint was called: step 1 comes from Microsoft's docs, steps 2 to 6 from the wiki and Prism's source, marked where the two differ. Launch arguments: [launching.md](launching.md). The offline rule: [decisions.md](decisions.md).
+Checked on 2026-12-21 against Microsoft's identity platform docs, the Minecraft Wiki's Microsoft authentication page, the live text of Mojang's review form and Prism Launcher's source (commit of 2026-12-20). Prism Rust has no approved client ID yet. Step 1 comes from Microsoft's docs, steps 2 to 6 from the wiki and Prism's source, marked where the two differ. Core's `auth/` builds all of it, proven against a fake (brief 13). The only live call so far asked for a device code with a made-up client ID. Launch arguments: [launching.md](launching.md). The offline rule: [decisions.md](decisions.md).
 
 ## The chain
 
@@ -35,9 +35,36 @@ Endpoints live under `https://login.microsoftonline.com/consumers/oauth2/v2.0/`.
 
 Why this order: the loopback flow is one click in the browser the player already uses, with their saved Microsoft session, and it is what RFC 8252 advises for native apps. Device code covers the cases the loopback can't: a firewall that blocks the listener, a browser on another machine, a remote session. Offer it as "Use a code instead" in the same dialog rather than running both at once.
 
+**A poll that gets no answer** (a timeout, a 5xx, no network) doesn't end the sign-in. RFC 8628, section 3.5, has the client poll less often after a timeout and advises doubling the interval, which Prism does. Core does the same until the code expires.
+
+**The errors.** Beyond the ones above, Microsoft's table for the token endpoint has `interaction_required` and `consent_required` (the player must sign in again) and `temporarily_unavailable` (read 2026-12-22). `invalid_grant` also covers an authorization code or a verifier that is wrong or too old.
+
+**An unknown client ID** gets the error `unauthorized_client` from `devicecode`, with this description (2026-12-22, a random GUID):
+
+```text
+AADSTS700016: Application with identifier '<client ID>' was not found in the directory '9188040d-6c67-4c5b-b112-36a304b66dad'. This can happen if the application has not been installed by the administrator of the tenant or consented to by any user in the tenant. You may have sent your authentication request to the wrong tenant.
+```
+
+A trace ID, a correlation ID and the time follow. The directory is the one all personal accounts share. The description repeats the client ID, so core takes out whatever it sent before the text goes into an error.
+
 Prism runs both at once in one dialog (`MSALoginDialog.cpp`): a browser link and a device code with a QR code, and the first to finish wins. Its browser flow uses Qt's `QOAuth2AuthorizationCodeFlow` with a custom URL scheme `<binary>://oauth/microsoft`, or a loopback server when the build is portable, an AppImage or has no scheme handler registered (`MSAStep.cpp`). That Qt adds PKCE was not checked in Qt's source.
 
 Redirect URI rules (Microsoft's docs): `http` is allowed only for `localhost`; the port of a `localhost` redirect is ignored, so registering `http://localhost` matches any port; Microsoft prefers `127.0.0.1` (firewalls, renamed interfaces), but the portal won't take `http://127.0.0.1` without editing `replyUrlsWithType` in the app manifest; `[::1]` isn't supported; apps that sign in personal accounts can't use query parameters in redirect URIs; a redirect with no path comes back with a trailing slash (`http://localhost:7071/`), so the listener sees path `/`.
+
+## The redirect listener, as built
+
+`auth/loopback.rs` listens on a port the system picks, on `127.0.0.1` and, when it can, on `::1`. The port is free again after every ending.
+
+| What comes in | What happens |
+| --- | --- |
+| `GET /` with this sign-in's `state`, once | the page "You can close this tab and go back to Prism Rust."; the code, or Microsoft's `error`, goes on |
+| `GET /` with a wrong, missing or doubled `state` | the same page, and the sign-in fails as `Protocol`, whatever else the address says |
+| another path (`/favicon.ico`), another method, no HTTP at all | 404, and it goes on waiting |
+| a request line over 8 KiB | 414, and it goes on waiting |
+| a connection that sends nothing | it waits in a task of its own, so the real request gets through |
+| headers that never end | the answer goes out after 5 seconds |
+| a second sign-in at the same time | it has its own port, `state` and verifier; an answer that reaches the wrong one fails that one alone |
+| the cancel token, or 10 minutes with no answer | `Cancelled`, or `CodeExpired` |
 
 ## Step 2: Xbox Live user token
 
@@ -103,7 +130,7 @@ GET `https://api.minecraftservices.com/minecraft/profile`, Bearer. Reply: `id` (
 - Xbox and XSTS tokens: Prism's sample shows a 14-day `NotAfter`; don't cache them, rerun steps 2 to 6 on every refresh.
 - Minecraft token: 24 hours. Prism refreshes when under 12 hours remain, before a launch, and never for an account whose game is running.
 
-Refresh is POST form to `token` with `client_id`, `grant_type=refresh_token`, `refresh_token`, `scope`, then steps 2 to 6. Store the client ID that issued a refresh token: a token from a dev build's ID won't refresh under the release ID; Prism marks such an account disabled and asks for a new sign-in. When the network is down, Prism launches with the saved name and UUID in offline mode: singleplayer works, online servers refuse it.
+Refresh is POST form to `token` with `client_id`, `grant_type=refresh_token`, `refresh_token`, `scope`, then steps 2 to 6. `chain::refresh` returns Microsoft's new token beside the result, so it can be saved even when Xbox fails afterwards. Store the client ID that issued a refresh token: a token from a dev build's ID won't refresh under the release ID; Prism marks such an account disabled and asks for a new sign-in. When the network is down, Prism launches with the saved name and UUID in offline mode: singleplayer works, online servers refuse it.
 
 ## Storage and several accounts
 
@@ -149,6 +176,8 @@ Before sign-in exists, an offline profile is a dev CLI flag only. After, Prism's
 - `localhost` may resolve to `::1`: a listener on `127.0.0.1` alone can miss the redirect.
 - `redirect_uri` must be the same string in both requests, port included.
 - `username` from step 4 isn't the player's name or UUID.
+- Redirects: a 307 or 308 repeats a request's body, token included, to the server it names. The sign-in's HTTP client follows none.
+- `serde_json`'s errors quote the value they stumbled on, which can be a token. Keep the line and column, not the error.
 - Refresh tokens rotate: two launcher processes refreshing one account lose the newer token. Microsoft doesn't revoke the older one ([refresh tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens), read 2026-12-22), but it expires sooner. Allow one process, or lock per account.
 - Dev and release builds with different client IDs can't share accounts.
 - The game's command line holds the token: mask it in logs, crash reports and support copies.

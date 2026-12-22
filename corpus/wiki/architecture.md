@@ -37,7 +37,8 @@ a toolkit, and the toolkit stays swappable.
 | `launch/` (`mod.rs`, `args.rs`, `classpath.rs`, `offline.rs`, `process.rs`, `game_log.rs`) | the launch job and `LaunchProfile`, arguments, classpath, the offline profile (`offline_uuid`), spawning, reading the game's output | 07 (legacy arguments: 12) |
 | `installation/` (`model.rs`, `store.rs`, `resolve.rs`, `memory.rs`); the running-game registry in `launch/` (`mod.rs`) | installations and their components; `launch::is_running(installation_id)`, set at spawn and cleared when `wait()` returns | 10 |
 | `launch/crash.rs` | crash detection and the plain-words reason | 11 |
-| `auth/` (`msa.rs`, `xbox.rs`, `minecraft.rs`, `chain.rs`) | the sign-in chain | 13 |
+| `auth/` (`mod.rs`, `error.rs`, `http.rs`, `msa.rs`, `loopback.rs`, `xbox.rs`, `minecraft.rs`, `chain.rs`) | the sign-in chain: `Secret` and `ChainConfig`; why a sign-in failed; the calls and their 429 waits, on an HTTP client that follows no redirect; Microsoft by browser, code or refresh token; the redirect listener; steps 2 to 6 and their order | 13 |
+| `auth/fake.rs`, behind the core feature `fake-services` | the sign-in services for tests, with every refusal. Core's and the dev CLI's tests turn the feature on by themselves; the app never does | 13 |
 | `auth/accounts.rs`, `auth/secret_store.rs` | the account list, the keyring, the offline rule, the refresh before a launch, token masking (the Accounts screen is the app's, brief 35) | 14 |
 | `loader/` (`mod.rs`, `fabric_like.rs`) | loader components; Fabric and Quilt | 16 |
 | `mods/` (`jar_meta.rs`, `folder.rs`) | reading mod jars, enabling and disabling | 17 |

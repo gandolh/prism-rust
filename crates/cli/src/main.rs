@@ -54,6 +54,7 @@ commands! {
     Install => install,
     Java => java,
     Launch => launch,
+    SignIn => sign_in,
     #[command(hide = true)]
     Download => download,
 }

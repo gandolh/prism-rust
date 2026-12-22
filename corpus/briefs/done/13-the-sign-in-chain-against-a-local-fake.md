@@ -135,3 +135,66 @@ launches), `xtask/`, `LICENSE`, `README.md`.
 - [ ] `cargo xtask check` passes, and the tests above.
 - [ ] The live check's output is quoted in the outcome note and recorded in sign-in.md.
 - [ ] `bash corpus/lint.sh` passes.
+
+## Outcome (2026-12-22)
+
+Built. `cargo xtask check` passes with 200 tests, 28 of them new. No real account has signed in: that is brief 15.
+
+**The live check,** once, with a debug build, a GUID made for it and the User-Agent `PrismRust/0.1.0`. The Microsoft error code is
+`unauthorized_client` with AADSTS700016, so the kind is `AppNotRegistered`. Exit code 1, nothing on stdout, and on stderr (the trace
+and correlation IDs are cut here; the GUID was already `<redacted>`):
+
+```text
+Sign-in isn't available in this build.
+Details: Sign-in isn't available in this build.: Microsoft refused: unauthorized_client. AADSTS700016: Application with identifier '<redacted>' was not found in the directory '9188040d-6c67-4c5b-b112-36a304b66dad'. This can happen if the application has not been installed by the administrator of the tenant or consented to by any user in the tenant. You may have sent your authentication request to the wrong tenant. Trace ID: ... Correlation ID: ... Timestamp: 2026-12-22 21:28:47Z
+Log folder: ...
+```
+
+That run logged at `trace`. The GUID was in neither the log nor the output.
+
+**The public API of core (`auth`):**
+
+```rust
+msa::browser_sign_in(&ChainConfig, open_url: impl FnOnce(&str), &CancellationToken) -> Result<MicrosoftTokens, Error>
+msa::device_code_sign_in(&ChainConfig, show_code: impl FnOnce(&DeviceCode), &CancellationToken) -> Result<MicrosoftTokens, Error>
+chain::finish(&ChainConfig, MicrosoftTokens, on_step: impl Fn(Step), &CancellationToken) -> Result<SignedIn, Error>
+chain::refresh(&ChainConfig, &Secret) -> Refreshed                      // all four are async
+struct Refreshed { refresh_token: Option<Secret>, result: Result<SignedIn, Error> }
+struct SignedIn { profile: Profile { uuid: Uuid, name: String }, minecraft_token: Secret, expires_at: SystemTime, refresh_token: Secret, client_id: Secret }
+struct ChainConfig { client_id: Option<Secret>, scope: String, login_api: LoginApi, endpoints: Endpoints }   // ChainConfig::new(Option<&str>, Endpoints)
+struct DeviceCode { user_code: String, verification_uri: String, message: String, expires_in: Duration }
+enum Step { Xbox, Ownership, PlayerName }
+Error::kind() -> Kind          // Kind::Xbox { refusal: XboxRefusal, code: u64 }; `error::Error: From<auth::Error>`
+Secret::new(..), Secret::expose(&self) -> &str                          // not Serialize
+```
+
+A new sign-in is one of the two `msa` calls and then `chain::finish`.
+
+**Where a token could have got out,** and what holds it in, each with a test: the log at `trace`, of the HTTP libraries too; an
+error's `Debug`, text and causes; the JSON parser's own error, which quotes the value it stopped at; Microsoft's error text, which
+repeats what was sent; a redirect that would repeat a request's body to another server; the dev CLI's stdout, stderr and log file.
+
+**Choices the brief left open,** or that differ from it:
+
+- `auth/` has two files more, `error.rs` and `http.rs`.
+- The sign-in has its own `reqwest` client, not `net::client::Client`. That one follows redirects, and a 307 would hand the token to
+  the server it names. An option on `ClientOptions` could join the two again.
+- `Kind::NoListener` is new: brief 35 switches to the code when nothing can listen, so it has to tell that case apart.
+- `chain::finish` reports its steps, because brief 35 shows them and may not change core.
+- Ten minutes without the browser are `CodeExpired`, the one kind that says "start again" without blaming Microsoft.
+- A poll that gets no answer doubles the interval and goes on, as RFC 8628 and Prism have it. Everywhere else a 5xx or a timeout is
+  `ServiceDown` at once.
+- `interaction_required` and `consent_required` are `SignInAgain`, `temporarily_unavailable` and `server_error` are `ServiceDown`
+  (Microsoft's own tables).
+- A wrong clock becomes core's `ClockWrong`, which has better words than `Offline`.
+- A `Retry-After` that is a date counts as none, since this computer's clock may be wrong.
+
+**For brief 14:** `Refreshed` is `must_use`. Save `refresh_token` when it is there, before looking at `result`. Dropping the `refresh`
+future can lose a new token; the old one still works. The fake has `refresh_token()` for a saved sign-in, `plan(call, trouble)` for
+each refusal, `secrets()` for what no output may hold and `asked()` for the calls so far.
+
+**For brief 15:** the scope and the login pair are `SCOPE` and `LoginApi`'s default in `auth/mod.rs`. A sign-in without a refresh token
+fails as `Protocol` and says that the scope may be wrong.
+
+`deny.toml` needed no new entry. The tests ran on Linux only; the listener on Windows is still to be checked with
+`cargo xtask win test`.

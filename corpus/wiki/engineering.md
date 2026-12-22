@@ -30,7 +30,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 |---|---|---|---|
 | Async runtime | `tokio` 1.55.0, MIT | reqwest needs it; `JoinSet`, `Semaphore`, `process`, `time`; 2 worker threads | `smol` (no reqwest); plain threads (timeouts and cancel by hand) |
 | Cancel | `tokio-util` 0.7.20, MIT | `CancellationToken` | ad hoc `AtomicBool` |
-| HTTP | `reqwest` 0.13.5, MIT/Apache | HTTP/2, timeouts, streamed bodies, `system-proxy` on by default | `ureq` 3.6.0: blocking, HTTP/1.1, bundled roots by default |
+| HTTP | `reqwest` 0.13.5, MIT/Apache, with `form` for the sign-in's posts | HTTP/2, timeouts, streamed bodies, `system-proxy` on by default | `ureq` 3.6.0: blocking, HTTP/1.1, bundled roots by default |
 | TLS | rustls 0.23.49 (Apache/ISC/MIT) through reqwest's default `rustls` feature, which uses `rustls-platform-verifier` 0.7.1 (MIT/Apache) | OS trust store, so antivirus HTTPS scanning and office proxies work; no OpenSSL to match on Linux | `native-tls` (links the distro's OpenSSL) |
 | TLS error kinds | `rustls` 0.23.49 as a direct dependency, `default-features = false`, `features = ["std"]` | names the certificate errors that mean a wrong clock; it was in the tree through reqwest already | reading the error's text |
 | Crypto provider | `aws-lc-rs` 1.20.0, ISC AND (Apache-2.0 OR ISC); reqwest's default; `aws-lc-sys` terms are all permissive. `aws-lc-sys` 0.48.0 builds with gcc alone on Linux and with llvm-mingw's clang for Windows, no CMake and no NASM (2026-12-22) | maintained, released 2026-12-12 | `ring` 0.17.14 (last release 2025-03); size gain unverified, check with `cargo bloat` |
@@ -50,6 +50,8 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Dev CLI | `clap` 4.6.10, MIT/Apache, derive | | `argh` |
 | HTTP mock | `wiremock` 0.6.5, MIT/Apache | async, one server per test | `httpmock` 0.9.0, `mockito` 1.7.2 |
 | Snapshots | `insta` 1.49.0, Apache-2.0, `default-features = false` (no terminal colours) | launch command lines, classpaths, parsed files. `.cargo/config.toml` gives it the repo's root: finding that itself starts `cargo` inside the tests, and a child process made the lock test fail one run in four (since 2026-12-22 `lock.rs` unlocks before it closes, so a child can't) | hand-written asserts |
+| Random bytes | `getrandom` 0.4.4, MIT/Apache | the sign-in's PKCE verifier and `state`, straight from the operating system; `tempfile` and `zip` bring it already | `rand` (a generator on top, for a few bytes) |
+| Base64 | `base64` 0.23.1, MIT/Apache, `default-features = false`, `features = ["alloc"]` | PKCE's URL-safe text; reqwest's tree has it already | its default features (`unsafe` speed-ups) |
 | Regular expressions | `regex-lite` 0.1.9, MIT/Apache | the `os.version` patterns in Mojang's rules; no Unicode tables | `regex` (larger, for speed the few short patterns don't need) |
 | Windows version | `windows-version` 0.101.0, MIT/Apache, on Windows only | the real build number through `RtlGetVersion`, with the `unsafe` in Microsoft's crate and not in ours | `cmd /c ver` (a child process, text to parse) |
 | Temp files | `tempfile` 3.27.0, MIT/Apache | test folders; `NamedTempFile::new_in` for atomic writes | |
@@ -111,6 +113,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 - No network in unit tests: core reads base URLs from its config and tests point them at `wiremock`. Engine cases: 500 then 200, hash mismatch, a stalled body, `Range` resume, 429 with `Retry-After`, cancel mid-file with no temp file left.
 - `insta` snapshots of launch command lines for each `Platform`, with tokens and paths redacted.
 - Live tests carry `#[ignore]` and run before a release (`cargo test -- --ignored`): install vanilla into a temp folder and verify every hash.
+- Waits run on Tokio's paused clock. Paused, the clock jumps to the next timer whenever the runtime is idle, the HTTP client's timeouts included, so a test that also talks to `wiremock` pauses it only while the code sleeps (`skipping_waits` in `crates/core/tests/auth_chain.rs`).
 - Few UI tests, since the UI is thin: Slint has a testing backend, iced 0.14 a headless test mode.
 
 ## Quality gates

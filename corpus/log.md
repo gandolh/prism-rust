@@ -140,3 +140,10 @@ The owner said yes to the details in [horizon-2026-12.md](wiki/horizon-2026-12.m
 26, 30 and 35 changed, and no new brief was needed. Brief 10 also measures 6 against 16 downloads at once. The data lock
 unlocks before it closes, so a process being started can't keep the folder locked; the new test failed before the fix.
 Screen reader support is left out for now ([overview.md](wiki/overview.md)) and doesn't count in brief 08's choice.
+
+## [2026-12-22] done | Brief 13: the sign-in chain against a local fake
+
+Core signs in through the browser or with a code, and refreshes a saved sign-in, all proven against a fake that later
+briefs share. A refresh hands back Microsoft's new token even when a later step fails. `sign-in` in the dev CLI asked
+Microsoft once with a made-up client ID and was refused as expected ([sign-in.md](wiki/sign-in.md)). `cargo xtask check`
+passes with 200 tests. A real sign-in waits for Mojang's approval (brief 15). Next: brief 08.
