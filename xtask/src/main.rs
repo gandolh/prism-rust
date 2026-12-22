@@ -1,11 +1,12 @@
 //! The repo's own commands, run as `cargo xtask <command>`.
 
 mod fixtures;
+mod win;
 
 use std::env;
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode, ExitStatus, Stdio};
 
 const USAGE: &str = "\
 Usage: cargo xtask <command>
@@ -13,7 +14,11 @@ Usage: cargo xtask <command>
 Commands:
   check      format, clippy, tests and cargo-deny: the gate before a commit that ends a brief
   fast       format and clippy only
-  fixtures   record the metadata the tests read again, from the real servers";
+  fixtures   record the metadata the tests read again, from the real servers
+  win [--release] [--build-only] <args>
+             build for Windows from WSL and run the dev CLI there with these arguments
+  win test [-p <package>] [<name>] [-- <test options>]
+             run tests on Windows, the core's when no package is named";
 
 const FMT: &[&str] = &["fmt", "--all", "--check"];
 const CLIPPY: &[&str] = &[
@@ -28,14 +33,14 @@ const TEST: &[&str] = &["test", "--workspace"];
 const DENY: &[&str] = &["deny", "check"];
 
 fn main() -> ExitCode {
-    let command = env::args().nth(1);
-    let result = match command.as_deref() {
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
+    let rest = args.get(1..).unwrap_or_default();
+    let result = match args.first().and_then(|command| command.to_str()) {
         Some("check") => run_all(&[FMT, CLIPPY, TEST, DENY]),
         Some("fast") => run_all(&[FMT, CLIPPY]),
-        Some("fixtures") => fixtures::record().map_err(|err| {
-            eprintln!("{err:#}");
-            ExitCode::FAILURE
-        }),
+        Some("fixtures") => fixtures::record().map_err(report),
+        Some("win") => return win::run(rest).unwrap_or_else(report),
+        Some("win-run") => return win::run_test_exe(rest).unwrap_or_else(report),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -61,12 +66,21 @@ fn run_all(steps: &[&[&str]]) -> Result<(), ExitCode> {
         })?;
         if !status.success() {
             eprintln!("==> failed: cargo {}", step.join(" "));
-            // No code means a signal ended it.
-            let code = status.code().and_then(|code| u8::try_from(code).ok());
-            return Err(code.map_or(ExitCode::FAILURE, ExitCode::from));
+            return Err(exit_code(status));
         }
     }
     Ok(())
+}
+
+/// The program's own exit code. None means a signal ended it.
+fn exit_code(status: ExitStatus) -> ExitCode {
+    let code = status.code().and_then(|code| u8::try_from(code).ok());
+    code.map_or(ExitCode::FAILURE, ExitCode::from)
+}
+
+fn report(err: anyhow::Error) -> ExitCode {
+    eprintln!("{err:#}");
+    ExitCode::FAILURE
 }
 
 fn has_cargo_deny() -> bool {

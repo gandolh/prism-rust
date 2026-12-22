@@ -14,9 +14,15 @@ Launcher is the reference for its ideas. Started on 2026-12-21 from an empty rep
   folder, `-v` prints debug messages, `--help` lists the commands.
 - `cargo test -p prism-rust-core`: the core's tests, without the app.
 - `cargo test -- --ignored <name>`: one live test, against the real services.
+- `cargo xtask fixtures`: records the metadata the tests read again, from the real servers.
+- `cargo xtask win [--release] <args>`: under WSL, builds the dev CLI and the app for Windows and runs the
+  dev CLI there with these arguments. Its data stays in `%LOCALAPPDATA%\PrismRustDev`. `--build-only`
+  stops before the run.
+- `cargo xtask win test [-p <package>] [<name>]`: runs tests on Windows, the core's by default.
 
 rustup fetches the pinned toolchain by itself. `cargo xtask check` needs cargo-deny once per machine:
-`cargo install --locked cargo-deny`.
+`cargo install --locked cargo-deny`. `cargo xtask win` needs llvm-mingw and a Rust target once: the
+commands are in [engineering.md](corpus/wiki/engineering.md) ("Windows builds from WSL2").
 
 ## Hard rules
 
