@@ -2,6 +2,7 @@
 
 pub mod download;
 pub mod paths;
+pub mod versions;
 
 use prism_rust_core::paths::DataPaths;
 
