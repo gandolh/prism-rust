@@ -165,6 +165,9 @@ mod tests {
         let elsewhere = "https://example.org/mod.jar?download=1";
         assert_eq!(resolved(&endpoints, library).as_deref(), Ok(library));
         assert_eq!(resolved(&endpoints, elsewhere).as_deref(), Ok(elsewhere));
+        // Old profiles still say http.
+        let plain = library.replace("https:", "http:");
+        assert_eq!(resolved(&endpoints, &plain).as_deref(), Ok(library));
 
         endpoints.libraries = Url::parse("http://localhost:8080/mirror/").unwrap();
         assert_eq!(
