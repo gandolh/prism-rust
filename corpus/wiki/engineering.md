@@ -33,7 +33,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | HTTP | `reqwest` 0.13.5, MIT/Apache | HTTP/2, timeouts, streamed bodies, `system-proxy` on by default | `ureq` 3.6.0: blocking, HTTP/1.1, bundled roots by default |
 | TLS | rustls 0.23.49 (Apache/ISC/MIT) through reqwest's default `rustls` feature, which uses `rustls-platform-verifier` 0.7.1 (MIT/Apache) | OS trust store, so antivirus HTTPS scanning and office proxies work; no OpenSSL to match on Linux | `native-tls` (links the distro's OpenSSL) |
 | TLS error kinds | `rustls` 0.23.49 as a direct dependency, `default-features = false`, `features = ["std"]` | names the certificate errors that mean a wrong clock; it was in the tree through reqwest already | reading the error's text |
-| Crypto provider | `aws-lc-rs` 1.20.0, ISC AND (Apache-2.0 OR ISC); reqwest's default; `aws-lc-sys` terms are all permissive. `aws-lc-sys` 0.48.0 builds on Linux with gcc alone, no CMake and no NASM (2026-12-22) | maintained, released 2026-12-12 | `ring` 0.17.14 (last release 2025-03); size gain unverified, check with `cargo bloat` |
+| Crypto provider | `aws-lc-rs` 1.20.0, ISC AND (Apache-2.0 OR ISC); reqwest's default; `aws-lc-sys` terms are all permissive. `aws-lc-sys` 0.48.0 builds with gcc alone on Linux and with llvm-mingw's clang for Windows, no CMake and no NASM (2026-12-22) | maintained, released 2026-12-12 | `ring` 0.17.14 (last release 2025-03); size gain unverified, check with `cargo bloat` |
 | JSON | `serde` 1.0.230, `serde_json` 1.0.157, MIT/Apache | standard | `simd-json` (unsafe code, little gain here) |
 | Zip | `zip` 9.10.0, MIT, `default-features = false`, `features = ["deflate-flate2-zlib-rs"]` | jars, mods, modpacks; `enclosed_name()` | default features pull AES, bzip2, lzma, zstd, xz; `async_zip` 0.0.19 |
 | SHA-1, SHA-512 | `sha1` 0.11.0, `sha2` 0.11.3, MIT/Apache | Mojang lists SHA-1, Modrinth SHA-512; hash while streaming | `sha1_smol` 1.0.1 (slower) |
@@ -141,14 +141,16 @@ opt-level = 2      # dependencies optimized: software rendering and hashing stay
 
 ## Windows builds from WSL2
 
-| | `cargo-xwin` 0.25.0, `x86_64-pc-windows-msvc` | mingw-w64, `x86_64-pc-windows-gnu` | Build on Windows |
+| | llvm-mingw in WSL, `x86_64-pc-windows-gnullvm` | Microsoft's files in WSL (`cargo-xwin`), `x86_64-pc-windows-msvc` | On Windows, `x86_64-pc-windows-gnu` |
 |---|---|---|---|
-| Needs | clang and LLVM tools; downloads the MSVC CRT and SDK, accepting Microsoft's license | `mingw-w64` package | rustup and VS Build Tools |
-| Result | MSVC ABI, PDB symbols, what most Windows crates are tested on | GNU ABI, DWARF symbols that WinDbg can't read | MSVC ABI |
-| aws-lc-rs | its docs list clang under cargo-xwin as tested | needs NASM or its prebuilt NASM objects | NASM or prebuilt objects |
+| Needs | one tarball and a Rust target; no sudo, nothing installed on Windows | Microsoft's CRT and SDK, under a licence the owner rejected | rustup and llvm-mingw's zip on Windows |
+| Result | works since 2026-12-22, at the first try. UCRT, DWARF symbols that WinDbg can't read. aws-lc-rs builds as it is, with llvm-mingw's clang and the NASM objects aws-lc-sys carries (rustls turns that feature on): no NASM, CMake or variable | never tried ([decisions.md](decisions.md)) | never needed, never tried |
 
-- Recommended: cargo-xwin, with the Windows-side build as fallback. Whether each toolkit builds with each target is unverified; brief 04 and the spike record it. Avoid Slint's Skia renderer: its docs require MSVC 2022 and short `CARGO_HOME` and target paths on Windows.
-- cargo-xwin runs tests only under wine; `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER` runs the exe from WSL. Measure from a folder on the Windows drive, not from the WSL share.
+- **Recommended, and what "the route in brief 04" means:** llvm-mingw 20261215 through `cargo xtask win`. Once per machine: `llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz` from the mstorsjo/llvm-mingw releases on GitHub, SHA-256 `7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be`, unpacked in `~/.local/share/llvm-mingw/` (621 MB; `PRISM_RUST_LLVM_MINGW` names another folder); then, in the repo, `rustup target add x86_64-pc-windows-gnullvm`. xtask puts its `bin` on `PATH` for cargo alone.
+- `cargo xtask win [--release] [--build-only] <args>` builds both programs, copies them with a `portable.txt` to `%LOCALAPPDATA%\PrismRustDev` (`PRISM_RUST_WIN_DIR`, a path as WSL sees it, names another folder) and runs the dev CLI there. Its exit code and output come through; Windows lines end in `\r\n`. Paths among `<args>` are Windows paths. A variable set in WSL reaches the build, not the program on Windows, unless `WSLENV` names it.
+- `cargo xtask win test [-p <package>] [<name>] [-- <test options>]` runs tests on Windows, the core's by default. It skips `snapshot_` tests, because insta looks for its files by their path in WSL; the tests in `crates/cli/tests/` can't run there for the same reason. The core's take 29 s against 1 s on Linux: the offline tests connect to a local port that is taken but not listened on, and there each try takes 2 s to fail.
+- **The programs need only DLLs that Windows 10 and newer ship.** rustc 1.100.1 links llvm-mingw's libunwind statically for this target. A crate with C++ in it could bring `libc++.dll`: after adding one, run `llvm-readobj --coff-imports <exe>` (in llvm-mingw's `bin`) and look for `libc++.dll`, `libunwind.dll` or `libwinpthread-1.dll`, which a player doesn't have. Whether each toolkit builds this way is unverified; the spike records it. Slint's Skia renderer is out: its docs require MSVC 2022.
+- Measured 2026-12-22, `CARGO_BUILD_JOBS=8` on a busy machine: debug 2 min 56 s from nothing, 7 s after a change in core; release 1 min 54 s and 38 s. `prism-rust-cli.exe` is 161,888,256 bytes in debug and 5,737,984 in release; `prism-rust.exe`, still an empty `main`, 4,425,728 and 273,408. Measure from the dev folder on the Windows drive, not from the WSL share.
 - Embed an application manifest (longPathAware, per-monitor-v2 DPI awareness, Common-Controls 6, asInvoker), an icon and version info with `embed-resource` 3.0.12 in `build.rs`. Prism's application manifest (program_info/prismlauncher.manifest.in in its repo) is the model.
 
 ## Packaging without CI
@@ -197,6 +199,6 @@ opt-level = 2      # dependencies optimized: software rendering and hashing stay
 - Slint `spawn_local` and Tokio notes https://docs.rs/slint/latest/slint/fn.spawn_local.html ; iced 0.14 `Task` https://docs.rs/iced/0.14.0/iced/struct.Task.html
 - Prism Launcher source https://github.com/PrismLauncher/PrismLauncher (launcher/Application.cpp, launcher/FileSystem.cpp, launcher/java/JavaUtils.cpp, launcher/java/download/ManifestDownloadTask.cpp, program_info/prismlauncher.manifest.in, CMakeLists.txt)
 - Slint Skia build notes https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/
-- cargo-xwin README https://github.com/rust-cross/cargo-xwin ; cargo-zigbuild README https://github.com/rust-cross/cargo-zigbuild ; cargo-packager README https://github.com/crabnebula-dev/cargo-packager
+- llvm-mingw releases https://github.com/mstorsjo/llvm-mingw/releases ; the target's page https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html ; cargo-zigbuild README https://github.com/rust-cross/cargo-zigbuild ; cargo-packager README https://github.com/crabnebula-dev/cargo-packager
 - Artifact Signing eligibility https://learn.microsoft.com/en-us/answers/questions/5810735/cant-create-a-new-trusted-signing-individual-ident ; pricing https://azure.microsoft.com/en-us/pricing/details/artifact-signing/
 - SignPath Foundation terms https://signpath.org/terms

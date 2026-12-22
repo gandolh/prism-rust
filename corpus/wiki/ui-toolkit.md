@@ -1,6 +1,6 @@
 ---
 summary: The facts brief 08 needs to pick Slint or iced, checked 2026-12-21 against the released Slint 1.19.1 and iced 0.14.0, with what each master branch changes. Cadence, license under GPL-3.0-only, GPU renderers and the CPU fallback, platforms, HiDPI, accessibility, async, theming, images, long lists, published size and memory numbers, production users. Then the spike, trimmed to what runs on the development machine: the screen both sketches build, how to measure on Windows (deciding) and WSLg (recorded), and the four-step rule that picks. Read before writing or running the spike, or when a UI brief leans on a toolkit capability.
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # UI toolkit facts for the Slint or iced spike
@@ -73,7 +73,8 @@ screen with the same assets, font and window size.
 - Linux: the native target. First check whether each toolkit builds with no `-dev` packages (no sudo on
   the development machine; winit loads X11 and Wayland with dlopen). A toolkit that needs a system
   package names it, and the owner installs it before the spike goes on.
-- Windows: the route brief 04 established.
+- Windows: `cargo xtask win`, which builds with llvm-mingw ([engineering.md](engineering.md), "Windows
+  builds from WSL2"). No MSVC, so no Skia renderer for Slint.
 
 ## How to measure
 

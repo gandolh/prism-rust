@@ -102,8 +102,7 @@ Friends from outside the home network: left for later by the owner (2026-12-21),
   scratch server with the dev CLI and accepts the EULA for it themselves (`server accept-eula`); briefs
   32 and 29 use it. Before brief 34, the owner does the same for a Fabric and a Forge scratch server.
   Each brief's Owner steps say how.
-- **Before brief 04:** say whether the owner agrees to the license for Microsoft's MSVC CRT and Windows
-  SDK, which cargo-xwin accepts on their behalf; without a yes the brief takes the other route.
+- **Before brief 04: answered 2026-12-22.** The owner doesn't accept the license for Microsoft's MSVC CRT
+  and Windows SDK. Windows builds use llvm-mingw ([decisions.md](decisions.md)).
 - **Before briefs 07, 09 to 12 and 35:** the controller tells the owner first, since their Windows checks
   open Minecraft, with sound, on the owner's desktop.
-- **If brief 04 finds no route without admin rights:** install rustup on Windows (the brief says how).

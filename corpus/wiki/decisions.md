@@ -1,6 +1,6 @@
 ---
-summary: Locked calls for Prism Rust, all made 2026-12-21 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; the UI toolkit picked by a measured Slint-or-iced spike; official-launcher screens; offline profiles only in dev builds and the dev CLI; Modrinth first and CurseForge behind its key; no CI. Read before proposing another language, a fork, a dependency on someone's server or a different UI stack.
-updated: 2026-12-21
+summary: Locked calls for Prism Rust, made 2026-12-21 and 2026-12-22 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; the UI toolkit picked by a measured Slint-or-iced spike; official-launcher screens; offline profiles only in dev builds and the dev CLI; Modrinth first and CurseForge behind its key; no CI; Windows builds with llvm-mingw, never with Microsoft's CRT and SDK. Read before proposing another language, a fork, a dependency on someone's server, a different UI stack or an MSVC build.
+updated: 2026-12-22
 ---
 
 # Decisions
@@ -99,3 +99,14 @@ briefs wait in `briefs/blocked/` until the key exists.
 
 Releases are built locally by an `xtask`; the repo holds no GitHub Actions or other GitHub-specific
 automation. An estate-wide rule.
+
+## Windows builds use llvm-mingw, not MSVC (2026-12-22)
+
+Prism Rust is built for Windows from WSL with llvm-mingw, for Rust's `x86_64-pc-windows-gnullvm` target
+([engineering.md](engineering.md), "Windows builds from WSL2"). Every tool in it is open source, and
+nothing is installed on Windows. Prism ships a MinGW build too, beside its MSVC one.
+
+- Rejected **MSVC**, through `cargo-xwin` or Visual Studio's Build Tools, by the owner: the licence of
+  Microsoft's CRT and SDK allows those files "solely with Visual Studio".
+- The cost: debug symbols are DWARF, which WinDbg can't read, and most Windows crates are tested on MSVC
+  first. A crate that builds only with MSVC, as Slint's Skia renderer does, can't be used.
