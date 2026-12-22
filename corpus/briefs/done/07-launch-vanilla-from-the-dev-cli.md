@@ -155,3 +155,79 @@ is used as is); `LICENSE`.
   `& "$env:LOCALAPPDATA\PrismRustDev\prism-rust-cli.exe" launch <current release> --offline <a name>`.
   Make a world, play a minute, quit, and tell the controller how it felt: how long it took to start,
   whether a console window appeared, anything odd.
+
+## Outcome (2026-12-22)
+
+Built. `cargo xtask check` passes with 171 tests, 21 of them new. `cargo xtask win test -p prism-rust-core` passes
+with 143. Nobody has looked at the game's window yet: the checks read its log, and the owner plays next.
+
+**The game starts.** All runs with `--offline Steve`, on 2026-12-22, when Mojang's latest release was 26.4.1:
+
+| Run | Result |
+|---|---|
+| 26.4.1, WSLg, `--stop-after 180`, with sound | reached the `Created:` lines, then WSLg's compositor crashed in its own audio code 75 s after the start and took the display away; the game exited with 1, and so did the dev CLI, with the error words |
+| the same, sound off (`PULSE_SERVER=unix:/nonexistent`) | exit 0, "Stopped the game after 180 seconds, as asked." |
+| 1.16.5, WSLg, sound off, `--stop-after 100` | exit 0; its natives came out of Mojang's jars and Java 8 found them |
+| 26.4.1, Windows, `cargo xtask win --release launch ... --stop-after 120` | 610 MB downloaded, exit 0; closing its window ended the game with code 0 |
+| the same again, `--stop-after 60`, for the time | exit 0 |
+
+From `logs/latest.log`, of the second run on Linux and then the first on Windows, where 11 more `Created:` lines follow each:
+
+```text
+[13:56:19] [Render thread/INFO]: Setting user: Steve
+[13:56:24] [Render thread/INFO]: Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas
+[14:16:57] [Render thread/INFO]: Setting user: Steve
+[14:17:11] [Render thread/INFO]: Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas
+```
+
+1.16.5 printed `[14:01:16] [Render thread/INFO]: Setting user: Steve`, then ten `Created:` lines from 14:01:31 on.
+No run left a `crash-reports/` folder, an `hs_err_pid*.log`, a `natives/` folder or a process, and no
+`launcher-output.log` holds `<log4j:Event`. The check for later briefs is in
+[launching.md](../../wiki/launching.md), "Reaching the title screen".
+
+**From the command to the first `Created:` line,** 26.4.1, everything installed: 19 s under WSLg (load average 7 to
+10) and 54 s on Windows (load 30, other builds running). On Windows 5.5 s of that were the check of 5,471 files and
+the rest the game's. Both are rough; measure again on a quiet computer.
+
+**The public API of core (`launch`):**
+
+```rust
+play(PlayRequest, &DataPaths, &Client, &Handle) -> JobHandle<RunningGame>
+struct PlayRequest { version_id: String, game_dir: PathBuf, profile: LaunchProfile, memory_mb: Option<u32> }
+enum LaunchProfile { Offline { name: String } }
+struct RunningGame { pid: u32, output_path: PathBuf, .. }
+RunningGame::wait(&self) -> GameExit                                    // async; can be asked again
+enum GameExit { Code(i32), Signal(i32) }                                // is_normal(), code()
+args::build(&Launch) -> Result<LaunchCommand, Error>
+struct args::Launch<'a> { version, rule_ctx, paths, game_dir, java, player, memory_mb, classpath, log_argument }
+struct args::Player { name: String, uuid: Uuid, access_token: String, session: String, user_type: &'static str }
+struct args::LaunchCommand { program: PathBuf, args: Vec<String>, cwd: PathBuf, env_remove: Vec<&'static str> }
+LaunchCommand::redacted(&self) -> Vec<String>                           // the program, then each argument
+classpath::join(&[PathBuf], Os) -> Result<String, Error>
+offline::check_name(&str) -> Result<(), Error>
+offline::offline_uuid(&str) -> Uuid
+offline::player(&str) -> Result<Player, Error>
+process::start(&LaunchCommand, natives: PathBuf, output_path: PathBuf) -> Result<RunningGame, Error>   // async
+```
+
+- The caller holds the data lock until `wait()` returns. The job ends when the game runs; `cancel` works until then.
+- `play` loads the settings itself for `concurrent_downloads` and drops their warning: load them first to show it.
+- `wait()` returns once the output is on disk and `natives/` is gone. The game is looked after when
+  `RunningGame` is dropped too, as long as the runtime lives.
+- `GameExit::code()` is the number for the exit words; a signal counts as 128 and its number.
+- `launcher-output.log` starts empty at each start, and the last start's `.1` is deleted.
+- The dev CLI's `cmd::Told` is an error that exits 1 and prints nothing more.
+
+**Not as the brief says:** a version without `arguments` is refused before its Java downloads, with brief 05's sentence,
+so `later` in `crates/core/src/install/mod.rs` is `pub(crate)` now. `dunce` cleans the data folder and the game folder
+once, at the start of `play`, and every path given to Java is made from those two. The client jar isn't added to the
+classpath again: brief 05's list ends with it. `${library_directory}` and `${classpath_separator}` are left to brief
+31, `${game_assets}` to brief 12: today they would become empty, with a warning.
+
+**Not covered:** 1.16.5 on Windows, any version between the two, macOS, 32-bit Java. The words "The game closed
+normally." were never printed by a real game, only the code 0 behind them was seen. The process tests are Unix only:
+a shell script stands in for Java.
+
+**Traps:** tests that start a child live in `crates/core/tests/launch.rs`, never beside the code. An expected path in a test
+is built with `join`, not written with `/`: such a test passed on Linux and failed on Windows. To check that no
+game is left, look for the pid in the "started" line, never for Java by its name: the player may run their own.

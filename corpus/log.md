@@ -118,3 +118,11 @@ tests, and the core's tests pass on Windows. Next: brief 07.
 ## [2026-12-22] maintenance | A job can load a version
 
 `Client::retry` took an `AsyncFn` and held a `&dyn Error` across its wait, so no future that reached it was `Send`: `Version::load` and the Java index couldn't be awaited inside `spawn_job`. It takes a plain function now, brief 06's `block_on` is gone, and a test stops compiling if it comes back.
+
+## [2026-12-22] done | Brief 07: vanilla starts from the dev CLI
+
+`launch <version> --offline <name>` in the dev CLI installs what is missing and starts the game, through the one core
+job the app will use too. 26.4.1 reached its title screen's log lines on Windows and under WSLg, 1.16.5 under WSLg, and
+the game's output lands in `logs/launcher-output.log` as plain lines. [launching.md](wiki/launching.md) has the check
+that later briefs reuse. `cargo xtask check` passes with 171 tests. Milestone 1 is built; the owner plays once on the
+Windows PC. Next: brief 08.
