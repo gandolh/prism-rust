@@ -1,0 +1,270 @@
+use std::path::PathBuf;
+
+use serde_json::json;
+use sha1::{Digest, Sha1};
+use tokio::runtime::Handle;
+use wiremock::matchers::path;
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::args::{Launch, LaunchCommand, build};
+use super::{LaunchProfile, PlayRequest, offline, play};
+use crate::build_info::{BuildInfo, user_agent};
+use crate::endpoints::Endpoints;
+use crate::error::{Error, ErrorKind};
+use crate::install::{libraries, plan};
+use crate::java::java_executable;
+use crate::meta::rules::{Features, RuleContext};
+use crate::meta::version::Version;
+use crate::net::client::{Client, ClientOptions};
+use crate::net::download::Hash;
+use crate::paths::DataPaths;
+use crate::platform::{Arch, Os, Platform};
+
+const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
+const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
+const V26_4_1: &str = include_str!("../../tests/fixtures/versions/26.4.1.json");
+
+fn client(server: &str) -> Client {
+    let endpoints = Endpoints::mock(server).unwrap();
+    Client::new(endpoints, &user_agent(None), ClientOptions::default()).unwrap()
+}
+
+/// Where the game and its files are in these tests. A made-up computer: nothing is read or written.
+struct Computer {
+    rule_ctx: RuleContext,
+    root: String,
+}
+
+fn computer(os: Os, os_version: &str, root: &str) -> Computer {
+    let platform = Platform {
+        os,
+        arch: Arch::X86_64,
+    };
+    Computer {
+        rule_ctx: RuleContext {
+            platform,
+            os_version: os_version.to_owned(),
+            features: Features::default(),
+        },
+        root: root.to_owned(),
+    }
+}
+
+fn linux() -> Computer {
+    computer(Os::Linux, "6.8.0", "/data")
+}
+
+fn windows() -> Computer {
+    computer(Os::Windows, "10.0.19045", "C:/Data")
+}
+
+/// The command of a whole start, from Mojang's file, as `play` builds it.
+fn command(
+    version: &str,
+    computer: &Computer,
+    memory_mb: Option<u32>,
+) -> Result<LaunchCommand, Error> {
+    let version: Version = serde_json::from_str(version).unwrap();
+    let paths = DataPaths {
+        root: PathBuf::from(&computer.root),
+        cache: PathBuf::from(&computer.root),
+        portable: false,
+    };
+    let libraries = libraries::resolve(&version, &computer.rule_ctx).unwrap();
+    let index = serde_json::from_value(json!({"objects": {}})).unwrap();
+    let client = client("http://127.0.0.1:9");
+    let plan = plan::build(&version, &libraries, &index, &paths, &client).unwrap();
+    build(&Launch {
+        version: &version,
+        rule_ctx: &computer.rule_ctx,
+        paths: &paths,
+        game_dir: &paths.root.join("My Games"),
+        java: &java_executable(&paths.root.join("java"), computer.rule_ctx.platform.os),
+        player: &offline::player("Steve").unwrap(),
+        memory_mb,
+        classpath: &plan.classpath,
+        log_argument: plan.log_argument.as_deref(),
+    })
+}
+
+/// One argument a line, and one jar. The launcher's own version is left out: it changes.
+fn listing(command: &LaunchCommand, separator: char) -> String {
+    let version = format!("launcher.version={}", BuildInfo::current().version);
+    let words = command.redacted().join("\n");
+    words
+        .replace(&version, "launcher.version=<version>")
+        .replace(&format!(".jar{separator}"), &format!(".jar{separator}\n  "))
+}
+
+macro_rules! snapshots {
+    ($($name:ident: $version:ident, $computer:ident, $separator:literal;)+) => {
+        $(
+            #[test]
+            fn $name() {
+                let command = command($version, &$computer(), None).unwrap();
+                insta::assert_snapshot!(listing(&command, $separator));
+            }
+        )+
+    };
+}
+
+snapshots! {
+    snapshot_1_16_5_on_linux: V1_16_5, linux, ':';
+    snapshot_1_16_5_on_windows: V1_16_5, windows, ';';
+    snapshot_26_4_1_on_linux: V26_4_1, linux, ':';
+    snapshot_26_4_1_on_windows: V26_4_1, windows, ';';
+}
+
+fn has(command: &LaunchCommand, arg: &str) -> bool {
+    command.args.iter().any(|one| one == arg)
+}
+
+/// The value after a flag.
+fn after<'a>(command: &'a LaunchCommand, flag: &str) -> Option<&'a str> {
+    let at = command.args.iter().position(|arg| arg == flag)?;
+    command.args.get(at + 1).map(String::as_str)
+}
+
+#[test]
+fn what_a_system_needs_is_on_its_command_line_only() {
+    let old = command(V1_16_5, &windows(), None).unwrap();
+    assert!(has(&old, "-Dos.name=Windows 10"));
+    assert!(has(&old, "-Dos.version=10.0"));
+    let new = command(V26_4_1, &windows(), None).unwrap();
+    assert!(has(&new, "-XX:+UseZGC"));
+    assert!(!has(&new, "-XX:+UseG1GC"));
+
+    for version in [V1_16_5, V26_4_1] {
+        for (computer, separator) in [(linux(), ':'), (windows(), ';')] {
+            let command = command(version, &computer, None).unwrap();
+            for arg in ["-XstartOnFirstThread", "--clientId", "--xuid", "--demo", ""] {
+                assert!(!has(&command, arg), "{arg:?}");
+            }
+            assert!(!command.args.iter().any(|arg| arg.contains("${")));
+            assert_eq!(after(&command, "--versionType"), Some("release"));
+            let on_windows = computer.rule_ctx.platform.os == Os::Windows;
+            assert_eq!(
+                has(&command, "-Dos.version=10.0"),
+                on_windows && version == V1_16_5
+            );
+
+            // The game folder's name has a space in it.
+            let game_dir = format!("{}/My Games", computer.root);
+            assert_eq!(after(&command, "--gameDir"), Some(game_dir.as_str()));
+            assert_eq!(command.cwd, PathBuf::from(&game_dir));
+            let natives = format!("-Djava.library.path={game_dir}/natives");
+            assert!(command.args.iter().any(|arg| arg.starts_with(&natives)));
+
+            let classpath = after(&command, "-cp").unwrap();
+            let last = classpath.rsplit(separator).next().unwrap();
+            let id = after(&command, "--version").unwrap();
+            assert_eq!(last, format!("{}/versions/{id}/{id}.jar", computer.root));
+        }
+    }
+}
+
+#[test]
+fn memory_is_what_was_asked_or_the_versions_own_or_2_gib() {
+    let first = |version, memory| {
+        let command = command(version, &linux(), memory).unwrap();
+        (command.args[0].clone(), has(&command, "-XX:+UseZGC"))
+    };
+    let own = "-XX:ErgoHeapSizeLimit=4G".to_owned();
+    assert_eq!(first(V26_4_1, None), (own, true));
+    assert_eq!(first(V26_4_1, Some(3000)), ("-Xmx3000M".to_owned(), false));
+    assert_eq!(first(V1_16_5, None), ("-Xmx2G".to_owned(), false));
+    assert_eq!(first(V1_16_5, Some(64)), ("-Xmx64M".to_owned(), false));
+}
+
+#[test]
+fn the_access_token_is_never_in_what_is_logged() {
+    let mut command = command(V26_4_1, &linux(), None).unwrap();
+    let at = command.args.iter().position(|arg| arg == "--accessToken");
+    command.args[at.unwrap() + 1] = "a-real-token".to_owned();
+    let logged = format!("{:?} {command:?}", command.redacted());
+    assert!(!logged.contains("a-real-token"));
+    assert_eq!(logged.matches(r#""--accessToken", "<token>""#).count(), 2);
+}
+
+#[test]
+fn windows_refuses_a_command_line_that_is_too_long_for_it() {
+    // Mojang's classpath with a data folder of that many letters in front of every jar.
+    let long = |os, letters: usize| {
+        let computer = computer(os, "10.0.19045", &"d".repeat(letters));
+        command(V26_4_1, &computer, None)
+    };
+    long(Os::Windows, 200).unwrap();
+    long(Os::Linux, 400).unwrap();
+    let err = long(Os::Windows, 400).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Invalid);
+    assert_eq!(
+        err.sentence(),
+        "This installation's command line is too long for Windows."
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn java_gets_paths_without_the_long_path_prefix() {
+    use std::path::Path;
+    assert_eq!(
+        super::for_java(Path::new(r"\\?\C:\Data")),
+        Path::new(r"C:\Data")
+    );
+}
+
+/// The requests a refused start made.
+async fn refused(version_id: &str, name: &str, sentence: &str) -> Vec<String> {
+    let server = MockServer::start().await;
+    let folder = tempfile::tempdir().unwrap();
+    let paths = DataPaths::current(Some(folder.path().join("data"))).unwrap();
+    paths.ensure().unwrap();
+    let version = V1_12_2.as_bytes();
+    let version_url = "https://piston-meta.mojang.com/v1/1.12.2.json";
+    let list = json!({
+        "latest": {"release": "1.12.2", "snapshot": "1.12.2"},
+        "versions": [{"id": "1.12.2", "type": "release", "url": version_url,
+                      "time": "2017-09-18T08:39:46+00:00",
+                      "releaseTime": "2017-09-18T08:39:46+00:00",
+                      "sha1": Hash::Sha1(Sha1::digest(version).into()).to_string()}]
+    });
+    let list = serde_json::to_vec(&list).unwrap();
+    for (place, body) in [
+        ("mc/game/version_manifest_v2.json", list.as_slice()),
+        ("v1/1.12.2.json", version),
+    ] {
+        Mock::given(path(format!("/piston-meta.mojang.com/{place}")))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .mount(&server)
+            .await;
+    }
+
+    let request = PlayRequest {
+        version_id: version_id.to_owned(),
+        game_dir: folder.path().join("game"),
+        profile: LaunchProfile::Offline {
+            name: name.to_owned(),
+        },
+        memory_mb: None,
+    };
+    let job = play(request, &paths, &client(&server.uri()), &Handle::current());
+    assert_eq!(job.wait().await.unwrap_err().sentence(), sentence);
+    assert!(!folder.path().join("game").exists());
+    let requests = server.received_requests().await.unwrap();
+    let name = |request: &wiremock::Request| {
+        let path = request.url.path();
+        path.rsplit('/').next().unwrap().to_owned()
+    };
+    requests.iter().map(name).collect()
+}
+
+#[tokio::test]
+async fn a_start_that_cant_be_costs_no_download() {
+    let sentence = "A player name has 3 to 16 letters, digits or underscores.";
+    let nothing: [&str; 0] = [];
+    assert_eq!(refused("1.12.2", "no-way", sentence).await, nothing);
+    // Not even its Java.
+    let sentence = "Minecraft 1.12.2 comes in a later update of Prism Rust.";
+    let requests = refused("1.12.2", "Steve", sentence).await;
+    assert_eq!(requests, ["version_manifest_v2.json", "1.12.2.json"]);
+}

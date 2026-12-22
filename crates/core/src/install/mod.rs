@@ -89,7 +89,7 @@ pub async fn install(
     })
 }
 
-fn later(id: &str) -> Error {
+pub(crate) fn later(id: &str) -> Error {
     Error::new(
         ErrorKind::Unsupported,
         format!("Minecraft {id} comes in a later update of Prism Rust."),

@@ -9,6 +9,7 @@ pub mod error;
 pub mod fs;
 pub mod install;
 pub mod java;
+pub mod launch;
 pub mod lock;
 pub mod logs;
 pub mod meta;

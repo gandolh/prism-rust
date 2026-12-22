@@ -1,0 +1,235 @@
+//! The game's command line, from the version's own `arguments`.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use uuid::Uuid;
+
+use super::{classpath, natives_dir};
+use crate::build_info::BuildInfo;
+use crate::error::{Error, ErrorKind};
+use crate::install::later;
+use crate::meta::manifest::VersionType;
+use crate::meta::rules::RuleContext;
+use crate::meta::version::{Arg, Version};
+use crate::paths::DataPaths;
+use crate::platform::Os;
+
+const LAUNCHER_NAME: &str = "PrismRust";
+/// The official launcher's default for versions that list none of their own.
+const DEFAULT_MEMORY: &str = "-Xmx2G";
+/// Flags that only the official launcher has values for. Each has one after it.
+const LEFT_OUT: [&str; 2] = ["--clientId", "--xuid"];
+/// Java, or something else on the computer, reads these, and they change how the game starts. Prism
+/// clears the same ones.
+const CLEARED_VARIABLES: [&str; 8] = [
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "JAVA_OPTIONS",
+    "JAVA_HOME",
+    "JRE_HOME",
+    "CLASSPATH",
+    "JAVA_ARGS",
+    "CONFIGPATH",
+];
+/// Windows takes 32,767, with the zero at the end.
+const WINDOWS_LONGEST: usize = 32_000;
+
+/// Who plays, in the words the game is started with.
+pub struct Player {
+    pub name: String,
+    pub uuid: Uuid,
+    /// Never logged: see [`LaunchCommand::redacted`].
+    pub access_token: String,
+    /// What versions before 1.7 take in place of the token.
+    pub session: String,
+    pub user_type: &'static str,
+}
+
+/// Everything a command line is made of.
+pub struct Launch<'a> {
+    pub version: &'a Version,
+    pub rule_ctx: &'a RuleContext,
+    pub paths: &'a DataPaths,
+    /// Absolute, like every path here.
+    pub game_dir: &'a Path,
+    pub java: &'a Path,
+    pub player: &'a Player,
+    /// In MiB. Without it the version's own default counts.
+    pub memory_mb: Option<u32>,
+    /// `InstallReport::classpath`, which ends with the client jar.
+    pub classpath: &'a [PathBuf],
+    pub log_argument: Option<&'a str>,
+}
+
+/// A program to start and how. `args` holds the access token.
+#[derive(Clone, PartialEq, Eq)]
+pub struct LaunchCommand {
+    pub program: PathBuf,
+    /// Each one is one argument, spaces included.
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    /// Variables of this program's environment that the new one doesn't get.
+    pub env_remove: Vec<&'static str>,
+}
+
+impl LaunchCommand {
+    /// The program and its arguments without the access token: the only form that may be logged.
+    pub fn redacted(&self) -> Vec<String> {
+        let mut words = vec![self.program.display().to_string()];
+        let mut is_token = false;
+        for arg in &self.args {
+            words.push(if is_token {
+                "<token>".to_owned()
+            } else {
+                arg.clone()
+            });
+            is_token = arg == "--accessToken";
+        }
+        words
+    }
+
+    /// In the units Windows counts, with the quotes it needs around spaces.
+    fn windows_length(&self) -> usize {
+        let args = self.args.iter().map(|arg| {
+            let quotes = if arg.contains([' ', '\t']) || arg.is_empty() {
+                2
+            } else {
+                0
+            };
+            1 + quotes + arg.encode_utf16().count() + arg.matches('"').count()
+        });
+        let program = self.program.to_string_lossy();
+        2 + program.encode_utf16().count() + args.sum::<usize>()
+    }
+}
+
+impl fmt::Debug for LaunchCommand {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LaunchCommand")
+            .field("command", &self.redacted())
+            .field("cwd", &self.cwd)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Memory, the version's Java arguments, the logging config, the main class, the game's arguments.
+/// Placeholders are filled inside each argument, so a value with spaces never becomes two.
+pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
+    let version = launch.version;
+    let Some(arguments) = &version.arguments else {
+        return Err(later(&version.id));
+    };
+    let values = placeholders(launch)?;
+    let filled = |list: &[Arg]| -> Vec<String> {
+        let applying = list.iter().flat_map(|arg| arg.values(launch.rule_ctx));
+        applying.map(|template| fill(template, &values)).collect()
+    };
+
+    let mut args = match launch.memory_mb {
+        Some(memory) => vec![format!("-Xmx{memory}M")],
+        None => filled(&arguments.default_user_jvm),
+    };
+    if args.is_empty() {
+        args.push(DEFAULT_MEMORY.to_owned());
+    }
+    args.extend(filled(&arguments.jvm));
+    args.extend(launch.log_argument.map(str::to_owned));
+    args.push(version.main_class.clone());
+    let mut game = filled(&arguments.game).into_iter();
+    while let Some(arg) = game.next() {
+        if LEFT_OUT.contains(&arg.as_str()) {
+            game.next();
+        } else {
+            args.push(arg);
+        }
+    }
+
+    let command = LaunchCommand {
+        program: launch.java.to_owned(),
+        args,
+        cwd: launch.game_dir.to_owned(),
+        env_remove: CLEARED_VARIABLES.to_vec(),
+    };
+    if launch.rule_ctx.platform.os == Os::Windows && command.windows_length() > WINDOWS_LONGEST {
+        return Err(Error::new(
+            ErrorKind::Invalid,
+            "This installation's command line is too long for Windows.",
+        ));
+    }
+    Ok(command)
+}
+
+type Values = Vec<(&'static str, String)>;
+
+fn placeholders(launch: &Launch) -> Result<Values, Error> {
+    let Launch {
+        version, player, ..
+    } = launch;
+    let path = |path: &Path| path.to_string_lossy().into_owned();
+    let index = version.asset_index.as_ref();
+    let classpath = classpath::join(launch.classpath, launch.rule_ctx.platform.os)?;
+    Ok(vec![
+        ("auth_player_name", player.name.clone()),
+        ("auth_uuid", player.uuid.simple().to_string()),
+        ("auth_access_token", player.access_token.clone()),
+        ("auth_session", player.session.clone()),
+        ("user_type", player.user_type.to_owned()),
+        ("user_properties", "{}".to_owned()),
+        // Dropped with their flags, so they never reach the game.
+        ("clientid", String::new()),
+        ("auth_xuid", String::new()),
+        ("version_name", version.id.clone()),
+        (
+            "version_type",
+            version
+                .kind
+                .as_ref()
+                .map_or(String::new(), VersionType::to_string),
+        ),
+        ("game_directory", path(launch.game_dir)),
+        ("assets_root", path(&launch.paths.assets())),
+        (
+            "assets_index_name",
+            index.map_or(String::new(), |index| index.id.clone()),
+        ),
+        ("natives_directory", path(&natives_dir(launch.game_dir))),
+        ("launcher_name", LAUNCHER_NAME.to_owned()),
+        ("launcher_version", BuildInfo::current().version.to_owned()),
+        ("classpath", classpath),
+    ])
+}
+
+/// Fills each `${name}`. One nobody knows becomes nothing, with a warning in the log.
+fn fill(template: &str, values: &Values) -> String {
+    let mut filled = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find("${") {
+        let Some(length) = rest[start..].find('}') else {
+            break;
+        };
+        let name = &rest[start + 2..start + length];
+        filled += &rest[..start];
+        match values.iter().find(|(known, _)| *known == name) {
+            Some((_, value)) => filled += value,
+            None => tracing::warn!("nothing to fill {name:?} with in the argument {template:?}"),
+        }
+        rest = &rest[start + length + 1..];
+    }
+    filled + rest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placeholders_are_filled_where_they_stand_and_unknown_ones_vanish() {
+        let values = vec![("a", "one two".to_owned()), ("b", "${a}".to_owned())];
+        assert_eq!(fill("-D${a}/x${a}", &values), "-Done two/xone two");
+        assert_eq!(fill("[${of_tomorrow}]", &values), "[]");
+        // A value that looks like a placeholder is a value.
+        assert_eq!(fill("${b}", &values), "${a}");
+        assert_eq!(fill("$a {b} ${a", &values), "$a {b} ${a");
+    }
+}
