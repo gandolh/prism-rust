@@ -96,15 +96,15 @@ llvm-mingw folder.
 
 ## Acceptance
 
-- [ ] `cargo xtask check` passes.
-- [ ] `cargo xtask win versions > <scratch>/win.txt` and `cargo run -p prism-rust-cli -- versions >
+- [x] `cargo xtask check` passes.
+- [x] `cargo xtask win versions > <scratch>/win.txt` and `cargo run -p prism-rust-cli -- versions >
       <scratch>/linux.txt` (a scratch folder outside the repo): `diff <(tr -d '\r' < <scratch>/win.txt)
       <scratch>/linux.txt` prints nothing, and the stderr header names `windows x86_64` and a `10.0.<build>`
       version. The manifest came over HTTPS on Windows, so aws-lc-rs and the platform verifier work there.
-- [ ] `cargo xtask win paths` names the dev folder as the data folder, in portable mode.
-- [ ] `cargo xtask win test -p prism-rust-core` passes on Windows, including the `cfg(windows)` tests.
-- [ ] engineering.md records the route, both build times and both exe sizes.
-- [ ] `bash corpus/lint.sh` passes.
+- [x] `cargo xtask win paths` names the dev folder as the data folder, in portable mode.
+- [x] `cargo xtask win test -p prism-rust-core` passes on Windows, including the `cfg(windows)` tests.
+- [x] engineering.md records the route, both build times and both exe sizes.
+- [x] `bash corpus/lint.sh` passes.
 
 ## Owner steps
 
@@ -121,3 +121,46 @@ winget install --id Rustlang.Rustup
 ```
 
 Then tell the controller; the brief resumes at route B with the MSVC host.
+
+## Outcome (2026-12-22)
+
+Built, by a route this brief doesn't list. The owner rejected the license for Microsoft's CRT and SDK
+before the start, so route A was closed. The controller put a new one first: llvm-mingw in WSL, for the
+target `x86_64-pc-windows-gnullvm`. It worked at the first try, four minutes after the download began, so
+route B was never tried. The decision is in [decisions.md](../../wiki/decisions.md).
+
+**Acceptance.** `cargo xtask check` passes with 119 tests, three of them new, in `xtask/src/win.rs`. With an
+empty cache, `cargo xtask win versions` printed the same 78 lines as Linux, under the header "Prism Rust on
+windows x86_64, version 10.0.26300": the list came over HTTPS, checked by aws-lc-rs and Windows'
+certificate store. The release build prints the same. `cargo xtask win paths`:
+
+```text
+Data folder:   %LOCALAPPDATA%\PrismRustDev
+Cache folder:  %LOCALAPPDATA%\PrismRustDev\cache
+Portable mode: on
+```
+
+`cargo xtask win test -p prism-rust-core`: 106 passed, none failed, two `snapshot_` tests skipped. The three
+`cfg(windows)` tests (error codes, a file another program holds, the build number) compiled and passed as
+they were written. No line of core or cli had to change.
+
+**The commands, the versions, the times and the sizes** are in
+[engineering.md](../../wiki/engineering.md) ("Windows builds from WSL2").
+
+What that section doesn't say:
+
+- `.cargo/config.toml` needed no `[target]` section: rustc already links this target with
+  `x86_64-w64-mingw32-clang`, and links libunwind statically.
+- `cargo xtask win-run <test program> <args>` is the helper cargo calls for each test program. It keeps one copy
+  of each in the dev folder's `tests`, about 340 MB for the core's two.
+- A program that didn't change isn't copied again, so a second `cargo xtask win` works while the first one's
+  program runs. After a rebuild it stops with "couldn't be replaced. Is it running?".
+- WSL sets file times on the Windows drive in whole seconds. The check for a changed program allows for it.
+- In `cargo xtask win`, `--release` and `--build-only` are read only before the first word that isn't one of
+  them. Everything after that goes to the dev CLI.
+- The 29 s of the core's tests are the offline tests in `crates/core/src/meta/cache.rs`: their server socket is
+  bound and never listens, and Windows takes 2 s to give up on each try.
+- `cargo xtask win test -p prism-rust-cli` fails: those tests start the dev CLI by its path in WSL.
+
+**Not checked:** a Windows PC other than this one, and Windows 10. The programs' import tables name only DLLs
+that Windows ships.

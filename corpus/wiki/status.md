@@ -1,17 +1,18 @@
 ---
-summary: Where Prism Rust stands and the order to build it in, as of 2026-12-22. Briefs 01 to 03 are built (the workspace, the gate, the core's base, the download engine, Mojang's version files), 32 to go; 35 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
+summary: Where Prism Rust stands and the order to build it in, as of 2026-12-22. Briefs 01 to 04 are built (the workspace, the gate, the core's base, the download engine, Mojang's version files, Windows builds), 31 to go; 35 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
 updated: 2026-12-22
 ---
 
 # Status
 
-**2026-12-22:** briefs 01 to 03 are built. 01: the Cargo workspace, its gate, the core's base (data
+**2026-12-22:** briefs 01 to 04 are built. 01: the Cargo workspace, its gate, the core's base (data
 folder, settings, errors, safe writes, lock, logs) and the dev CLI's `paths`. 02: jobs, the HTTP client,
 the endpoints and the download engine. 03: Mojang's version list and version files, the rules, the
-`inheritsFrom` merge, the saved copies, the recorded test files and the dev CLI's `versions`. Every other
-brief below is filed and not built. A brief starts only when everything in its "Needs" column is in `done/`.
-Builders run one at a time in this repo: they share one checkout on main, and several briefs own the
-same status, log and wiki pages.
+`inheritsFrom` merge, the saved copies, the recorded test files and the dev CLI's `versions`. 04: Windows
+builds from WSL with llvm-mingw, and the dev CLI and the core's tests run on Windows by `cargo xtask win`.
+Every other brief below is filed and not built. A brief starts only when everything in its "Needs"
+column is in `done/`. Builders run one at a time in this repo: they share one checkout on main, and
+several briefs own the same status, log and wiki pages.
 
 The plan was reviewed against the owner's request on 2026-12-21 and reworked: Windows builds moved to
 04, milestone 1 covers 1.13 and newer, the offline profile reaches dev builds of the app so the
@@ -30,7 +31,7 @@ vanilla version.
 | 01 | Workspace, quality gates and the data folder | Cargo workspace (core, dev CLI, app stub, xtask), toolchain 1.100.1, lints, `cargo xtask check`, data folder, settings, lock, logging. **Built 2026-12-22** | |
 | 02 | The HTTP client and the download engine | One client and User-Agent, endpoints, jobs with progress and cancel, bounded parallel downloads, hash then rename, retries, resume. **Built 2026-12-22** | 01 |
 | 03 | Versions, version files and rules | `Platform`, Mojang's manifest, version JSON, rules, `inheritsFrom` merge, cached metadata, fixtures, `versions` in the dev CLI. **Built 2026-12-22** | 02 |
-| 04 | Windows builds from this machine | A route that needs no sudo, time-boxed; the dev CLI built for Windows runs `versions` on Windows through interop | 03 |
+| 04 | Windows builds from this machine | A route that needs no sudo, time-boxed; the dev CLI built for Windows runs `versions` on Windows through interop. **Built 2026-12-22** | 03 |
 | 05 | Game files for 1.13 and newer | Client jar, libraries, both natives styles, assets, logging config; `install` in the dev CLI | 03 |
 | 06 | Java runtimes from Mojang | The runtime index and manifests, files, links, executable bits, the component a version names; `java` in the dev CLI | 03 |
 | 07 | Launch vanilla from the dev CLI | Modern arguments, classpath, the offline profile, spawn, the game's output into a capped file; plays on Linux (WSLg) and Windows | 04, 05, 06 |

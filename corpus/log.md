@@ -87,3 +87,11 @@ start works without a network. `versions` in the dev CLI lists every version as 
 supported, and `cargo xtask fixtures` records Mojang's files for the tests (16 files, 668,626 bytes). The
 recorded files corrected two lines of [launching.md](wiki/launching.md). `cargo xtask check` passes with 116
 tests. Nothing ran on Windows yet. The brief's outcome note has the public API. Next: brief 04.
+
+## [2026-12-22] done | Brief 04: Windows builds from this machine
+
+Prism Rust runs on Windows. `cargo xtask win` builds the dev CLI and the app in WSL with llvm-mingw, puts them
+in a folder on the Windows drive and runs the dev CLI there: `versions` prints the same list as on Linux.
+`cargo xtask win test` runs the core's tests on Windows, and all 106 passed without a change to the core. The
+owner rejected Microsoft's license for its CRT and SDK, so there is no MSVC build
+([decisions.md](wiki/decisions.md)). `cargo xtask check` passes with 119 tests. Next: brief 05.
