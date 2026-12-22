@@ -1,6 +1,6 @@
 ---
 summary: How to install and launch a vanilla Minecraft version from Mojang's own metadata, exact enough to build from - manifest, version JSON and inheritsFrom, the rule engine, libraries and natives in both eras, client jar, assets including the legacy layouts, logging config, every argument placeholder, classpath, spawning, crash detection, the offline development profile, Quick Play, a test set of versions and the traps found. Checked on 2026-12-21 against all 936 live version JSONs and Prism's source; nothing was launch-tested. The Java runtime part is in java-runtime.md, sign-in in sign-in.md.
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 # Launching a vanilla version
 
@@ -30,7 +30,7 @@ Fields that matter: `id`, `type`, `mainClass`, `libraries`, `downloads.client` (
 
 Missing fields: no `javaVersion` and no `complianceLevel` in 18 versions (13w24a to 13w38c, so 1.6 to 1.6.4); no `logging` in 114 (everything before 13w39a). The 26.1 line adds `arguments.default-user-jvm`.
 
-`inheritsFrom` (loader profiles, not vanilla): load the parent, then merge. As minecraft-launcher-lib implements it (the official launcher is closed source, so unverified): child libraries first, then parent libraries whose `group:artifact` is not already present; lists inside `arguments` are parent first, then child; every other key takes the child's value (`mainClass`, `id`). Key the dedupe on `group:artifact` plus classifier, never on the full name with version.
+`inheritsFrom` (loader profiles, not vanilla): load the parent, then merge. As minecraft-launcher-lib implements it (the official launcher is closed source, so unverified): child libraries first, then the parent libraries whose `group:artifact` the child doesn't have. Compare with the child only: the recorded releases from 1.13 to 1.18.2 list each LWJGL module a second time, under the same name, for its natives, and both entries have to survive. Lists inside `arguments` are parent first, then child; every other key takes the child's value (`mainClass`, `id`). Key the dedupe on `group:artifact` plus classifier, never on the full name with version.
 
 ## Rules
 
@@ -39,7 +39,7 @@ A rule list decides whether a library or argument applies. With no `rules`, it a
 - `os.name`: `windows`, `osx`, `linux`. Map from the host, not from Java.
 - `os.arch`: only `x86` occurs; it means a 32-bit x86 runtime. Match against the chosen runtime's architecture.
 - `os.version`: a regex tested against the OS version. Occurs as `^10\.` (Windows, 17w43a to 23w17a, so 1.13 to 1.19.4) and `^10\.5\.\d$` (macOS 10.5, old LWJGL). Use `10.0.<build>` on Windows (read via `RtlGetVersion`; plain version APIs lie without a manifest) and the product version on macOS.
-- `os.versionRange` (`min`, `max`, dotted numbers): only in 26.x `default-user-jvm`, Windows only, both bounds `10.0.17134`. Compare numerically per part. Whether the bounds are inclusive is unverified; take `min` inclusive and `max` exclusive so exactly one branch matches.
+- `os.versionRange` (`min`, `max`, dotted numbers): only in 26.x `default-user-jvm`, Windows only. One range has only `min`, the other only `max`, both `10.0.17134`. Compare numerically per part. Whether the bounds are inclusive is unverified; take `min` inclusive and `max` exclusive so exactly one branch matches.
 - `features`: a map of name to bool; it matches when every listed feature equals the launcher's value, and an unknown feature counts as false. Features in vanilla: `is_demo_user`, `has_custom_resolution`, `has_quick_plays_support`, `is_quick_play_singleplayer`, `is_quick_play_multiplayer`, `is_quick_play_realms`.
 
 ## Libraries
@@ -74,7 +74,7 @@ Download `assetIndex.url` to `assets/indexes/<id>.json` and verify it. Each `obj
 
 Final command: `java`, then the player's JVM options, then the evaluated JVM arguments, then the logging argument, then `mainClass`, then the game arguments. Split every template into tokens first and substitute per token, so values with spaces (paths, ids) stay one argument; never build a shell string.
 
-Modern (`arguments`): `jvm` and `game` are arrays of strings or `{rules, value}` objects, `value` a string or array. `default-user-jvm` (26.1-snapshot-2 on) holds the official launcher's default for its editable JVM field: in 26.4.1 `-XX:ErgoHeapSizeLimit=4G -XX:MaxRAMPercentage=25 -XX:+UseCompactObjectHeaders -XX:+AlwaysPreTouch -XX:+UseStringDeduplication`, plus `-XX:+UseZGC` or a G1 set chosen by Windows build. Policy: use it when the player set no memory or JVM options; otherwise use theirs. For older versions this page suggests `-Xmx2G`, the official launcher's long-standing default as the community reports it (unverified); Prism defaults to 4 GiB, or total RAM / 1.5 below 6 GiB.
+Modern (`arguments`): `jvm` and `game` are arrays of strings or `{rules, value}` objects, `value` a string or array; `default-user-jvm` also has an object with a `value` and no `rules`, which always applies. `default-user-jvm` (26.1-snapshot-2 on) holds the official launcher's default for its editable JVM field: in 26.4.1 `-XX:ErgoHeapSizeLimit=4G -XX:MaxRAMPercentage=25 -XX:+UseCompactObjectHeaders -XX:+AlwaysPreTouch -XX:+UseStringDeduplication`, plus `-XX:+UseZGC` or a G1 set chosen by Windows build. Policy: use it when the player set no memory or JVM options; otherwise use theirs. For older versions this page suggests `-Xmx2G`, the official launcher's long-standing default as the community reports it (unverified); Prism defaults to 4 GiB, or total RAM / 1.5 below 6 GiB.
 
 Legacy (`minecraftArguments`): one space-separated game string; no JVM list. Supply 1.13's list without `-XstartOnFirstThread`, which LWJGL 2 versions must not get: `-XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump` (Windows), `-Dos.name=Windows 10` and `-Dos.version=10.0` (Windows, under the `os.version` `^10\.` rule; Mojang's Windows `jre-legacy` is Java 8u51, older than Java 8's own Windows 10 detection), `-Xss1M` (x86), `-Djava.library.path=${natives_directory}`, `-Dminecraft.launcher.brand=${launcher_name}`, `-Dminecraft.launcher.version=${launcher_version}`, `-cp ${classpath}`. Versions up to 1.5.2 take two positional values (`${auth_player_name} ${auth_session}`) and use `net.minecraft.launchwrapper.Launch`.
 

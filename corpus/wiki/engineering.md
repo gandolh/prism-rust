@@ -48,7 +48,9 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | UUIDs | `uuid` 1.29.3, MIT/Apache, with `md-5` 0.11.0, MIT/Apache | offline UUIDs (see traps) | |
 | Dev CLI | `clap` 4.6.10, MIT/Apache, derive | | `argh` |
 | HTTP mock | `wiremock` 0.6.5, MIT/Apache | async, one server per test | `httpmock` 0.9.0, `mockito` 1.7.2 |
-| Snapshots | `insta` 1.49.0, Apache-2.0 | launch command lines, classpaths, parsed files | hand-written asserts |
+| Snapshots | `insta` 1.49.0, Apache-2.0, `default-features = false` (no terminal colours) | launch command lines, classpaths, parsed files. `.cargo/config.toml` gives it the repo's root: finding that itself starts `cargo` inside the tests, and a child process made the lock test fail one run in four | hand-written asserts |
+| Regular expressions | `regex-lite` 0.1.9, MIT/Apache | the `os.version` patterns in Mojang's rules; no Unicode tables | `regex` (larger, for speed the few short patterns don't need) |
+| Windows version | `windows-version` 0.101.0, MIT/Apache, on Windows only | the real build number through `RtlGetVersion`, with the `unsafe` in Microsoft's crate and not in ours | `cmd /c ver` (a child process, text to parse) |
 | Temp files | `tempfile` 3.27.0, MIT/Apache | test folders; `NamedTempFile::new_in` for atomic writes | |
 | One launcher at a time | `fs4` 1.1.1, MIT/Apache | lock file in the data folder | `fs2` (2018) |
 | Paths for Java | `dunce` 1.0.5, CC0/MIT-0/Apache | canonical paths without the `\\?\` prefix | `std::fs::canonicalize` |
