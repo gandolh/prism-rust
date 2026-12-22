@@ -210,15 +210,16 @@ echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></
     #[tokio::test]
     async fn the_game_starts_in_its_folder_with_a_clean_environment() {
         if env::var_os(INSIDE).is_none() {
-            let status = Command::new(env::current_exe().unwrap())
+            let ran = Command::new(env::current_exe().unwrap())
                 .args(["--exact", "--nocapture"])
                 .arg("whole_start::the_game_starts_in_its_folder_with_a_clean_environment")
                 .env(INSIDE, "1")
                 .envs(CLEARED.map(|name| (name, "from another program")))
                 .env("LD_LIBRARY_PATH", "/the/players/own")
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success());
+            let printed = String::from_utf8_lossy(&ran.stdout);
+            assert!(ran.status.success(), "{printed}");
             return;
         }
         let natives_jar = jar_with("liblwjgl.so").unwrap();

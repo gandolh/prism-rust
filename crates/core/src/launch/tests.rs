@@ -149,16 +149,19 @@ fn what_a_system_needs_is_on_its_command_line_only() {
             );
 
             // The game folder's name has a space in it.
-            let game_dir = format!("{}/My Games", computer.root);
-            assert_eq!(after(&command, "--gameDir"), Some(game_dir.as_str()));
-            assert_eq!(command.cwd, PathBuf::from(&game_dir));
-            let natives = format!("-Djava.library.path={game_dir}/natives");
+            let root = PathBuf::from(&computer.root);
+            let game_dir = root.join("My Games");
+            assert_eq!(after(&command, "--gameDir"), game_dir.to_str());
+            assert_eq!(command.cwd, game_dir);
+            let natives = game_dir.join("natives");
+            let natives = format!("-Djava.library.path={}", natives.display());
             assert!(command.args.iter().any(|arg| arg.starts_with(&natives)));
 
             let classpath = after(&command, "-cp").unwrap();
             let last = classpath.rsplit(separator).next().unwrap();
             let id = after(&command, "--version").unwrap();
-            assert_eq!(last, format!("{}/versions/{id}/{id}.jar", computer.root));
+            let jar = root.join("versions").join(id).join(format!("{id}.jar"));
+            assert_eq!(Some(last), jar.to_str());
         }
     }
 }
