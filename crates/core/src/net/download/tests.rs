@@ -142,6 +142,13 @@ fn big(dest: PathBuf) -> DownloadItem {
         .hash(sha1(DIGITS_2000_SHA1))
 }
 
+/// More than the engine gathers in memory before it writes.
+fn huge(dest: PathBuf) -> DownloadItem {
+    DownloadItem::new(vec![url("huge")], dest)
+        .size(600_000)
+        .hash(sha1(DIGITS_600000_SHA1))
+}
+
 async fn mount(server: &MockServer, name: &str, times: u64, response: ResponseTemplate) {
     Mock::given(path(served(name)))
         .respond_with(response)
@@ -434,31 +441,36 @@ async fn a_failure_stops_the_rest_and_keeps_what_is_finished() {
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }
 
-#[tokio::test]
-async fn cancel_after_the_first_bytes_leaves_nothing_behind() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancel_in_the_middle_leaves_nothing_behind() {
     let folders = Folders::new();
     let server = serve(|_, _, stream| {
-        send(stream, "200 OK", 12, b"hello");
+        send(stream, "200 OK", 600_000, &digits(400_000));
         stall();
     });
-    // Three in flight, two waiting for their turn.
+    // Three in flight, two waiting for their turn, and no partial downloads.
     let options = DownloadOptions {
         concurrency: 3,
+        resume_threshold: u64::MAX,
         ..folders.options()
     };
     let items = (0..5)
-        .map(|number| hello(folders.file(&format!("{number}.txt"))))
+        .map(|number| huge(folders.file(&number.to_string())))
         .collect();
     let mut job = folders.start(client(&server), items, options);
     job.progress
-        .wait_for(|progress| progress.bytes_done >= 5)
+        .wait_for(|progress| progress.bytes_done == 1_200_000)
         .await
         .unwrap();
+    // The first 256 KiB of each are on the disk by now, or about to be.
+    while folders.names().len() < 3 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
     job.cancel.cancel();
     let cancelled = Instant::now();
     assert_eq!(job.wait().await.unwrap_err().kind(), ErrorKind::Cancelled);
-    assert!(cancelled.elapsed() < Duration::from_secs(5));
     assert_eq!(folders.names(), [""; 0]);
+    assert!(cancelled.elapsed() < Duration::from_secs(5));
 }
 
 #[tokio::test]
@@ -486,9 +498,7 @@ async fn a_big_file_goes_on_after_a_cancel() {
         }
     });
     let dest = folders.file("big");
-    let item = DownloadItem::new(vec![url("big")], dest.clone())
-        .size(600_000)
-        .hash(sha1(DIGITS_600000_SHA1));
+    let item = huge(dest.clone());
 
     let mut job = folders.start(client(&server), vec![item.clone()], folders.options());
     job.progress
@@ -514,7 +524,7 @@ async fn a_big_file_goes_on_after_a_cancel() {
 async fn quick_trusts_an_unchanged_file_and_full_reads_it() {
     let folders = Folders::new();
     let server = MockServer::start().await;
-    mount(&server, "hello", 2, ok(HELLO)).await;
+    mount(&server, "hello", 3, ok(HELLO)).await;
     let dest = folders.file("hello.txt");
     let run = async |verify| {
         let options = DownloadOptions {
@@ -530,15 +540,36 @@ async fn quick_trusts_an_unchanged_file_and_full_reads_it() {
     assert_eq!(run(Verify::Quick).await, 1);
     assert_eq!(run(Verify::Quick).await, 0);
 
-    // Damaged behind the index's back: the same size, and the time put back.
+    // Damaged, with the same size.
     let modified = fs::metadata(&dest).unwrap().modified().unwrap();
-    fs::write(&dest, "hello, wurld").unwrap();
-    let file = File::options().write(true).open(&dest).unwrap();
-    file.set_modified(modified).unwrap();
-    drop(file);
+    let damage = |modified| {
+        fs::write(&dest, "hello, wurld").unwrap();
+        let file = File::options().write(true).open(&dest).unwrap();
+        file.set_modified(modified).unwrap();
+    };
+    damage(modified + Duration::from_secs(1));
+    assert_eq!(run(Verify::Quick).await, 1);
+
+    // Damaged behind the index's back: the time is what it was.
+    damage(fs::metadata(&dest).unwrap().modified().unwrap());
     assert_eq!(run(Verify::Quick).await, 0);
     assert_eq!(run(Verify::Full).await, 1);
     assert_eq!(fs::read_to_string(&dest).unwrap(), HELLO);
+}
+
+#[tokio::test]
+async fn a_new_hash_for_the_same_file_is_not_taken_for_the_old_one() {
+    let folders = Folders::new();
+    let server = MockServer::start().await;
+    mount(&server, "hello", 1, ok(HELLO)).await;
+    mount(&server, "hello", 1, ok("hello, wurld")).await;
+    let dest = folders.file("hello.txt");
+    let updated = hello(dest.clone()).hash(sha1("83d9482635fafb600516bbc84848d41fc6ef9352"));
+    for item in [hello(dest.clone()), updated] {
+        let (result, _) = folders.run(&server.uri(), vec![item]).await;
+        assert_eq!(result.unwrap().files_downloaded, 1);
+    }
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "hello, wurld");
 }
 
 #[tokio::test]

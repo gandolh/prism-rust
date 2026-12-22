@@ -310,13 +310,8 @@ impl Engine {
             }
             let engine = Arc::clone(self);
             let task = async move {
-                let result = engine.fetch(Arc::new(item)).await;
-                if result.is_err() {
-                    // Before the permit is free, so that no other file starts.
-                    engine.stop.cancel();
-                }
-                drop(permit);
-                result
+                let _permit = permit;
+                engine.fetch(Arc::new(item)).await
             };
             tasks.spawn(task.in_current_span());
         }
