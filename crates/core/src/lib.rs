@@ -8,6 +8,7 @@ pub mod endpoints;
 pub mod error;
 pub mod fs;
 pub mod install;
+pub mod java;
 pub mod lock;
 pub mod logs;
 pub mod meta;

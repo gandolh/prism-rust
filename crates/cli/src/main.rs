@@ -52,6 +52,7 @@ commands! {
     Paths => paths,
     Versions => versions,
     Install => install,
+    Java => java,
     #[command(hide = true)]
     Download => download,
 }

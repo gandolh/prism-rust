@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 dirs.workspace = true
 fs4.workspace = true
+lzma-rust2.workspace = true
 regex-lite.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
@@ -31,6 +32,7 @@ windows-version.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+lzma-rust2 = { workspace = true, features = ["encoder"] }
 tokio = { workspace = true, features = ["net"] }
 wiremock.workspace = true
 
