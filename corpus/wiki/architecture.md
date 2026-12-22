@@ -1,13 +1,13 @@
 ---
 summary: How Prism Rust is put together, as planned on 2026-12-21 before any code - the Cargo workspace (prism-rust-core, prism-rust-cli, prism-rust, xtask) and why the core never links a UI toolkit; the module map with the brief that creates each module; the job model (commands in, a progress watch and an event channel out, a cancel token); the installation and server files; build-time secrets, endpoints and the User-Agent; the check commands. Every brief's Files-you-OWN list comes from this page. Read before adding a module, a file format, a job or a command.
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Architecture
 
-Planned on 2026-12-21; no code exists yet. Crate choices and the patterns behind them are in
-[engineering.md](engineering.md). Where this page and the code disagree after a brief lands, the code
-wins and this page is corrected in the same commit.
+Planned on 2026-12-21; [status.md](status.md) says which briefs are built. Crate choices and the
+patterns behind them are in [engineering.md](engineering.md). Where this page and the code disagree
+after a brief lands, the code wins and this page is corrected in the same commit.
 
 ## Workspace
 
@@ -29,7 +29,7 @@ a toolkit, and the toolkit stays swappable.
 
 | Module (in `crates/core/src/`) | Holds | Brief |
 |---|---|---|
-| `paths.rs`, `settings.rs`, `error.rs`, `lock.rs` | data folder and portable mode, `settings.toml`, error kinds and their player words (`ErrorKind::sentence()`, the one copy both binaries print), the one-launcher lock | 01 |
+| `paths.rs`, `settings.rs`, `error.rs`, `fs.rs`, `lock.rs`, `logs.rs` | data folder and portable mode, `settings.toml`, error kinds and their player words (`ErrorKind::sentence()`, the one copy both binaries print), atomic writes with a `.bak` and renames and deletes that retry, the one-launcher lock, the launcher's daily log files and the panic hook | 01 |
 | `task.rs`, `net/` (`client.rs`, `download.rs`, `verify.rs`), `endpoints.rs`, `build_info.rs` | jobs, progress, cancel and every job `Stage` (`InstallingLoader` included, so no later brief edits `task.rs`); the HTTP client, the User-Agent and the download engine; base URLs; build-time values | 02 |
 | `platform.rs`, `meta/` (`manifest.rs`, `version.rs`, `rules.rs`, `merge.rs`, `cache.rs`) | `Platform { os, arch }` passed as a value (never `cfg!`, so Linux tests cover Windows); Mojang's manifest, version JSON, rules, `inheritsFrom` merge, cached metadata | 03 |
 | `install/` (`plan.rs`, `libraries.rs`, `natives.rs`, `assets.rs`, `client_jar.rs`, `logging.rs`) | everything a version needs on disk | 05 (1.13 and newer), 12 (1.7.10 to 1.12.2) |
