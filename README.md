@@ -4,9 +4,10 @@ A launcher for Minecraft: Java Edition, written in Rust. It is for the casual pl
 the game, add mods or a modpack, and run a small server for friends, on any computer, including an old
 one.
 
-**Status:** early development. Nothing here starts the game yet. The plan, the research behind it and the
-numbered work briefs live in [`corpus/`](corpus/index.md). Start with
-[the overview](corpus/wiki/overview.md) and [where the work stands](corpus/wiki/status.md).
+**Status:** early development. The dev CLI installs and starts vanilla Minecraft 1.13 and newer, on Linux and
+Windows; there is no window yet. The plan, the research behind it and the numbered work briefs live in
+[`corpus/`](corpus/index.md). Start with [the overview](corpus/wiki/overview.md) and
+[where the work stands](corpus/wiki/status.md).
 
 ## Written from zero, with Prism Launcher as the reference
 

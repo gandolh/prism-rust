@@ -84,6 +84,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 |---|---|
 | `settings.toml`, `accounts.toml` | settings; the account list (tokens stay in the keyring) |
 | `installations/<id>/` | `installation.toml` and the game folder, `minecraft/` |
+| `dev-games/<version id>/` | the dev CLI's game folders, until a player's installations exist; a game folder's `natives/` lives only while its game runs |
 | `libraries/`, `assets/`, `versions/` | shared Mojang files in the official layout, so legacy asset modes work |
 | `runtimes/` | Java runtimes ([java-runtime.md](java-runtime.md)) |
 | `servers/<id>/` | later: one folder per server |

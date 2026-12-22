@@ -1,10 +1,10 @@
 ---
-summary: How to install and launch a vanilla Minecraft version from Mojang's own metadata, exact enough to build from - manifest, version JSON and inheritsFrom, the rule engine, libraries and natives in both eras, client jar, assets including the legacy layouts, logging config, every argument placeholder, classpath, spawning, crash detection, the offline development profile, Quick Play, a test set of versions and the traps found. Checked on 2026-12-21 against all 936 live version JSONs and Prism's source; nothing was launch-tested. The Java runtime part is in java-runtime.md, sign-in in sign-in.md.
+summary: How to install and launch a vanilla Minecraft version from Mojang's own metadata, exact enough to build from - manifest, version JSON and inheritsFrom, the rule engine, libraries and natives in both eras, client jar, assets including the legacy layouts, logging config, every argument placeholder, classpath, spawning, crash detection, the offline development profile, Quick Play, a test set of versions and the traps found. Checked on 2026-12-21 against all 936 live version JSONs and Prism's source; 26.4.1 and 1.16.5 were launched on 2026-12-22, with the log lines that show they reached the title screen. The Java runtime part is in java-runtime.md, sign-in in sign-in.md.
 updated: 2026-12-22
 ---
 # Launching a vanilla version
 
-Every claim below was checked on 2026-12-21 against Mojang's live metadata (all 936 version JSONs, sha1-verified, and all 58 asset indexes) and Prism Launcher's source (commit of 2026-12-20). No game was started, so the launch itself is unverified end to end. Runtimes: [java-runtime.md](java-runtime.md). Accounts: [sign-in.md](sign-in.md).
+Every claim below was checked on 2026-12-21 against Mojang's live metadata (all 936 version JSONs, sha1-verified, and all 58 asset indexes) and Prism Launcher's source (commit of 2026-12-20). On 2026-12-22 core started 26.4.1 on Linux and Windows and 1.16.5 on Linux from these rules ([Reaching the title screen](#reaching-the-title-screen)); no other version has been started. Runtimes: [java-runtime.md](java-runtime.md). Accounts: [sign-in.md](sign-in.md).
 
 Prism is a weak model for this part: it never reads Mojang's JSON at launch. Its metadata server flattens `arguments` into a `minecraftArguments` string plus "traits", drops `--clientId`/`--xuid` and JVM rules, and patches libraries. Its `Rule.cpp` checks only the OS name. This launcher reads Mojang's JSON directly, so it needs the full rule engine below.
 
@@ -108,7 +108,30 @@ Spawn the runtime's `java` (`javaw.exe` on Windows) with the working directory s
 
 ## Logs and crash detection
 
-The launcher's window is gone while the game runs ([overview.md](overview.md)), so nothing shows the log live: keep reading the pipes into a capped file beside `logs/latest.log`, and show the tail after the game exits. Prism counts any non-zero exit code, or a kill by signal, as a crash. Also look for a `crash-reports/crash-*.txt` newer than the launch, and for `hs_err_pid*.log` in the game folder (a JVM crash, often out of memory). Show the newest such file. The game's exact exit codes are unverified.
+The launcher's window is gone while the game runs ([overview.md](overview.md)), so nothing shows the log live: keep reading the pipes into a capped file beside `logs/latest.log`, and show the tail after the game exits. Prism counts any non-zero exit code, or a kill by signal, as a crash. Also look for a `crash-reports/crash-*.txt` newer than the launch, and for `hs_err_pid*.log` in the game folder (a JVM crash, often out of memory). Show the newest such file. Exit codes seen on 2026-12-22: 0 when 26.4.1's window was closed on Windows, 143 after a TERM signal on Linux (Java exits by itself, with a code and not by the signal), 1 when 26.4.1 lost its display.
+
+## Reaching the title screen
+
+Nothing in the game's log names the title screen, so a launch counts as good when all of this holds:
+
+- this start's `logs/latest.log` has `Setting user: <name>` and at least one line with `Created: ` and `minecraft:textures/atlas/`;
+- there is no new file in `crash-reports/` (the folder doesn't exist before the first crash) and no `hs_err_pid*.log`;
+- the game was still running when it was asked to stop.
+
+The lines seen on 2026-12-22, in this order, each after `[<time>] [Render thread/INFO]: `:
+
+| 1.16.5, Linux | 26.4.1, Linux and Windows |
+|---|---|
+| `Setting user: Steve` | `Setting user: Steve` |
+| `Backend library: LWJGL version 3.2.2 build 10` | `Backend library: LWJGL version 3.4.3+4` |
+| | `Using graphics backend Vulkan, ...` (Windows) or `OpenGL, ...` (WSLg), then `Created window using SDL video driver: windows` or `x11` |
+| `Reloading ResourceManager: Default` | `Reloading ResourceManager: vanilla, vanilla` |
+| | `Sound engine started` |
+| ten lines, from `Created: 1024x1024x4 minecraft:textures/atlas/blocks.png-atlas` to `Created: 256x128x0 minecraft:textures/atlas/mob_effects.png-atlas` | twelve lines, from `Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas` to `Created: 512x512x0 minecraft:textures/atlas/shulker_boxes.png-atlas` |
+
+- Without a sound device both print `Error starting SoundSystem. Turning off sounds & music` (an ERROR line) and go on.
+- An offline profile's token makes both log failed sign-ins (`Status: 401`, `Could not authorize you against Realms server`). They mean nothing.
+- Under WSLg, 26.4.1 finds only a CPU Vulkan device, skips it and uses OpenGL 4.2. WSLg's compositor crashed once while the game played sound, and the game lost its display (exit code 1); `PULSE_SERVER=unix:/nonexistent` in front of the command starts the game without sound.
 
 ## Offline development profile
 
