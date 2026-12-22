@@ -95,3 +95,7 @@ in a folder on the Windows drive and runs the dev CLI there: `versions` prints t
 `cargo xtask win test` runs the core's tests on Windows, and all 106 passed without a change to the core. The
 owner rejected Microsoft's license for its CRT and SDK, so there is no MSVC build
 ([decisions.md](wiki/decisions.md)). `cargo xtask check` passes with 119 tests. Next: brief 05.
+
+## [2026-12-22] maintenance | Windows builds have their own page
+
+engineering.md had reached the lint's 200 lines, so its section on Windows builds is now [windows-builds.md](wiki/windows-builds.md). decisions.md no longer quotes Microsoft's licence: the quote couldn't be found on Microsoft's pages.

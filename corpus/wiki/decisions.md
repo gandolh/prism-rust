@@ -103,10 +103,10 @@ automation. An estate-wide rule.
 ## Windows builds use llvm-mingw, not MSVC (2026-12-22)
 
 Prism Rust is built for Windows from WSL with llvm-mingw, for Rust's `x86_64-pc-windows-gnullvm` target
-([engineering.md](engineering.md), "Windows builds from WSL2"). Every tool in it is open source, and
+([windows-builds.md](windows-builds.md)). Every tool in it is open source, and
 nothing is installed on Windows. Prism ships a MinGW build too, beside its MSVC one.
 
-- Rejected **MSVC**, through `cargo-xwin` or Visual Studio's Build Tools, by the owner: the licence of
-  Microsoft's CRT and SDK allows those files "solely with Visual Studio".
+- Rejected **MSVC**, through `cargo-xwin` or Visual Studio's Build Tools: the owner declined the licence
+  Microsoft puts on its CRT and SDK.
 - The cost: debug symbols are DWARF, which WinDbg can't read, and most Windows crates are tested on MSVC
   first. A crate that builds only with MSVC, as Slint's Skia renderer does, can't be used.

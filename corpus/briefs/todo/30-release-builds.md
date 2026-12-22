@@ -12,7 +12,7 @@ Until now every build is a dev build. This brief adds `cargo xtask dist`, which 
 
 Left out for now, on purpose: an installer, the launcher updating itself, and code signing. Windows SmartScreen will say "Windows protected your PC" on an unsigned download ([engineering.md](../../wiki/engineering.md), the SmartScreen trap); the owner decides on signing later. The Windows manifest and icon are this brief's ([brief 09](09-the-app-shell-and-the-play-screen.md) left them).
 
-Read [engineering.md](../../wiki/engineering.md) ("Release profile", "Packaging without CI", "Windows builds from WSL2", traps on secrets and the manifest), [architecture.md](../../wiki/architecture.md) ("Secrets, endpoints, User-Agent", "The dev CLI") and [decisions.md](../../wiki/decisions.md) (offline profiles only in dev builds). Brief 04's `cargo xtask win` is the Windows build route; reuse its code. Prism's `program_info/prismlauncher.manifest.in` is the model for the manifest (concepts only).
+Read [engineering.md](../../wiki/engineering.md) ("Release profile", "Packaging without CI", traps on secrets and the manifest), [windows-builds.md](../../wiki/windows-builds.md), [architecture.md](../../wiki/architecture.md) ("Secrets, endpoints, User-Agent", "The dev CLI") and [decisions.md](../../wiki/decisions.md) (offline profiles only in dev builds). Brief 04's `cargo xtask win` is the Windows build route; reuse its code. Prism's `program_info/prismlauncher.manifest.in` is the model for the manifest (concepts only).
 
 ## Decisions
 

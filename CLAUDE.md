@@ -22,7 +22,7 @@ Launcher is the reference for its ideas. Started on 2026-12-21 from an empty rep
 
 rustup fetches the pinned toolchain by itself. `cargo xtask check` needs cargo-deny once per machine:
 `cargo install --locked cargo-deny`. `cargo xtask win` needs llvm-mingw and a Rust target once: the
-commands are in [engineering.md](corpus/wiki/engineering.md) ("Windows builds from WSL2").
+commands are in [windows-builds.md](corpus/wiki/windows-builds.md).
 
 ## Hard rules
 

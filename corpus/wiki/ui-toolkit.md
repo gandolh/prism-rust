@@ -73,8 +73,7 @@ screen with the same assets, font and window size.
 - Linux: the native target. First check whether each toolkit builds with no `-dev` packages (no sudo on
   the development machine; winit loads X11 and Wayland with dlopen). A toolkit that needs a system
   package names it, and the owner installs it before the spike goes on.
-- Windows: `cargo xtask win`, which builds with llvm-mingw ([engineering.md](engineering.md), "Windows
-  builds from WSL2"). No MSVC, so no Skia renderer for Slint.
+- Windows: `cargo xtask win`, which builds with llvm-mingw ([windows-builds.md](windows-builds.md)). No MSVC, so no Skia renderer for Slint.
 
 ## How to measure
 

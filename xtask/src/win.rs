@@ -155,7 +155,7 @@ fn cargo_for_windows() -> anyhow::Result<Command> {
     let bin = folder.join("bin");
     ensure!(
         bin.is_dir(),
-        "llvm-mingw isn't in {}. corpus/wiki/engineering.md says how to get it. If it is \
+        "llvm-mingw isn't in {}. corpus/wiki/windows-builds.md says how to get it. If it is \
          somewhere else, set PRISM_RUST_LLVM_MINGW to its folder.",
         folder.display()
     );
