@@ -59,3 +59,12 @@ Build one brief at a time, in the order of [status.md](wiki/status.md), which is
 (31 to 35 sit beside the briefs they were split from). Owner steps that come before a builder session:
 the Microsoft licence answer before brief 04, a warning before any run that opens Minecraft on the
 Windows desktop, and the owner's own EULA click on scratch servers before 29, 32 and 34. Next: brief 01.
+
+## [2026-12-22] done | Brief 01: the workspace, the gate and the data folder
+
+The first code. Core has the data folder, `settings.toml`, errors with the words a player reads, atomic
+writes, the one-launcher lock and daily log files; the dev CLI has `paths`; the app is an empty `main`.
+`cargo xtask check` passes from a clean clone with 31 tests. Two calls the brief left open: with
+`--data-dir` or `portable.txt` the cache sits inside that folder on every system, and a held file is tried
+five times in all. The brief's outcome note lists the public API. The Windows-only code waits for brief
+04 to compile it. Next: brief 02.

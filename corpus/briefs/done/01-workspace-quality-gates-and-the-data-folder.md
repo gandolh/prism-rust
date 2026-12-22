@@ -148,12 +148,108 @@ settings registered with defaults, lines 640 to 770), `launcher/FileSystem.cpp` 
 
 ## Acceptance
 
-- [ ] `cargo xtask check` passes from a clean clone; rustup fetches 1.100.1 by itself.
-- [ ] `cargo xtask fast` fails on an `unwrap()` outside tests and on a badly formatted file: tried once
+- [x] `cargo xtask check` passes from a clean clone; rustup fetches 1.100.1 by itself.
+- [x] `cargo xtask fast` fails on an `unwrap()` outside tests and on a badly formatted file: tried once
       each, then removed.
-- [ ] On this machine, `cargo run -p prism-rust-cli -- paths` prints the XDG data and cache folders and a
+- [x] On this machine, `cargo run -p prism-rust-cli -- paths` prints the XDG data and cache folders and a
       log file appears in the data folder's `logs/`; with a `portable.txt` beside the built exe it prints the
       exe's folder; `--data-dir` wins over both. The three outputs go in the outcome note with the home
       folder replaced by `~`.
-- [ ] `cargo run -p prism-rust` builds and exits at once.
-- [ ] `bash corpus/lint.sh` passes, with no warning about `crates`, `xtask` or `.cargo`.
+- [x] `cargo run -p prism-rust` builds and exits at once.
+- [x] `bash corpus/lint.sh` passes, with no warning about `crates`, `xtask` or `.cargo`.
+
+## Outcome (2026-12-22)
+
+Built. `cargo xtask check` passes in the repo and in a clean clone, where rustup fetched 1.100.1 by itself
+("the missing active toolchain has been auto-installed"). 31 tests: 26 in core's modules, 1 in
+`crates/core/tests/logs.rs`, 4 that run the built dev CLI in `crates/cli/tests/paths.rs`. The two
+`cfg(windows)` tests and the Windows code table have never been compiled; brief 04 does that.
+
+`cargo run -p prism-rust-cli -- paths`, in the default folders, with `portable.txt` beside the exe, and with
+`--data-dir` while that `portable.txt` was still there:
+
+```text
+Data folder:   ~/.local/share/prism-rust
+Cache folder:  ~/.cache/prism-rust
+Portable mode: off
+
+Data folder:   <repo>/target/debug
+Cache folder:  <repo>/target/debug/cache
+Portable mode: on
+
+Data folder:   <scratch>/flag-data
+Cache folder:  <scratch>/flag-data/cache
+Portable mode: off
+```
+
+The first run left `logs/prism-rust.2026-12-22.log` in the data folder. `cargo run -p prism-rust` exits 0 at
+once. `cargo xtask fast` failed with 101 on an `unwrap()` in `lock.rs` and with 1 on a badly formatted line,
+and passed with both gone.
+
+**The public API of core:**
+
+```rust
+// error
+enum ErrorKind { .. }                       // Copy, Eq, Hash; the brief's 13 kinds
+ErrorKind::sentence(self) -> &'static str
+ErrorKind::from_io(&io::Error) -> ErrorKind
+Error::new(ErrorKind, impl Into<String>) -> Error
+Error::io(impl AsRef<Path>, io::Error) -> Error
+Error::with_source(self, impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Error
+Error::kind(&self) -> ErrorKind
+Error::sentence(&self) -> &str
+// paths
+struct PathInputs { os: &'static str, data_dir, cache_dir, exe_dir: Option<PathBuf>, portable_txt: bool, flag: Option<PathBuf> }
+struct DataPaths { root: PathBuf, cache: PathBuf, portable: bool }
+DataPaths::resolve(PathInputs) -> Result<DataPaths, Error>
+DataPaths::current(flag: Option<PathBuf>) -> Result<DataPaths, Error>
+DataPaths::ensure(&self) -> Result<(), Error>
+DataPaths::warnings(&self) -> Vec<PathWarning>   // LongPath { chars } | ExclamationMark
+settings_file, installations, libraries, assets, versions, runtimes, servers, meta,
+cache_files, cache_partial, logs, lock_file: (&self) -> PathBuf
+// settings
+struct Settings { format_version: u32, concurrent_downloads: u8, extra: toml::Table }
+Settings::load(&DataPaths) -> Result<LoadedSettings, Error>
+Settings::save(&self, &DataPaths) -> Result<(), Error>
+struct LoadedSettings { settings: Settings, warning: Option<SettingsWarning> }  // BrokenFileKept | NewerVersion
+// fs, all blocking
+write_atomic(&Path, &[u8]) -> Result<(), Error>
+read_with_backup(&Path, parse: impl Fn(&[u8]) -> Result<T, E>) -> Result<Stored<T>, Error>
+enum Stored<T> { Missing, Main(T), Backup(T), Damaged(Error) }
+rename_retry(from: &Path, to: &Path) -> Result<(), Error>
+remove_retry(&Path) -> Result<(), Error>          // a file or a whole folder
+// lock, logs
+DataLock::acquire(&DataPaths) -> Result<DataLock, Error>
+logs::init(&DataPaths, stderr_level: tracing::level_filters::LevelFilter) -> LogGuard
+```
+
+What the signatures don't say:
+
+- An `Error` displays as its context alone; the cause is in `source()`. anyhow's `{:#}` prints the chain.
+- With `--data-dir` or `portable.txt` the cache is the `cache` folder inside, on Linux too: the lock covers one
+  data folder, so two of them never share a cache. A relative `--data-dir` is made absolute.
+- `write_atomic` needs its folder to exist and writes files only the owner can read (0600). A crash between
+  its two renames leaves only the `.bak`, so a file that matters is read with `read_with_backup`.
+- "5 times" became five tries in all, as engineering.md and brief 17 say: waits of 0.1, 0.3, 0.8 and 2 s.
+  A real permission error therefore takes 3.2 s to come back, on Linux too.
+- `remove_retry` on a path that isn't there is an error.
+- The download count's clamp is a line in the log, not a player sentence: the brief has no words for it.
+- When both settings copies are damaged, the main file goes to `.broken` and the `.bak` stays where it is.
+- `logs::init` never fails. With no log file possible it logs to stderr only and says why.
+- `accounts.toml` and `cache/images` have no accessor: the brief's list leaves them out.
+
+**A new dev CLI command** is `crates/cli/src/cmd/<name>.rs` with a `pub struct Args` (`clap::Args`; its doc
+comment is the help text) and `pub async fn run(Args, &cmd::Context) -> anyhow::Result<()>`, a `pub mod` line in
+`crates/cli/src/cmd/mod.rs`, and one line, `Name => module,`, in `commands!` in `main.rs`. `Context { paths }` comes with
+logging on and the folders made. `paths` takes the lock only to look at the settings file, and skips that
+while another copy holds it, so it works beside a running game.
+
+**Beyond the brief:** `crates/cli/tests/paths.rs`; `[graph] all-features = true` in deny.toml, so the
+`dev-offline` feature's crates are checked too; `unused-allowed-license = "allow"`, because the list is longer
+than today's tree. The CLI test finds the exe through a path compiled in on Linux, so it can't run on Windows
+from a cross-compiled build.
+
+**Traps:** clippy's `allow-unwrap-in-tests` covers `#[test]` functions and `#[cfg(test)]` modules, not a helper
+function in `tests/*.rs`: return the error instead. `File` has its own `try_lock` since Rust 1.89 and it wins
+over fs4's, so `lock.rs` calls `FileExt::try_lock(&file)`. cargo 1.100 warns about an entry in
+`[workspace.dependencies]` that no crate uses.
