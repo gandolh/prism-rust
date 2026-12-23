@@ -1,0 +1,50 @@
+[package]
+name = "spike-iced"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "GPL-3.0-only"
+publish = false
+
+# Its own workspace, so the launcher's Cargo.toml and Cargo.lock never see it.
+[workspace]
+
+[dependencies]
+iced = { version = "=0.14.0", default-features = false, features = [
+    "advanced",
+    "crisp",
+    "image",
+    "tiny-skia",
+    "tokio",
+    "wayland",
+    "web-colors",
+    "wgpu",
+    "x11",
+] }
+png = "0.18"
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+iced_test = "=0.14.0"
+tokio = { version = "=1.55.0", features = ["test-util"] }
+
+# The launcher's lints.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+dbg_macro = "warn"
+expect_used = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+# The launcher's release profile, so the sizes and the memory are the ones a player would get.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"
+
+[profile.dev.package."*"]
+opt-level = 2

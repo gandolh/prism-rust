@@ -1,6 +1,6 @@
 ---
 summary: The facts brief 08 needs to pick Slint or iced, checked 2026-12-21 against the released Slint 1.19.1 and iced 0.14.0, with what each master branch changes. Cadence, license under GPL-3.0-only, GPU renderers and the CPU fallback, platforms, HiDPI, accessibility, async, theming, images, long lists, published size and memory numbers, production users. Then the spike, trimmed to what runs on the development machine: the screen both sketches build, how to measure on Windows (deciding) and WSLg (recorded), and the four-step rule that picks. Read before writing or running the spike, or when a UI brief leans on a toolkit capability.
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # UI toolkit facts for the Slint or iced spike
@@ -105,6 +105,27 @@ Accessibility doesn't count: the owner wants no screen reader support yet (2026-
 
 The builder records the numbers and the winner in [decisions.md](decisions.md) and closes the brief;
 the owner is told, not asked.
+
+## What building the sketches showed (2026-12-23)
+
+Both sketches are in `spikes/`, built but not measured yet. No window was opened: the pictures came from
+each toolkit's own way to draw into memory, which their tests use.
+
+- **Linux without `-dev` packages:** iced builds as it is. Slint asks for `libfontconfig-dev`, through
+  fontique, unless fontique's `fontconfig-dlopen` feature is on. Slint has no feature that reaches it, so
+  the app would name `fontique` itself, at Slint's version of it. Both programs link only the C library.
+- **Windows through `cargo xtask win`:** both build at the first try and import only DLLs that Windows ships.
+- **Which renderer drew:** iced 0.14's `system::information()` needs the `sysinfo` feature. A widget being
+  drawn is handed the renderer, `Primary` for wgpu and `Secondary` for tiny-skia, at no cost.
+- **iced's CPU renderer ignores a picture's clip:** one with `ContentFit::Cover` runs past its bounds. A
+  `stack!` with `clip(true)` cuts off every layer but its first.
+- **iced's wgpu renderer decodes pictures beside the first frame,** so that frame has no hero yet.
+  A row, column or stack doesn't draw a child that has no size.
+- **iced's `tokio` executor takes a worker for every processor.** Two workers need an `Executor` of our own.
+- **Slint's CPU renderer draws the mixed-script line right,** Cyrillic too, with Noto Sans bundled, and can
+  take a screenshot.
+- **Slint hides a window without destroying it,** except on Wayland: dropping the component frees it.
+- **Slint's generated code calls `unwrap` and `todo!`:** `include_modules!` goes in a module of its own that allows them.
 
 ## Sources
 

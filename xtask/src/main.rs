@@ -17,6 +17,8 @@ Commands:
   fixtures   record the metadata the tests read again, from the real servers
   win [--release] [--build-only] <args>
              build for Windows from WSL and run the dev CLI there with these arguments
+  win [--release] --manifest-path <Cargo.toml>
+             build a crate outside the workspace for Windows and copy it beside the dev CLI
   win test [-p <package>] [<name>] [-- <test options>]
              run tests on Windows, the core's when no package is named";
 

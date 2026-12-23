@@ -25,6 +25,13 @@ pub fn run(args: &[OsString]) -> anyhow::Result<ExitCode> {
 
 fn build_and_run(args: &[OsString]) -> anyhow::Result<ExitCode> {
     let options = Options::parse(args);
+    if let Some(manifest) = options.manifest_path {
+        ensure!(
+            options.cli_args.is_empty(),
+            "what --manifest-path builds isn't started, so it takes no arguments"
+        );
+        return build_and_copy(Path::new(manifest), options.release);
+    }
     ensure!(
         options.build_only || !options.cli_args.is_empty(),
         "say what the dev CLI should do, or --build-only"
@@ -40,8 +47,7 @@ fn build_and_run(args: &[OsString]) -> anyhow::Result<ExitCode> {
         return Ok(crate::exit_code(status));
     }
 
-    let profile = if options.release { "release" } else { "debug" };
-    let built = target_folder()?.join(TARGET).join(profile);
+    let built = target_folder()?.join(TARGET).join(profile(options.release));
     let folder = dev_folder()?;
     for exe in [CLI, APP] {
         copy_if_changed(&built.join(exe), &folder.join(exe))?;
@@ -58,9 +64,43 @@ fn build_and_run(args: &[OsString]) -> anyhow::Result<ExitCode> {
     start(&folder.join(CLI), options.cli_args)
 }
 
+/// Builds a crate outside this workspace, one of `spikes/`, and copies its programs to the dev
+/// folder. It starts none of them.
+fn build_and_copy(manifest: &Path, release: bool) -> anyhow::Result<ExitCode> {
+    // cargo itself runs in the repo's root.
+    let manifest = std::path::absolute(manifest)?;
+    let target = target_folder()?.join("spikes");
+    let built = target.join(TARGET).join(profile(release));
+    let mut cargo = cargo_for_windows()?;
+    cargo.args(["build", "--target", TARGET, "--manifest-path"]);
+    cargo.arg(&manifest).arg("--target-dir").arg(&target);
+    if release {
+        cargo.arg("--release");
+    }
+    let status = cargo.status().context("cargo couldn't be started")?;
+    if !status.success() {
+        return Ok(crate::exit_code(status));
+    }
+
+    let folder = dev_folder()?;
+    for entry in fs::read_dir(&built).with_context(|| built.display().to_string())? {
+        let exe = entry?.path();
+        if exe.extension().is_some_and(|extension| extension == "exe") {
+            copy_if_changed(&exe, &folder.join(exe.file_name().context("no name")?))?;
+        }
+    }
+    eprintln!("==> {}", folder.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+fn profile(release: bool) -> &'static str {
+    if release { "release" } else { "debug" }
+}
+
 struct Options<'a> {
     release: bool,
     build_only: bool,
+    manifest_path: Option<&'a OsString>,
     cli_args: &'a [OsString],
 }
 
@@ -70,6 +110,7 @@ impl<'a> Options<'a> {
         let mut options = Self {
             release: false,
             build_only: false,
+            manifest_path: None,
             cli_args: args,
         };
         while let Some((first, rest)) = options.cli_args.split_first() {
@@ -77,6 +118,12 @@ impl<'a> Options<'a> {
                 options.release = true;
             } else if first == "--build-only" {
                 options.build_only = true;
+            } else if first == "--manifest-path"
+                && let Some((path, rest)) = rest.split_first()
+            {
+                options.manifest_path = Some(path);
+                options.cli_args = rest;
+                continue;
             } else {
                 break;
             }
@@ -240,7 +287,17 @@ mod tests {
         let options = Options::parse(&args);
         assert!(options.release);
         assert!(!options.build_only);
+        assert_eq!(options.manifest_path, None);
         assert_eq!(options.cli_args, words("versions --all --build-only"));
+    }
+
+    #[test]
+    fn a_manifest_path_is_ours_with_the_word_after_it() {
+        let args = words("--manifest-path spikes/a/Cargo.toml --release");
+        let options = Options::parse(&args);
+        assert_eq!(options.manifest_path, Some(&"spikes/a/Cargo.toml".into()));
+        assert!(options.release);
+        assert_eq!(options.cli_args, words(""));
     }
 
     #[test]
