@@ -13,7 +13,7 @@ use super::{InstallOptions, InstallReport, install};
 use crate::build_info::user_agent;
 use crate::endpoints::Endpoints;
 use crate::error::{Error, ErrorKind};
-use crate::meta::manifest::VersionManifest;
+use crate::meta::manifest::{VersionManifest, VersionType};
 use crate::meta::rules::{Features, RuleContext};
 use crate::meta::version::{RemoteFile, Version};
 use crate::net::client::{Client, ClientOptions};
@@ -22,6 +22,7 @@ use crate::paths::DataPaths;
 use crate::platform::{Arch, Os, Platform, os_version};
 use crate::task::spawn_job;
 
+const V1_7_10: &str = include_str!("../../tests/fixtures/versions/1.7.10.json");
 const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
 const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
 const V26_4_1: &str = include_str!("../../tests/fixtures/versions/26.4.1.json");
@@ -114,6 +115,99 @@ fn new_style_natives_are_on_the_classpath_for_this_architecture_only() {
         ["natives-macos.jar", "natives-macos-arm64.jar"]
     );
     assert_eq!(lwjgl(&windows()), ["natives-windows.jar"]);
+}
+
+/// The names of the unpacked jars.
+fn unpacked(libraries: &ResolvedLibraries) -> Vec<&str> {
+    let paths = libraries.natives.iter().map(|jar| jar.file.path.as_str());
+    paths
+        .map(|path| path.rsplit('/').next().unwrap())
+        .collect::<Vec<_>>()
+}
+
+fn is_on_classpath(libraries: &ResolvedLibraries, name: &str) -> bool {
+    let end = format!("/{name}");
+    let mut paths = libraries.classpath.iter().map(|file| &file.path);
+    paths.any(|path| path.ends_with(&end))
+}
+
+/// The names are read off Mojang's file by hand.
+#[test]
+fn natives_of_1_7_10_are_unpacked_and_stay_off_the_classpath() {
+    let mac = context(Os::MacOs, Arch::X86_64, "15.2");
+    let windows_32 = context(Os::Windows, Arch::X86, "10.0.19045");
+    for (context, natives) in [
+        (
+            windows(),
+            [
+                "lwjgl-platform-2.9.1-natives-windows.jar",
+                "jinput-platform-2.0.5-natives-windows.jar",
+                "twitch-platform-5.16-natives-windows-64.jar",
+                "twitch-external-platform-4.5-natives-windows-64.jar",
+            ]
+            .as_slice(),
+        ),
+        (
+            windows_32,
+            &[
+                "lwjgl-platform-2.9.1-natives-windows.jar",
+                "jinput-platform-2.0.5-natives-windows.jar",
+                "twitch-platform-5.16-natives-windows-32.jar",
+                "twitch-external-platform-4.5-natives-windows-32.jar",
+            ],
+        ),
+        (
+            linux(),
+            &[
+                "lwjgl-platform-2.9.1-natives-linux.jar",
+                "jinput-platform-2.0.5-natives-linux.jar",
+            ],
+        ),
+        (
+            mac,
+            &[
+                "lwjgl-platform-2.9.1-natives-osx.jar",
+                "jinput-platform-2.0.5-natives-osx.jar",
+                "twitch-platform-5.16-natives-osx.jar",
+            ],
+        ),
+    ] {
+        let libraries = resolved(V1_7_10, &context);
+        assert_eq!(unpacked(&libraries), natives, "{context:?}");
+        for jar in &libraries.natives {
+            assert_eq!(jar.exclude, ["META-INF/"]);
+        }
+        // All of the file's 33 libraries but the four above, on every system.
+        assert_eq!(libraries.classpath.len(), 29, "{context:?}");
+        for path in libraries.classpath.iter().map(|file| &file.path) {
+            assert!(!path.contains("-platform") && !path.contains("natives"));
+        }
+        assert!(is_on_classpath(&libraries, "lwjgl-2.9.1.jar"));
+    }
+}
+
+#[test]
+fn only_macos_gets_the_older_lwjgl_of_1_12_2() {
+    let old = "2.9.2-nightly-20140822";
+    let new = "2.9.4-nightly-20150209";
+    let mac = context(Os::MacOs, Arch::X86_64, "15.2");
+    for (context, wanted, other, natives) in [
+        (mac, old, new, "osx"),
+        (windows(), new, old, "windows"),
+        (linux(), new, old, "linux"),
+    ] {
+        let libraries = resolved(V1_12_2, &context);
+        for name in ["lwjgl", "lwjgl_util"] {
+            let has = |version| is_on_classpath(&libraries, &format!("{name}-{version}.jar"));
+            assert!(has(wanted) && !has(other), "{name} {context:?}");
+        }
+        assert_eq!(
+            unpacked(&libraries)[0],
+            format!("lwjgl-platform-{wanted}-natives-{natives}.jar")
+        );
+        let natives = unpacked(&libraries).join(" ");
+        assert!(!natives.contains(other), "{natives}");
+    }
 }
 
 fn sha1_of(bytes: &[u8]) -> String {
@@ -314,19 +408,42 @@ async fn repair_replaces_a_damaged_file_that_quick_trusts_by_its_size() {
 }
 
 #[tokio::test]
-async fn versions_and_layouts_from_before_1_13_are_refused() {
+async fn a_version_from_before_1_7_10_is_refused_before_anything_downloads() {
     let served = Served::new().await;
-    let err = served
-        .install(parse(V1_12_2), Verify::Quick)
-        .await
-        .unwrap_err();
-    assert_eq!(err.kind(), ErrorKind::Unsupported);
-    assert_eq!(
-        err.sentence(),
-        "Minecraft 1.12.2 comes in a later update of Prism Rust."
-    );
+    let version = small_version(&served, "").await;
+    let of = |kind, time: &str| Version {
+        kind: Some(kind),
+        release_time: Some(time.to_owned()),
+        ..version.clone()
+    };
+    for (kind, time) in [
+        // 1.7.10-pre4, 1.7.2 and b1.7.3. No beta plays, whatever its time.
+        (VersionType::Snapshot, "2014-05-14T16:29:23+00:00"),
+        (VersionType::Release, "2013-10-25T13:00:00+00:00"),
+        (VersionType::OldBeta, "2026-07-07T22:00:00+00:00"),
+    ] {
+        let version = of(kind, time);
+        let err = served.install(version, Verify::Quick).await.unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::Unsupported);
+        assert_eq!(
+            err.sentence(),
+            "Prism Rust plays Minecraft 1.7.10 and newer."
+        );
+    }
     assert_eq!(served.requests().await, 0);
 
+    // 1.7.10 itself, and Forge's file on top of it, with the time Forge gives it.
+    let oldest = of(VersionType::Release, "2014-05-14T17:29:23+00:00");
+    served.install(oldest, Verify::Quick).await.unwrap();
+    let forge = Version {
+        inherits_from: Some("1.7.10".to_owned()),
+        ..of(VersionType::Release, "1960-01-01T00:00:00-0700")
+    };
+    served.install(forge, Verify::Quick).await.unwrap();
+}
+
+#[tokio::test]
+async fn asset_layouts_from_before_1_7_3_are_refused() {
     for layout in ["virtual", "map_to_resources"] {
         let served = Served::new().await;
         let version = small_version(&served, layout).await;

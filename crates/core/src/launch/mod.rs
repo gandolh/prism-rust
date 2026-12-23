@@ -17,7 +17,7 @@ use tokio::runtime::Handle;
 
 use crate::error::{Error, ErrorKind};
 use crate::install::natives::{extract_natives, prepare_natives_dir};
-use crate::install::{InstallOptions, install, later};
+use crate::install::{InstallOptions, check_supported, install};
 use crate::java;
 use crate::meta::rules::{Features, RuleContext};
 use crate::meta::version::Version;
@@ -82,9 +82,7 @@ async fn start(
         std::path::absolute(&request.game_dir).map_err(|err| Error::io(&request.game_dir, err))?;
     let game_dir = for_java(&game_dir);
     let version = Version::load(&request.version_id, &client, &paths).await?;
-    if !version.is_modern() {
-        return Err(later(&version.id));
-    }
+    check_supported(&version)?;
 
     let java = java::ensure(&version, Platform::current()?, &paths, &client, &job_ctx).await?;
     let rule_ctx = RuleContext {
@@ -119,7 +117,7 @@ async fn start(
     blocking(move || {
         fs::create_dir_all(&logs).map_err(|err| Error::io(&logs, err))?;
         prepare_natives_dir(&folder)?;
-        extract_natives(&installed.natives, &folder)
+        extract_natives(&installed.natives, &folder, rule_ctx.platform.os)
     })
     .await?;
     if job_ctx.cancel.is_cancelled() {

@@ -8,6 +8,7 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::error::{Error, ErrorKind};
+use crate::platform::Os;
 
 /// Folders that 26.2-snapshot-1 and later point their libraries at.
 const SUBFOLDERS: [&str; 4] = ["java", "jna", "lwjgl", "netty"];
@@ -33,16 +34,16 @@ pub fn prepare_natives_dir(dir: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// Unpacks the jars into `dir`. An entry that would land outside it is an error, and links are left
-/// out.
-pub fn extract_natives(jars: &[NativeArchive], dir: &Path) -> Result<(), Error> {
+/// Unpacks the jars into `dir`, as Java on `os` looks for them. An entry that would land outside it
+/// is an error, and links are left out.
+pub fn extract_natives(jars: &[NativeArchive], dir: &Path, os: Os) -> Result<(), Error> {
     for jar in jars {
-        extract(jar, dir)?;
+        extract(jar, dir, os)?;
     }
     Ok(())
 }
 
-fn extract(jar: &NativeArchive, dir: &Path) -> Result<(), Error> {
+fn extract(jar: &NativeArchive, dir: &Path, os: Os) -> Result<(), Error> {
     let broken = |err: ZipError| match err {
         ZipError::Io(err) => Error::io(&jar.path, err),
         err => Error::new(ErrorKind::Corrupted, jar.path.display().to_string()).with_source(err),
@@ -57,7 +58,7 @@ fn extract(jar: &NativeArchive, dir: &Path) -> Result<(), Error> {
             continue;
         }
         let dest = entry.enclosed_name().map(|inside| dir.join(inside));
-        let Some(dest) = dest.filter(|dest| dest.starts_with(dir)) else {
+        let Some(mut dest) = dest.filter(|dest| dest.starts_with(dir)) else {
             return Err(Error::new(
                 ErrorKind::Corrupted,
                 format!(
@@ -69,6 +70,10 @@ fn extract(jar: &NativeArchive, dir: &Path) -> Result<(), Error> {
         if entry.is_dir() {
             fs::create_dir_all(&dest).map_err(|err| Error::io(&dest, err))?;
             continue;
+        }
+        // Java looks for `.dylib` since version 7. LWJGL 2.9.1 and jinput have the older ending.
+        if os == Os::MacOs && dest.extension().is_some_and(|ending| ending == "jnilib") {
+            dest.set_extension("dylib");
         }
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|err| Error::io(parent, err))?;
@@ -120,19 +125,46 @@ mod tests {
         let dir = folder.path().join("natives");
         prepare_natives_dir(&dir).unwrap();
 
-        let err = extract_natives(&[natives(path.clone())], &dir).unwrap_err();
+        let err = extract_natives(&[natives(path.clone())], &dir, Os::Linux).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::Corrupted);
         assert_eq!(fs::read(dir.join("liblwjgl.so")).unwrap(), b"liblwjgl.so");
         assert!(!dir.join("META-INF").exists());
         assert!(!folder.path().join("escape").exists());
 
         jar(&path, &["sub/native.so"], Some("link"));
-        extract_natives(&[natives(path)], &dir).unwrap();
+        extract_natives(&[natives(path)], &dir, Os::Linux).unwrap();
         assert_eq!(
             fs::read(dir.join("sub").join("native.so")).unwrap(),
             b"sub/native.so"
         );
         assert!(dir.join("link").symlink_metadata().is_err());
+    }
+
+    #[test]
+    fn only_macos_gets_the_ending_its_java_looks_for() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("natives.jar");
+        // The names in LWJGL 2.9.1's and jinput's jars for macOS, one of them in a folder here.
+        let files = [
+            "liblwjgl.jnilib",
+            "openal.dylib",
+            "sub/libjinput-osx.jnilib",
+        ];
+        jar(&path, &files, None);
+        for (os, lwjgl, jinput) in [
+            (Os::MacOs, "liblwjgl.dylib", "libjinput-osx.dylib"),
+            (Os::Linux, "liblwjgl.jnilib", "libjinput-osx.jnilib"),
+        ] {
+            let dir = folder.path().join(os.rule_name());
+            fs::create_dir(&dir).unwrap();
+            extract_natives(&[natives(path.clone())], &dir, os).unwrap();
+            // Each one once, with its own bytes.
+            assert_eq!(fs::read(dir.join(lwjgl)).unwrap(), b"liblwjgl.jnilib");
+            assert_eq!(fs::read(dir.join("openal.dylib")).unwrap(), b"openal.dylib");
+            let jinput = fs::read(dir.join("sub").join(jinput)).unwrap();
+            assert_eq!(jinput, b"sub/libjinput-osx.jnilib");
+            assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
+        }
     }
 
     #[test]

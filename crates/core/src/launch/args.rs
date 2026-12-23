@@ -1,4 +1,5 @@
-//! The game's command line, from the version's own `arguments`.
+//! The game's command line, from the version's own `arguments`, or from its `minecraftArguments` and
+//! a list of ours for Java before 17w43a.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -8,12 +9,11 @@ use uuid::Uuid;
 use super::{classpath, natives_dir};
 use crate::build_info::BuildInfo;
 use crate::error::{Error, ErrorKind};
-use crate::install::later;
 use crate::meta::manifest::VersionType;
 use crate::meta::rules::RuleContext;
 use crate::meta::version::{Arg, Version};
 use crate::paths::DataPaths;
-use crate::platform::Os;
+use crate::platform::{Arch, Os};
 
 const LAUNCHER_NAME: &str = "PrismRust";
 /// The official launcher's default for versions that list none of their own.
@@ -117,26 +117,42 @@ impl fmt::Debug for LaunchCommand {
 /// Placeholders are filled inside each argument, so a value with spaces never becomes two.
 pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
     let version = launch.version;
-    let Some(arguments) = &version.arguments else {
-        return Err(later(&version.id));
-    };
     let values = placeholders(launch)?;
     let filled = |list: &[Arg]| -> Vec<String> {
         let applying = list.iter().flat_map(|arg| arg.values(launch.rule_ctx));
         applying.map(|template| fill(template, &values)).collect()
     };
+    let (default_memory, java, game) = match &version.arguments {
+        Some(arguments) => (
+            filled(&arguments.default_user_jvm),
+            filled(&arguments.jvm),
+            filled(&arguments.game),
+        ),
+        None => {
+            let java = old_java_arguments(launch.rule_ctx).into_iter();
+            // Split first: a value may have spaces.
+            let game = version.minecraft_arguments.as_deref().unwrap_or_default();
+            (
+                Vec::new(),
+                java.map(|template| fill(template, &values)).collect(),
+                game.split_ascii_whitespace()
+                    .map(|template| fill(template, &values))
+                    .collect(),
+            )
+        }
+    };
 
     let mut args = match launch.memory_mb {
         Some(memory) => vec![format!("-Xmx{memory}M")],
-        None => filled(&arguments.default_user_jvm),
+        None => default_memory,
     };
     if args.is_empty() {
         args.push(DEFAULT_MEMORY.to_owned());
     }
-    args.extend(filled(&arguments.jvm));
+    args.extend(java);
     args.extend(launch.log_argument.map(str::to_owned));
     args.push(version.main_class.clone());
-    let mut game = filled(&arguments.game).into_iter();
+    let mut game = game.into_iter();
     while let Some(arg) = game.next() {
         if LEFT_OUT.contains(&arg.as_str()) {
             game.next();
@@ -158,6 +174,32 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
         ));
     }
     Ok(command)
+}
+
+/// For a version whose file has no Java arguments: the ones of 1.13, the first release that lists
+/// any. Only its `-XstartOnFirstThread` for macOS is left out, which LWJGL 2 can't work with.
+fn old_java_arguments(rule_ctx: &RuleContext) -> Vec<&'static str> {
+    let mut args = Vec::new();
+    if rule_ctx.platform.os == Os::Windows {
+        args.push(
+            "-XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump",
+        );
+        // Mojang's Java 8 for Windows came out before Windows 10 and doesn't know it.
+        if rule_ctx.os_version.starts_with("10.") {
+            args.extend(["-Dos.name=Windows 10", "-Dos.version=10.0"]);
+        }
+    }
+    if rule_ctx.platform.arch == Arch::X86 {
+        args.push("-Xss1M");
+    }
+    args.extend([
+        "-Djava.library.path=${natives_directory}",
+        "-Dminecraft.launcher.brand=${launcher_name}",
+        "-Dminecraft.launcher.version=${launcher_version}",
+        "-cp",
+        "${classpath}",
+    ]);
+    args
 }
 
 type Values = Vec<(&'static str, String)>;

@@ -12,8 +12,6 @@ use crate::net::client::Client;
 use crate::net::download::Hash;
 use crate::paths::DataPaths;
 
-/// 17w43a: the first version file that has `arguments`. No newer one lacks them.
-const FIRST_MODERN: &str = "2017-10-25T14:43:50+00:00";
 /// 1.7.10
 const OLDEST_SUPPORTED: &str = "2014-05-14T17:29:23+00:00";
 
@@ -73,9 +71,19 @@ pub enum VersionType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VersionSupport {
     Playable,
-    /// Planned, but not in this build.
-    Later,
     Never,
+}
+
+impl VersionSupport {
+    /// For a version of this kind that Mojang released at this time.
+    pub(crate) fn of(kind: &VersionType, release_time: &str) -> Self {
+        match kind {
+            VersionType::Release | VersionType::Snapshot if release_time >= OLDEST_SUPPORTED => {
+                Self::Playable
+            }
+            _ => Self::Never,
+        }
+    }
 }
 
 impl VersionManifest {
@@ -126,16 +134,7 @@ impl From<Listed> for VersionManifest {
 
 impl ManifestEntry {
     pub fn support(&self) -> VersionSupport {
-        let is_from = |oldest| self.release_time.as_str() >= oldest;
-        match self.kind {
-            VersionType::Release | VersionType::Snapshot if is_from(FIRST_MODERN) => {
-                VersionSupport::Playable
-            }
-            VersionType::Release | VersionType::Snapshot if is_from(OLDEST_SUPPORTED) => {
-                VersionSupport::Later
-            }
-            _ => VersionSupport::Never,
-        }
+        VersionSupport::of(&self.kind, &self.release_time)
     }
 }
 

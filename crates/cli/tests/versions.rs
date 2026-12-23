@@ -34,8 +34,8 @@ fn a_saved_list_prints_with_a_warning_when_there_is_no_network() {
     // Which one is first changes when the list is recorded again.
     assert!(lines[0].ends_with("  release  playable"), "{}", lines[0]);
     assert!(lines.contains(&"26.4.1  release  playable"));
-    assert!(lines.contains(&"1.12.2  release  later"));
-    assert_eq!(lines.last(), Some(&"1.7.10  release  later"));
+    assert!(lines.contains(&"1.12.2  release  playable"));
+    assert_eq!(lines.last(), Some(&"1.7.10  release  playable"));
     assert!(lines.iter().all(|line| line.contains("  release  ")));
 
     let stderr = String::from_utf8(ran.stderr).unwrap();

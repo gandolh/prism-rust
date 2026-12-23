@@ -14,6 +14,7 @@ mod tests;
 use std::path::PathBuf;
 
 use crate::error::{Error, ErrorKind};
+use crate::meta::manifest::VersionSupport;
 use crate::meta::rules::RuleContext;
 use crate::meta::version::{RemoteFile, Version};
 use crate::net::client::Client;
@@ -55,9 +56,7 @@ pub async fn install(
     options: &InstallOptions,
     job_ctx: &JobContext,
 ) -> Result<InstallReport, Error> {
-    if !version.is_modern() {
-        return Err(later(&version.id));
-    }
+    check_supported(version)?;
     let libraries = libraries::resolve(version, rule_ctx)?;
     let (index_item, index_path) = assets::index_item(version, paths)?;
 
@@ -89,7 +88,24 @@ pub async fn install(
     })
 }
 
-pub(crate) fn later(id: &str) -> Error {
+/// Refuses one of Mojang's versions from before 1.7.10. A loader's file on top of a version is let
+/// through: its time isn't the game's, and Forge's for 1.7.10 say 1960.
+pub(crate) fn check_supported(version: &Version) -> Result<(), Error> {
+    let (Some(kind), Some(time), None) =
+        (&version.kind, &version.release_time, &version.inherits_from)
+    else {
+        return Ok(());
+    };
+    match VersionSupport::of(kind, time) {
+        VersionSupport::Playable => Ok(()),
+        VersionSupport::Never => Err(Error::new(
+            ErrorKind::Unsupported,
+            "Prism Rust plays Minecraft 1.7.10 and newer.",
+        )),
+    }
+}
+
+fn later(id: &str) -> Error {
     Error::new(
         ErrorKind::Unsupported,
         format!("Minecraft {id} comes in a later update of Prism Rust."),

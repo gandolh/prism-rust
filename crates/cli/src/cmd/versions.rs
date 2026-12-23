@@ -51,7 +51,6 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
 fn label(support: VersionSupport) -> &'static str {
     match support {
         VersionSupport::Playable => "playable",
-        VersionSupport::Later => "later",
         VersionSupport::Never => "not supported",
     }
 }

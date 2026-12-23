@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use tokio::runtime::Handle;
 use wiremock::matchers::path;
@@ -20,7 +20,9 @@ use crate::net::download::Hash;
 use crate::paths::DataPaths;
 use crate::platform::{Arch, Os, Platform};
 
+const V1_7_10: &str = include_str!("../../tests/fixtures/versions/1.7.10.json");
 const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
+const V1_13: &str = include_str!("../../tests/fixtures/versions/1.13.json");
 const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
 const V26_4_1: &str = include_str!("../../tests/fixtures/versions/26.4.1.json");
 
@@ -56,6 +58,14 @@ fn linux() -> Computer {
 
 fn windows() -> Computer {
     computer(Os::Windows, "10.0.19045", "C:/Data")
+}
+
+fn windows_7() -> Computer {
+    computer(Os::Windows, "6.1.7601", "C:/Data")
+}
+
+fn mac() -> Computer {
+    computer(Os::MacOs, "15.2", "/data")
 }
 
 /// The command of a whole start, from Mojang's file, as `play` builds it.
@@ -109,6 +119,14 @@ macro_rules! snapshots {
 }
 
 snapshots! {
+    snapshot_1_7_10_on_linux: V1_7_10, linux, ':';
+    snapshot_1_7_10_on_macos: V1_7_10, mac, ':';
+    snapshot_1_7_10_on_windows_10: V1_7_10, windows, ';';
+    snapshot_1_7_10_on_windows_7: V1_7_10, windows_7, ';';
+    snapshot_1_12_2_on_linux: V1_12_2, linux, ':';
+    snapshot_1_12_2_on_macos: V1_12_2, mac, ':';
+    snapshot_1_12_2_on_windows_10: V1_12_2, windows, ';';
+    snapshot_1_12_2_on_windows_7: V1_12_2, windows_7, ';';
     snapshot_1_16_5_on_linux: V1_16_5, linux, ':';
     snapshot_1_16_5_on_windows: V1_16_5, windows, ';';
     snapshot_26_4_1_on_linux: V26_4_1, linux, ':';
@@ -166,6 +184,57 @@ fn what_a_system_needs_is_on_its_command_line_only() {
     }
 }
 
+/// Mojang's 1.13 lists its Java arguments, and the versions before it are started with the same ones.
+#[test]
+fn versions_without_java_arguments_get_the_ones_of_1_13() {
+    let windows_32 = || {
+        let mut computer = windows();
+        computer.rule_ctx.platform.arch = Arch::X86;
+        computer
+    };
+    /// Between the memory and the logging config, without what is the version's own.
+    fn java_arguments(command: &LaunchCommand) -> &[String] {
+        let end = command.args.iter().position(|arg| arg == "-cp").unwrap();
+        &command.args[1..=end]
+    }
+    for (computer, count) in [
+        (linux(), 4),
+        (windows(), 7),
+        (windows_7(), 5),
+        (windows_32(), 8),
+    ] {
+        let newer = command(V1_13, &computer, None).unwrap();
+        for old in [V1_7_10, V1_12_2] {
+            let old = command(old, &computer, None).unwrap();
+            assert_eq!(java_arguments(&old), java_arguments(&newer));
+            assert_eq!(java_arguments(&old).len(), count);
+        }
+    }
+    let newer = command(V1_13, &mac(), None).unwrap();
+    assert_eq!(newer.args[1], "-XstartOnFirstThread");
+    let old = command(V1_12_2, &mac(), None).unwrap();
+    assert_eq!(java_arguments(&old), &java_arguments(&newer)[1..]);
+}
+
+#[test]
+fn an_old_versions_values_with_spaces_stay_one_argument() {
+    for (version, last) in [
+        (V1_7_10, ["--userType", "offline"]),
+        (V1_12_2, ["--versionType", "release"]),
+    ] {
+        let command = command(version, &windows(), Some(3000)).unwrap();
+        assert_eq!(command.args[0], "-Xmx3000M");
+        assert!(!has(&command, "-Xmx2G"));
+        let game_dir = PathBuf::from("C:/Data").join("My Games");
+        assert_eq!(after(&command, "--gameDir"), game_dir.to_str());
+        assert_eq!(after(&command, "--username"), Some("Steve"));
+        assert_eq!(command.args[command.args.len() - 2..], last);
+        assert!(!command.args.iter().any(|arg| arg.contains("${")));
+    }
+    let oldest = command(V1_7_10, &windows(), None).unwrap();
+    assert_eq!(after(&oldest, "--userProperties"), Some("{}"));
+}
+
 #[test]
 fn memory_is_what_was_asked_or_the_versions_own_or_2_gib() {
     let first = |version, memory| {
@@ -216,25 +285,30 @@ fn java_gets_paths_without_the_long_path_prefix() {
     );
 }
 
-/// The requests a refused start made.
+/// The requests a refused start made, of a list with one version, 1.7.10-pre4.
 async fn refused(version_id: &str, name: &str, sentence: &str) -> Vec<String> {
     let server = MockServer::start().await;
     let folder = tempfile::tempdir().unwrap();
     let paths = DataPaths::current(Some(folder.path().join("data"))).unwrap();
     paths.ensure().unwrap();
-    let version = V1_12_2.as_bytes();
-    let version_url = "https://piston-meta.mojang.com/v1/1.12.2.json";
+    let id = "1.7.10-pre4";
+    let time = "2014-05-14T16:29:23+00:00";
+    let mut version: Value = serde_json::from_str(V1_7_10).unwrap();
+    for (key, value) in [("id", id), ("type", "snapshot"), ("releaseTime", time)] {
+        version[key] = value.into();
+    }
+    let version = version.to_string();
+    let version = version.as_bytes();
     let list = json!({
-        "latest": {"release": "1.12.2", "snapshot": "1.12.2"},
-        "versions": [{"id": "1.12.2", "type": "release", "url": version_url,
-                      "time": "2017-09-18T08:39:46+00:00",
-                      "releaseTime": "2017-09-18T08:39:46+00:00",
+        "latest": {"release": id, "snapshot": id},
+        "versions": [{"id": id, "type": "snapshot", "time": time, "releaseTime": time,
+                      "url": format!("https://piston-meta.mojang.com/v1/{id}.json"),
                       "sha1": Hash::Sha1(Sha1::digest(version).into()).to_string()}]
     });
     let list = serde_json::to_vec(&list).unwrap();
     for (place, body) in [
         ("mc/game/version_manifest_v2.json", list.as_slice()),
-        ("v1/1.12.2.json", version),
+        ("v1/1.7.10-pre4.json", version),
     ] {
         Mock::given(path(format!("/piston-meta.mojang.com/{place}")))
             .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
@@ -265,9 +339,9 @@ async fn refused(version_id: &str, name: &str, sentence: &str) -> Vec<String> {
 async fn a_start_that_cant_be_costs_no_download() {
     let sentence = "A player name has 3 to 16 letters, digits or underscores.";
     let nothing: [&str; 0] = [];
-    assert_eq!(refused("1.12.2", "no-way", sentence).await, nothing);
+    assert_eq!(refused("1.7.10-pre4", "no-way", sentence).await, nothing);
     // Not even its Java.
-    let sentence = "Minecraft 1.12.2 comes in a later update of Prism Rust.";
-    let requests = refused("1.12.2", "Steve", sentence).await;
-    assert_eq!(requests, ["version_manifest_v2.json", "1.12.2.json"]);
+    let sentence = "Prism Rust plays Minecraft 1.7.10 and newer.";
+    let requests = refused("1.7.10-pre4", "Steve", sentence).await;
+    assert_eq!(requests, ["version_manifest_v2.json", "1.7.10-pre4.json"]);
 }

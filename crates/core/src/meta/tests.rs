@@ -1,6 +1,6 @@
 //! Mojang's own files, recorded by `cargo xtask fixtures`.
 
-use super::manifest::{VersionManifest, VersionSupport, VersionType};
+use super::manifest::{ManifestEntry, VersionManifest, VersionSupport, VersionType};
 use super::merge::merge;
 use super::rules::{Features, RuleContext};
 use super::version::{Arg, Version};
@@ -96,23 +96,37 @@ fn mojangs_list_parses_whole_and_in_order() {
 }
 
 #[test]
-fn support_changes_at_17w43a_and_at_1_7_10() {
+fn everything_from_1_7_10_on_is_playable() {
     let manifest = manifest();
     for (id, support) in [
         ("26.4.1", VersionSupport::Playable),
         ("26.4.1-rc-4", VersionSupport::Playable),
         ("1.14 Pre-Release 1", VersionSupport::Playable),
         ("17w43a", VersionSupport::Playable),
-        ("1.12.2", VersionSupport::Later),
-        ("14w20a", VersionSupport::Later),
-        ("1.7.10", VersionSupport::Later),
+        ("1.12.2", VersionSupport::Playable),
+        ("14w20a", VersionSupport::Playable),
+        ("1.7.10", VersionSupport::Playable),
         ("1.7.10-pre4", VersionSupport::Never),
-        ("1.7.9", VersionSupport::Never),
+        ("14w19a", VersionSupport::Never),
+        ("1.7.2", VersionSupport::Never),
+        ("1.6.4", VersionSupport::Never),
         ("b1.7.3", VersionSupport::Never),
         ("rd-132211", VersionSupport::Never),
     ] {
         assert_eq!(manifest.find(id).unwrap().support(), support, "{id}");
     }
+
+    let playable = |entry: &&ManifestEntry| {
+        entry.kind == VersionType::Release && entry.support() == VersionSupport::Playable
+    };
+    let releases: Vec<&str> = (manifest.versions.iter().filter(playable))
+        .map(|entry| entry.id.as_str())
+        .collect();
+    // Counted in the list by hand. The ones before them change with every recording.
+    let first_old = releases.iter().position(|id| *id == "1.12.2").unwrap();
+    assert_eq!(releases[first_old - 1], "1.13");
+    assert_eq!(releases.len() - first_old, 25);
+    assert_eq!(releases.last(), Some(&"1.7.10"));
 }
 
 #[test]
