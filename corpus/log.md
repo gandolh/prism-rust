@@ -147,3 +147,10 @@ Core signs in through the browser or with a code, and refreshes a saved sign-in,
 briefs share. A refresh hands back Microsoft's new token even when a later step fails. `sign-in` in the dev CLI asked
 Microsoft once with a made-up client ID and was refused as expected ([sign-in.md](wiki/sign-in.md)). `cargo xtask check`
 passes with 200 tests. A real sign-in waits for Mojang's approval (brief 15). Next: brief 08.
+
+## [2026-12-24] brief | Brief 08 names the advisories each toolkit brings
+
+The estate's dependency audit read the two sketches' lockfiles: three advisories under iced, one of them a real fault
+in `lru`, and seven unmaintained crates under Slint. `deny.toml` ignores none, so the winner's list reaches the gate
+when brief 09 moves it into the workspace. Brief 08's outcome now lists them and brief 09 settles each one
+([brief 08](briefs/todo/08-ui-toolkit-spike-slint-or-iced.md)). The toolkit rule is unchanged.

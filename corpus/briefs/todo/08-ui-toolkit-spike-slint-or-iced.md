@@ -55,6 +55,17 @@ Prism has nothing to read here: its UI is Qt.
   labelled), the gate's outcome per toolkit, which rule step decided, and what each sketch hit that
   the page didn't predict. The loser's folder is deleted; the winner's stays for brief 09, which
   removes `spikes/` when it has moved the assets.
+- Each toolkit brings advisories, and `deny.toml` ignores none (added 2026-12-24, from the estate's
+  dependency audit of the two sketches' lockfiles). The rule doesn't change. The outcome lists the
+  winner's advisories as `cargo deny check advisories` gives them on that day, because brief 09 moves
+  the winner into the workspace, where the gate reads them. Brief 09 then settles each one: a newer
+  version, another crate, or an `ignore` line with its reason. On 2026-12-24:
+  - iced: `lru` 0.16.4 (RUSTSEC-2026-0253, a possible use after free, fixed in 0.18.2; `cryoglyph`
+    asks for 0.16), and the unmaintained `paste` 1.0.15 (through `metal` and `rav1e`) and `ttf-parser`
+    0.25.1 (through `fontdb` and `owned_ttf_parser`).
+  - Slint: seven unmaintained crates and no known fault: `bincode` 2.0.1, `chrono` 0.4.46 (through
+    `i-slint-core`), `pin-utils` 0.1.1, `ttf-parser` 0.25.1, `zbus_names` 4.3.5, `zvariant` 5.15.1 and
+    `zvariant_derive` 5.15.1.
 
 ## Files you OWN
 
