@@ -1,32 +1,86 @@
 # Prism Rust
 
-A launcher for Minecraft: Java Edition, written in Rust. It is for the casual player who wants to start
-the game, add mods or a modpack, and run a small server for friends, on any computer, including an old
-one.
+A launcher for Minecraft: Java Edition, written from zero in Rust. It's for a casual player who wants to press Play, add
+a few mods, and run a small server for friends, on any computer that runs the game, old laptops included.
 
-**Status:** early development. The dev CLI installs and starts vanilla Minecraft 1.13 and newer, on Linux and
-Windows; there is no window yet. The plan, the research behind it and the numbered work briefs live in
-[`corpus/`](corpus/index.md). Start with [the overview](corpus/wiki/overview.md) and
-[where the work stands](corpus/wiki/status.md).
+**Status:** Early. There is no window yet, only a command-line tool for development. It downloads and starts vanilla
+Minecraft 1.13 and newer on Linux and Windows. The [status page](corpus/wiki/status.md) says what is built and what
+comes next.
 
-## Written from zero, with Prism Launcher as the reference
+```console
+$ prism-rust-cli --help
+Drives Prism Rust's core library without a window
 
-Prism Rust is written from scratch. [Prism Launcher](https://prismlauncher.org)
-([source](https://github.com/PrismLauncher/PrismLauncher)) is the reference for its ideas: installations
-as self-contained folders, an installation built from a list of version components, a metadata file
-for each mod, and a list of mods to download by hand when their authors block launchers. Prism Rust
-borrows those concepts and reads Prism's code to learn from it; where code is ported, the file keeps
-Prism's copyright notice.
+Usage: prism-rust-cli [OPTIONS] <COMMAND>
 
-Prism Rust is **not** Prism Launcher. It is not affiliated with, or endorsed by, the Prism Launcher
-project.
+Commands:
+  paths     Print where the data folder and its cache are, and what may go wrong there
+  versions  List Mojang's versions, newest first, and whether this build can play them
+  install   Download a version's game files, everything it needs but Java
+  java      Download the Java a version needs, and say where it is
+  launch    Download what a version needs and start it
+  sign-in   Sign in with a Microsoft account by typing a code on Microsoft's page. Nothing is saved
+```
+
+## What it does
+
+Today, from the command line:
+
+- Lists Mojang's versions and says which of them this build can play.
+- Downloads a version, checks every file, and picks up where a broken download stopped.
+- Fetches the Java that the version needs, so you don't install one.
+- Starts the game with a memory limit of your choice.
+
+Planned, in this order: a window with a Play button, sign-in with a Microsoft account, mods and modpacks, and a server on
+your own computer with a list of who may join. [The overview](corpus/wiki/overview.md) describes the finished launcher,
+and what it leaves out on purpose.
+
+It wants to cost little: one download of each file, and no window while you play.
+
+## Run it locally
+
+You need [rustup](https://rustup.rs), which fetches the right version of Rust by itself.
+
+```bash
+git clone https://github.com/gandolh/prism-rust.git
+cd prism-rust
+cargo run -p prism-rust-cli -- versions
+cargo run -p prism-rust-cli -- launch 1.16.5 --offline Player
+```
+
+`--offline` starts the game without an account, for trying a build. Sign-in has only run against a stand-in for
+Microsoft's servers, because Mojang has to approve a launcher first. Add `--data-dir <folder>` to keep everything in one
+place that you can delete.
+
+The checks are `cargo xtask check`. They need cargo-deny once: `cargo install --locked cargo-deny`.
+
+## Project layout
+
+| Path | What lives there |
+|---|---|
+| `crates/core` | Everything but the screens: versions, downloads, Java, sign-in, starting the game |
+| `crates/cli` | The command-line tool |
+| `crates/app` | The window, still empty |
+| `xtask` | The checks, and the Windows builds |
+| `corpus/` | The project's wiki: decisions, research and the work briefs |
+
+## Prism Launcher is the reference
+
+[Prism Launcher](https://prismlauncher.org) ([source](https://github.com/PrismLauncher/PrismLauncher)) is where the ideas
+come from: an installation is a folder of its own, built from a list of parts. Prism Rust reads its code to learn from
+it, and a file with ported code keeps Prism's copyright notice.
+
+Prism Rust is **not** Prism Launcher. It is not affiliated with, or endorsed by, the Prism Launcher project.
+
+## Docs
+
+- [corpus/index.md](corpus/index.md): the wiki, with every page listed
+- [corpus/wiki/architecture.md](corpus/wiki/architecture.md): how the core, the tool and the window fit together
+- [corpus/wiki/status.md](corpus/wiki/status.md): the order of the work
 
 ## License
 
 GPL-3.0-only, the same license as Prism Launcher. The full text is in [LICENSE](LICENSE).
 
-## Not an official Minecraft product
-
-Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. The game
-files are downloaded from Mojang's servers when a player installs a version; this project never
-redistributes them.
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. The game files are downloaded
+from Mojang's servers when a player installs a version; this project never redistributes them.
