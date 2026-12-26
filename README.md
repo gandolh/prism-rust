@@ -74,6 +74,9 @@ Prism Rust is **not** Prism Launcher. It is not affiliated with, or endorsed by,
 
 ## Docs
 
+- [docs/getting-started.md](docs/getting-started.md): every command, where files go, the checks and Windows builds
+- [docs/architecture.md](docs/architecture.md): from `launch` to a running game, on one screen
+- [docs/README.md](docs/README.md): the index, with the wiki page for each question
 - [corpus/index.md](corpus/index.md): the wiki, with every page listed
 - [corpus/wiki/architecture.md](corpus/wiki/architecture.md): how the core, the tool and the window fit together
 - [corpus/wiki/status.md](corpus/wiki/status.md): the order of the work

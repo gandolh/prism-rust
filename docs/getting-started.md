@@ -1,0 +1,53 @@
+# Getting started
+
+The [main README](../README.md#run-it-locally) has the short version. There is no window yet, so everything here goes
+through the dev CLI.
+
+## Prerequisites
+
+- [rustup](https://rustup.rs). It fetches the pinned toolchain from `rust-toolchain.toml` by itself.
+- A network that reaches Mojang's servers, for anything but `paths` and a second `versions`.
+- For `cargo xtask check` only: `cargo install --locked cargo-deny`, once per machine.
+
+The first build compiles every dependency and takes a few minutes; later ones take seconds.
+
+## The dev CLI
+
+`cargo run -p prism-rust-cli -- <command>`. After a build the program is `target/debug/prism-rust-cli`.
+
+| Command | What it does |
+|---|---|
+| `paths` | Prints where the data folder and its cache are, and what may go wrong there |
+| `versions` | Lists Mojang's releases, newest first, and which this build can play; `--all` adds snapshots and the rest |
+| `install <version>` | Downloads the game files, everything but Java; `--repair` checks them all again |
+| `java <version>` | Downloads the Java that version needs and says where it is |
+| `launch <version> --offline <name>` | Downloads what is missing and starts the game; `--memory <MiB>` and `--game-dir <path>` change how |
+| `sign-in` | Signs in with a Microsoft account by a code typed on Microsoft's page. Nothing is saved |
+
+`-v` prints debug messages, and `--data-dir <path>` keeps everything in one folder of your choice, which is the easy way
+to try things and delete them again.
+
+`sign-in` answers "Sign-in isn't available in this build" unless the build had a Microsoft client ID in
+`PRISM_RUST_MSA_CLIENT_ID`. None is in the repo.
+
+## Where files go
+
+By default the system's data folder for apps, under `prism-rust` on Linux and `PrismRust` on Windows; `paths` prints the
+exact place. A file named `portable.txt` beside the program keeps everything beside it instead.
+
+## Checks
+
+| Command | What it runs |
+|---|---|
+| `cargo xtask check` | rustfmt, clippy, the tests and cargo-deny, stopping at the first failure |
+| `cargo xtask fast` | rustfmt and clippy only |
+| `cargo test -p prism-rust-core` | The core's tests |
+| `cargo test -- --ignored <name>` | One live test, against the real services |
+
+The tests need no network: they read files recorded from Mojang's servers, in `crates/core/tests/fixtures/`.
+`cargo xtask fixtures` records them again. There is no CI, so run the checks by hand.
+
+## Windows
+
+`cargo xtask win <args>` builds for Windows from WSL and runs the dev CLI there. It needs llvm-mingw and one Rust
+target, once: [windows-builds.md](../corpus/wiki/windows-builds.md).
