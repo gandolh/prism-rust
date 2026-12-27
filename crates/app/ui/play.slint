@@ -1,6 +1,6 @@
 import { LineEdit, TextEdit } from "std-widgets.slint";
 import { Look } from "look.slint";
-import { Choice, Picker, TextButton } from "controls.slint";
+import { Choice, Picker, TextButton, Trouble } from "controls.slint";
 
 // What the Play screen shows. The state behind it is Rust's: a callback only says what was asked.
 export global PlayView {
@@ -19,6 +19,12 @@ export global PlayView {
     in property <string> details;
     in property <bool> can-retry;
     in property <bool> asks-for-first;
+    // Empty unless the last game crashed.
+    in property <string> crash-heading;
+    in property <string> crash-advice;
+    in property <bool> has-crash-report;
+    in property <string> not-opened;
+    in property <string> not-opened-file;
     in property <bool> asks-name;
     in property <string> account;
     in-out property <string> player;
@@ -29,6 +35,9 @@ export global PlayView {
     callback choose(string);
     callback add();
     callback rename(string);
+    callback open-crash-report();
+    callback open-output();
+    callback dismiss();
 }
 
 component Problem inherits Rectangle {
@@ -84,6 +93,68 @@ component Problem inherits Rectangle {
             text: PlayView.details;
             read-only: true;
             font-size: 13px;
+        }
+    }
+}
+
+component Crash inherits Rectangle {
+    height: content.preferred-height;
+    border-radius: 10px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+
+    content := VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+
+        VerticalLayout {
+            spacing: 6px;
+
+            Text {
+                text: PlayView.crash-heading;
+                font-size: 18px;
+                color: Look.text;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: PlayView.crash-advice;
+                font-size: 15px;
+                color: Look.text;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+
+            if PlayView.has-crash-report: TextButton {
+                text: "Open crash report";
+                clicked => {
+                    PlayView.open-crash-report();
+                }
+            }
+
+            TextButton {
+                text: "Open game output";
+                clicked => {
+                    PlayView.open-output();
+                }
+            }
+
+            TextButton {
+                text: "Dismiss";
+                clicked => {
+                    PlayView.dismiss();
+                }
+            }
+        }
+
+        if PlayView.not-opened != "": Trouble {
+            words: PlayView.not-opened;
+            details: PlayView.not-opened-file;
         }
     }
 }
@@ -176,7 +247,12 @@ component Hero inherits Rectangle {
         if PlayView.status != "": Status { }
     }
 
-    if PlayView.problem != "": Problem {
+    if PlayView.crash-heading != "": Crash {
+        width: min(560px, parent.width - 48px);
+        y: max(16px, (parent.height - 90px - self.height) / 2);
+    }
+
+    if PlayView.problem != "" && PlayView.crash-heading == "": Problem {
         width: min(560px, parent.width - 48px);
         y: max(16px, (parent.height - 90px - self.height) / 2);
     }

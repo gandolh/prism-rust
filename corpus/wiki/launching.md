@@ -110,7 +110,24 @@ Spawn the runtime's `java` (`javaw.exe` on Windows) with the working directory s
 
 ## Logs and crash detection
 
-The launcher's window is gone while the game runs ([overview.md](overview.md)), so nothing shows the log live: keep reading the pipes into a capped file beside `logs/latest.log`, and show the tail after the game exits. Prism counts any non-zero exit code, or a kill by signal, as a crash. Also look for a `crash-reports/crash-*.txt` newer than the launch, and for `hs_err_pid*.log` in the game folder (a JVM crash, often out of memory). Show the newest such file. Exit codes seen on 2026-12-22: 0 when 26.4.1's window was closed on Windows, 143 after a TERM signal on Linux (Java exits by itself, with a code and not by the signal), 1 when 26.4.1 lost its display.
+The launcher's window is gone while the game runs ([overview.md](overview.md)), so nothing shows the log live: keep reading the pipes into a capped file beside `logs/latest.log`. Prism counts any non-zero exit code, or a kill by signal, as a crash, and stops there. Exit codes seen on 2026-12-22: 0 when 26.4.1's window was closed on Windows, 143 after a TERM signal on Linux (Java exits by itself, with a code and not by the signal), 1 when 26.4.1 lost its display.
+
+After the exit `crates/core/src/launch/crash.rs` reads the last 2 MiB of the output, of the newest `crash-reports/crash-*.txt` and of the newest `hs_err_pid*.log`, Java's own report. Only files from 2 s before the start or later count. The first line that fits is the reason (built 2026-12-27; no real crash has gone through it yet):
+
+| What was found | Reason |
+|---|---|
+| exit code 0 and no new crash report | a normal end |
+| `java.lang.OutOfMemoryError` in any of the three, or a Java report that opens with "There is insufficient memory for the Java Runtime Environment" | out of memory |
+| "Could not reserve enough space for" or "Invalid maximum heap size" in the output | the heap asked for is too large |
+| killed by signal 9 | the system stopped it, most often for memory |
+| a Java report | Java crashed; in the graphics driver when the module in the brackets under "Problematic frame:" is one (`nvoglv`, `atio6axx`, `libnvidia` and others) |
+| a mod named in the crash report | that mod |
+| anything else | a crash, with a hint at mods when `mods/` holds a jar |
+
+How a crash report names a mod, read in the sources on 2026-12-27:
+
+- **Forge** (`CrashReportAnalyser.java`, the same in 1.20.1 and 26.4) writes a line into every report: `Suspected Mods: NONE`, or `Suspected Mod: ` for one and `Suspected Mods: ` for more, with nothing after it. Each mod has a line under it, `<tab>Name (id), Version: 1.0`, and its issue tracker and the place in its code two tabs deep.
+- **NeoForge** has no such line: that class isn't in its 1.20.2 and 26.4 branches. A mod that fails to load gets a section of its own, titled `-- Mod loading issue for: <id> --` (26.4) or `-- MOD <id> --` (1.20.2). A mod that crashes the running game is named only by its classes in the stack trace, so the reason is the plain one with the hint at mods.
 
 ## Reaching the title screen
 

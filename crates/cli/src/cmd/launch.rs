@@ -7,7 +7,8 @@ use prism_rust_core::build_info::{BuildInfo, user_agent};
 use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::InstallationStore;
-use prism_rust_core::launch::{GameExit, LaunchProfile, PlayRequest, RunningGame, Source, play};
+use prism_rust_core::launch::crash::{Reason, Verdict};
+use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, Source, play};
 use prism_rust_core::lock::DataLock;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::settings::Settings;
@@ -93,10 +94,10 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
     let game = job.wait().await?;
     println!("Minecraft {version} started (pid {}).", game.pid);
 
-    let exit = match args.stop_after {
+    let ended = match args.stop_after {
         None => game.wait().await,
         Some(seconds) => tokio::select! {
-            exit = game.wait() => exit,
+            ended = game.wait() => ended,
             () = sleep(Duration::from_secs(seconds)) => {
                 stop(&game).await?;
                 println!("Stopped the game after {seconds} seconds, as asked.");
@@ -104,22 +105,25 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
             }
         },
     };
-    println!("{}", ended(exit, &game));
-    if exit.is_normal() {
+    println!("{}", ending(&ended));
+    if ended.reason == Reason::Normal {
         Ok(())
     } else {
         Err(Told.into())
     }
 }
 
-fn ended(exit: GameExit, game: &RunningGame) -> String {
-    if exit.is_normal() {
-        return "The game closed normally.".to_owned();
+fn ending(verdict: &Verdict) -> String {
+    let what = verdict.reason.sentence();
+    if verdict.reason == Reason::Normal {
+        return what;
     }
+    let report = verdict.crash_file.as_ref();
+    let report = report.map(|file| format!(" Crash report: {}.", file.display()));
     format!(
-        "The game stopped with an error (exit code {}). Its output is in {}.",
-        exit.code(),
-        game.output_path.display()
+        "The game stopped: {what}{} Output: {}.",
+        report.unwrap_or_default(),
+        verdict.output_file.display()
     )
 }
 
@@ -183,8 +187,8 @@ async fn stop(game: &RunningGame) -> anyhow::Result<()> {
         let status = command.status().await;
         let status = status.with_context(|| format!("asking process {} to close", game.pid))?;
         tracing::info!("asked the game to close (by force: {by_force}): {status}");
-        if let Ok(exit) = timeout(TIME_TO_CLOSE, game.wait()).await {
-            tracing::info!("the game closed: {exit:?}");
+        if let Ok(ended) = timeout(TIME_TO_CLOSE, game.wait()).await {
+            tracing::info!("the game closed: {:?}", ended.exit);
             return Ok(());
         }
     }
@@ -206,4 +210,31 @@ fn end_command(pid: u32, by_force: bool) -> Command {
         command.args([if by_force { "-KILL" } else { "-TERM" }, &pid]);
     }
     command
+}
+
+#[cfg(test)]
+mod tests {
+    use prism_rust_core::launch::GameExit;
+
+    use super::*;
+
+    #[test]
+    fn the_last_line_names_the_files_there_are() {
+        let mut verdict = Verdict {
+            reason: Reason::OutOfMemory,
+            exit: GameExit::Code(1),
+            crash_file: Some(PathBuf::from("crash-1.txt")),
+            output_file: PathBuf::from("output.log"),
+        };
+        assert_eq!(
+            ending(&verdict),
+            "The game stopped: The game ran out of memory. Crash report: crash-1.txt. \
+             Output: output.log."
+        );
+        verdict.crash_file = None;
+        let line = "The game stopped: The game ran out of memory. Output: output.log.";
+        assert_eq!(ending(&verdict), line);
+        verdict.reason = Reason::Normal;
+        assert_eq!(ending(&verdict), "The game closed normally.");
+    }
 }

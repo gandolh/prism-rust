@@ -5,7 +5,7 @@ use std::path::Path;
 
 use prism_rust_core::error::Error;
 use prism_rust_core::installation::Unusable;
-use prism_rust_core::launch::GameExit;
+use prism_rust_core::launch::crash::Reason;
 use prism_rust_core::task::{Progress, Stage};
 use tokio::task::JoinError;
 
@@ -134,6 +134,38 @@ pub fn folder_not_opened(folder: &Path) -> Failure {
     }
 }
 
+pub fn file_not_opened(file: &Path) -> Failure {
+    Failure {
+        words: "Couldn't open the file. It is here:".to_owned(),
+        details: file.display().to_string(),
+    }
+}
+
+/// What to do after such an end. `None` when it was the player's own.
+pub fn after_a_crash(reason: &Reason) -> Option<&'static str> {
+    Some(match reason {
+        Reason::Normal => return None,
+        Reason::OutOfMemory => {
+            "Give this installation more memory in Installations, or remove some mods."
+        }
+        Reason::MemoryTooLarge => "Lower this installation's memory and try again.",
+        Reason::StoppedBySystem => "Close other programs, or lower this installation's memory.",
+        Reason::ModCrashed { .. } => "Remove or update it, then try again.",
+        Reason::JavaCrashed {
+            graphics_driver: true,
+        } => "Update your graphics driver, then try again.",
+        Reason::JavaCrashed {
+            graphics_driver: false,
+        } => "Try again. If it keeps happening, open the crash report.",
+        Reason::GameCrashed { has_mods: true } => {
+            "A mod may be the cause: remove the last one you added and try again."
+        }
+        Reason::GameCrashed { has_mods: false } => {
+            "Open the crash report to see why, then try again."
+        }
+    })
+}
+
 /// 1234567 as "1,234,567".
 fn grouped(number: u64) -> String {
     let digits = number.to_string();
@@ -145,17 +177,6 @@ fn grouped(number: u64) -> String {
         text.push(digit);
     }
     text
-}
-
-pub fn ended(exit: GameExit, output: &Path) -> String {
-    if exit.is_normal() {
-        return "The game closed normally.".to_owned();
-    }
-    format!(
-        "The game stopped with an error (exit code {}). Its output is in {}.",
-        exit.code(),
-        output.display()
-    )
 }
 
 /// The version and what kind of build it is: the line `--version` prints, and About's.
@@ -244,16 +265,59 @@ mod tests {
         );
     }
 
+    /// What happened, then what to do, in the words the player reads.
     #[test]
-    fn an_exit_code_that_is_not_zero_names_the_output_file() {
-        let output = Path::new("launcher-output.log");
-        assert_eq!(
-            ended(GameExit::Code(0), output),
-            "The game closed normally."
-        );
-        assert_eq!(
-            ended(GameExit::Signal(15), output),
-            "The game stopped with an error (exit code 143). Its output is in launcher-output.log."
-        );
+    fn every_end_but_a_normal_one_says_what_to_do() {
+        let words = |reason: Reason| match after_a_crash(&reason) {
+            Some(advice) => format!("{} {advice}", reason.sentence()),
+            None => reason.sentence(),
+        };
+        let mods = vec!["Lamps & Lights".to_owned(), "Wires".to_owned()];
+        for (reason, expected) in [
+            (Reason::Normal, "The game closed normally."),
+            (
+                Reason::OutOfMemory,
+                "The game ran out of memory. Give this installation more memory in Installations, \
+                 or remove some mods.",
+            ),
+            (
+                Reason::MemoryTooLarge,
+                "The computer couldn't give the game the memory it asked for. Lower this \
+                 installation's memory and try again.",
+            ),
+            (
+                Reason::StoppedBySystem,
+                "The system stopped the game, most often because the computer ran out of memory. \
+                 Close other programs, or lower this installation's memory.",
+            ),
+            (
+                Reason::ModCrashed { mods },
+                "A mod crashed the game: Lamps & Lights, Wires. Remove or update it, then try again.",
+            ),
+            (
+                Reason::JavaCrashed {
+                    graphics_driver: true,
+                },
+                "Java crashed inside the graphics driver. Update your graphics driver, then try \
+                 again.",
+            ),
+            (
+                Reason::JavaCrashed {
+                    graphics_driver: false,
+                },
+                "Java itself crashed. Try again. If it keeps happening, open the crash report.",
+            ),
+            (
+                Reason::GameCrashed { has_mods: true },
+                "The game crashed. A mod may be the cause: remove the last one you added and try \
+                 again.",
+            ),
+            (
+                Reason::GameCrashed { has_mods: false },
+                "The game crashed. Open the crash report to see why, then try again.",
+            ),
+        ] {
+            assert_eq!(words(reason), expected);
+        }
     }
 }

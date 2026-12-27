@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use std::{env, fs};
 
 use prism_rust_core::launch::args::LaunchCommand;
+use prism_rust_core::launch::crash::Reason;
 use prism_rust_core::launch::{GameExit, process};
 
 fn read(path: impl AsRef<Path>) -> String {
@@ -48,13 +49,14 @@ async fn an_exit_is_noticed_while_a_child_of_the_game_holds_its_output() {
     let game = process::start(&shell(script, folder.path()), natives.clone(), output, None)
         .await
         .unwrap();
-    let exit = game.wait().await;
+    let ended = game.wait().await;
     assert!(
         started.elapsed() < Duration::from_secs(15),
         "waited for `sleep`"
     );
-    assert_eq!(exit, GameExit::Code(3));
-    assert_eq!(game.wait().await, exit, "asked again");
+    assert_eq!(ended.exit, GameExit::Code(3));
+    assert_eq!(ended.reason, Reason::GameCrashed { has_mods: false });
+    assert_eq!(game.wait().await, ended, "asked again");
     assert!(!natives.exists());
 
     let printed = read(&game.output_path);
@@ -83,10 +85,34 @@ async fn a_game_that_a_signal_ended_says_which() {
     let game = process::start(&command, natives, folder.path().join("out.log"), None)
         .await
         .unwrap();
-    let exit = game.wait().await;
-    assert_eq!(exit, GameExit::Signal(9));
-    assert!(!exit.is_normal());
-    assert_eq!(exit.code(), 137);
+    let ended = game.wait().await;
+    assert_eq!(ended.exit, GameExit::Signal(9));
+    assert_eq!(ended.reason, Reason::StoppedBySystem);
+}
+
+/// The report's time is far ahead, so that a clock that is set back can't make it an old one.
+#[tokio::test]
+async fn why_the_game_crashed_comes_from_its_folder_and_its_last_words() {
+    let folder = tempfile::tempdir().unwrap();
+    let natives = folder.path().join("natives");
+    fs::create_dir(&natives).unwrap();
+    let script = r#"
+        mkdir crash-reports
+        echo '---- Minecraft Crash Report ----' > crash-reports/crash-now-client.txt
+        touch -t 210001010000 crash-reports/crash-now-client.txt
+        printf 'java.lang.OutOfMemoryError: Java heap space' >&2
+        exit 1"#;
+    let output = folder.path().join("out.log");
+    let game = process::start(&shell(script, folder.path()), natives, output.clone(), None)
+        .await
+        .unwrap();
+    let ended = game.wait().await;
+    assert_eq!(ended.reason, Reason::OutOfMemory);
+    let report = folder.path().join("crash-reports/crash-now-client.txt");
+    assert_eq!(
+        (ended.crash_file, ended.output_file),
+        (Some(report), output)
+    );
 }
 
 /// From nothing on disk to a running game and its end, with a local server in Mojang's place.
@@ -250,7 +276,7 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
         };
         let job = play(request, &paths, &client, &Handle::current());
         let game = job.wait().await.unwrap();
-        assert!(game.wait().await.is_normal());
+        assert_eq!(game.wait().await.reason, Reason::Normal);
 
         let shown = |path: PathBuf| path.display().to_string();
         let libraries = shown(paths.libraries().join("a.jar"));
@@ -319,7 +345,7 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
 
         let game_dir = store.game_folder(&made.id);
         fs::write(game_dir.join("stop"), "").unwrap();
-        assert!(game.wait().await.is_normal());
+        assert_eq!(game.wait().await.reason, Reason::Normal);
         assert!(!is_running(&made.id));
         assert!(
             read(game_dir.join("args.txt"))

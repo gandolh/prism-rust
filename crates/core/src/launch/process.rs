@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, watch};
@@ -10,6 +10,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 
 use super::args::LaunchCommand;
+use super::crash::{Reason, Verdict, diagnose};
 use super::game_log::{self, FILE_CAP, OutputFile};
 use super::{RunningMark, blocking};
 use crate::error::Error;
@@ -38,14 +39,6 @@ impl GameExit {
     pub fn is_normal(self) -> bool {
         self == Self::Code(0)
     }
-
-    /// The number a player is shown. A signal counts as in a shell, 128 and its number.
-    pub fn code(self) -> i32 {
-        match self {
-            Self::Code(code) => code,
-            Self::Signal(signal) => 128 + signal,
-        }
-    }
 }
 
 impl From<ExitStatus> for GameExit {
@@ -65,19 +58,19 @@ pub struct RunningGame {
     pub pid: u32,
     /// What the game prints, as plain lines.
     pub output_path: PathBuf,
-    exit: watch::Receiver<Option<GameExit>>,
+    verdict: watch::Receiver<Option<Verdict>>,
 }
 
 impl RunningGame {
-    /// Returns when the game has ended, its output is on disk and its natives folder is gone. Can be
-    /// asked again.
-    pub async fn wait(&self) -> GameExit {
-        let mut exit = self.exit.clone();
-        let ended = exit.wait_for(Option::is_some).await;
+    /// Returns when the game has ended, its output is on disk and its natives folder is gone, with how
+    /// it ended and why. Can be asked again.
+    pub async fn wait(&self) -> Verdict {
+        let mut verdict = self.verdict.clone();
+        let ended = verdict.wait_for(Option::is_some).await;
         ended
             .ok()
-            .and_then(|exit| *exit)
-            .unwrap_or(GameExit::Code(UNKNOWN_CODE))
+            .and_then(|verdict| verdict.clone())
+            .unwrap_or_else(|| unexplained(GameExit::Code(UNKNOWN_CODE), self.output_path.clone()))
     }
 }
 
@@ -104,6 +97,7 @@ pub async fn start(
     }
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
+    let started_at = SystemTime::now();
     let mut child = command
         .spawn()
         .map_err(|err| Error::io(&launch.program, err))?;
@@ -120,17 +114,35 @@ pub async fn start(
     }
     let writer = tokio::spawn(game_log::write(waiting, output));
 
-    let (exit, reader) = watch::channel(None);
+    let (verdict, reader) = watch::channel(None);
+    let (game_folder, output) = (launch.cwd.clone(), output_path.clone());
     tokio::spawn(async move {
-        let ended = see_out(child, readers, stop, writer, natives).await;
+        let exit = see_out(child, readers, stop, writer, natives).await;
+        let output_file = output.clone();
+        let look = move || Ok(diagnose(&game_folder, started_at, exit, output_file));
+        let ended = blocking(look).await;
         drop(mark);
-        exit.send_replace(Some(ended));
+        verdict.send_replace(Some(ended.unwrap_or_else(|_| unexplained(exit, output))));
     });
     Ok(RunningGame {
         pid,
         output_path,
-        exit: reader,
+        verdict: reader,
     })
+}
+
+/// For an end whose files nobody could look at.
+fn unexplained(exit: GameExit, output_file: PathBuf) -> Verdict {
+    Verdict {
+        reason: if exit.is_normal() {
+            Reason::Normal
+        } else {
+            Reason::GameCrashed { has_mods: false }
+        },
+        exit,
+        crash_file: None,
+        output_file,
+    }
 }
 
 /// Waits for the process itself. The end of its output says nothing: a program it started may hold

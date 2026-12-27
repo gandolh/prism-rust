@@ -1,0 +1,22 @@
+# Hand-written for the tests, in the shape Forge 1.20.1 gives a report that suspects two mods.
+---- Minecraft Crash Report ----
+// Who set us up the TNT?
+
+Time: 2026-12-27 20:15:04
+Description: Ticking entity
+
+java.lang.IllegalStateException: no such block
+	at com.example.lamps.LampBlock.tick(LampBlock.java:17)
+Suspected Mods: 
+	Lamps & Lights (lamps), Version: 1.4.2
+		Issue tracker URL: https://example.com/lamps/issues
+		at TRANSFORMER/lamps@1.4.2/com.example.lamps.LampBlock.tick(LampBlock.java:17)
+
+	Wires (wires), Version: 0.9
+		at TRANSFORMER/wires@0.9/com.example.wires.Wire.pull(Wire.java:8)
+Stacktrace:
+	at com.example.lamps.LampBlock.tick(LampBlock.java:17)
+
+-- System Details --
+Details:
+	Minecraft Version: 1.20.1

@@ -1,0 +1,15 @@
+# Hand-written for the tests, in the shape of a vanilla crash report.
+---- Minecraft Crash Report ----
+// Oh - I know what I did wrong!
+
+Time: 2026-12-27 20:15:04
+Description: Rendering overlay
+
+java.lang.NullPointerException: Cannot invoke "Object.hashCode()" because "key" is null
+	at net.minecraft.client.renderer.Example.render(Example.java:42)
+	at net.minecraft.client.main.Main.main(Main.java:215)
+
+-- System Details --
+Details:
+	Minecraft Version: 1.20.1
+	Java Version: 17.0.8, Microsoft

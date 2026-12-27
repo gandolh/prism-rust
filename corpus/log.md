@@ -195,3 +195,12 @@ the dev CLI has `installation` and `launch --installation`, and one bad key in `
 The memory rule changed: the version's own list always stays, a chosen size is added after it, and a version without a list
 gets Prism's 4 GB or two thirds of a small computer ([launching.md](wiki/launching.md)). No game was started and the 6 or 16
 downloads weren't measured, because the owner dropped those runs; 6 stays. Next: brief 11.
+
+## [2026-12-27] done | Brief 11: the launcher says why the game crashed
+
+After the exit core reads the crash report, Java's own report and the end of the game's output, picks one reason
+([launching.md](wiki/launching.md), "Logs and crash detection") and hands it out with the files worth opening. The Play
+screen shows it with what to do and a button for each file; the dev CLI prints it. The sources corrected the plan: Forge
+writes "Suspected Mods: NONE" into every report without a suspect, and NeoForge has no such line at all. The runs with a
+heap that is too small were dropped with the measuring, so the first real crash is still to come. That ends milestone 2.
+Next: brief 14.

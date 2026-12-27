@@ -357,6 +357,17 @@ impl App {
                 installation,
                 profile,
             } => self.start_game(installation, profile),
+            Effect::OpenFile(file) => {
+                let messages = self.messages.clone();
+                self.runtime.spawn_blocking(move || {
+                    // A file that is gone would be the opened program's to complain about.
+                    let there = std::fs::metadata(&file);
+                    if let Err(err) = there.and_then(|_| open::that_detached(&file)) {
+                        tracing::warn!("{} couldn't be opened: {err}", file.display());
+                        let _ = messages.send(Message::Play(Event::NotOpened(file)));
+                    }
+                });
+            }
             Effect::CancelJob => {
                 if let Some(job) = &*self.job.borrow() {
                     job.cancel();
@@ -585,6 +596,12 @@ impl App {
         let to = sender();
         view.on_rename(move |name| to(Event::Rename(name.into())));
         let to = sender();
+        view.on_open_crash_report(move || to(Event::OpenCrashReport));
+        let to = sender();
+        view.on_open_output(move || to(Event::OpenOutput));
+        let to = sender();
+        view.on_dismiss(move || to(Event::Dismiss));
+        let to = sender();
         window.window().on_close_requested(move || {
             to(Event::Close);
             CloseRequestResponse::HideWindow
@@ -676,6 +693,15 @@ impl App {
         let (words, details) = parts(screen.problem().as_ref());
         view.set_problem(words);
         view.set_details(details);
+        let crash = screen.crash();
+        let not_opened = crash.as_ref().and_then(|crash| crash.not_opened);
+        let (words, file) = parts(not_opened);
+        view.set_not_opened(words);
+        view.set_not_opened_file(file);
+        view.set_has_crash_report(crash.as_ref().is_some_and(|crash| crash.has_report));
+        view.set_crash_advice(crash.as_ref().map_or("", |crash| crash.advice).into());
+        let heading = crash.map(|crash| crash.heading);
+        view.set_crash_heading(heading.unwrap_or_default().into());
     }
 
     /// The form's name, on its own: while the player types, the field knows better.
@@ -835,12 +861,9 @@ async fn watch_game(
     };
     tracing::info!("the game runs as process {}", game.pid);
     send(Event::Started);
-    let exit = game.wait().await;
-    tracing::info!("the game ended: {exit:?}");
-    send(Event::Exited {
-        exit,
-        output: game.output_path,
-    });
+    let verdict = game.wait().await;
+    tracing::info!("why the game ended: {:?}", verdict.reason);
+    send(Event::Exited(verdict));
 }
 
 fn failed(err: &Error, logs: &Path) -> Failure {

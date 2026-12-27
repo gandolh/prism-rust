@@ -1,0 +1,5 @@
+(Hand-written for the tests: the end of a game that ran out of its heap.)
+[Render thread/INFO]: Setting user: Steve
+[Worker-Main-3/ERROR]: Caught exception in thread Thread[Worker-Main-3,5,main]
+java.lang.OutOfMemoryError: Java heap space
+	at java.util.Arrays.copyOf(Arrays.java:3537)

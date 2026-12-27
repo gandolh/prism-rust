@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use prism_rust_core::error::ErrorKind;
 use prism_rust_core::installation::{Entry, Installation};
-use prism_rust_core::launch::{GameExit, LaunchProfile};
+use prism_rust_core::launch::LaunchProfile;
+use prism_rust_core::launch::crash::{Reason, Verdict};
 use prism_rust_core::task::{Progress, Stage};
 
 use super::Choice;
@@ -20,6 +21,9 @@ pub enum Event {
     /// An installation, by its id.
     Choose(String),
     Rename(String),
+    OpenCrashReport,
+    OpenOutput,
+    Dismiss,
     Close,
     // From the workers.
     /// What is on disk now.
@@ -31,10 +35,9 @@ pub enum Event {
     /// The job ended because it was cancelled.
     Stopped,
     Failed(Failure),
-    Exited {
-        exit: GameExit,
-        output: PathBuf,
-    },
+    Exited(Verdict),
+    /// The system has nothing that opens this file.
+    NotOpened(PathBuf),
 }
 
 /// What the caller has to do, in order.
@@ -50,6 +53,7 @@ pub enum Effect {
         installation: Installation,
         profile: LaunchProfile,
     },
+    OpenFile(PathBuf),
     CancelJob,
     CloseWindow,
     OpenWindow,
@@ -85,6 +89,9 @@ pub struct PlayScreen {
     autoplay: Option<String>,
     status: String,
     problem: Option<Failure>,
+    /// How the last game ended, until the player has read it.
+    crash: Option<Verdict>,
+    not_opened: Option<Failure>,
     /// The player closed the window while a job ran: quit when the job, or its game, has ended.
     closing: bool,
 }
@@ -103,6 +110,8 @@ impl PlayScreen {
             autoplay,
             status: String::new(),
             problem: None,
+            crash: None,
+            not_opened: None,
             closing: false,
         }
     }
@@ -164,8 +173,25 @@ impl PlayScreen {
                 self.problem = Some(failure);
                 return self.ready_again();
             }
-            Event::Exited { exit, output } => {
-                self.status = messages::ended(exit, &output);
+            Event::OpenCrashReport => {
+                let file = self
+                    .crash
+                    .as_ref()
+                    .and_then(|crash| crash.crash_file.clone());
+                return self.open_file(file);
+            }
+            Event::OpenOutput => {
+                let file = self.crash.as_ref().map(|crash| crash.output_file.clone());
+                return self.open_file(file);
+            }
+            Event::NotOpened(file) => self.not_opened = Some(messages::file_not_opened(&file)),
+            Event::Dismiss => self.forget_the_crash(),
+            Event::Exited(verdict) => {
+                if verdict.reason == Reason::Normal {
+                    self.status = verdict.reason.sentence();
+                } else {
+                    self.crash = Some(verdict);
+                }
                 let mut effects = self.ready_again();
                 if effects.is_empty() {
                     effects.push(Effect::OpenWindow);
@@ -219,11 +245,22 @@ impl PlayScreen {
         }
     }
 
+    fn open_file(&mut self, file: Option<PathBuf>) -> Vec<Effect> {
+        self.not_opened = None;
+        file.map(Effect::OpenFile).into_iter().collect()
+    }
+
+    fn forget_the_crash(&mut self) {
+        self.crash = None;
+        self.not_opened = None;
+    }
+
     fn play(&mut self) -> Vec<Effect> {
         let Some(installation) = self.chosen().cloned() else {
             return Vec::new();
         };
         self.status.clear();
+        self.forget_the_crash();
         match self.profile() {
             Ok(profile) => {
                 self.problem = None;
@@ -414,10 +451,30 @@ impl PlayScreen {
         })
     }
 
+    /// What to say about a game that didn't end by itself.
+    pub fn crash(&self) -> Option<CrashPanel<'_>> {
+        let crash = self.crash.as_ref()?;
+        Some(CrashPanel {
+            heading: crash.reason.sentence(),
+            advice: messages::after_a_crash(&crash.reason)?,
+            has_report: crash.crash_file.is_some(),
+            not_opened: self.not_opened.as_ref(),
+        })
+    }
+
     /// What `--autoplay` named, while it still waits for the installations.
     pub fn waiting_autoplay(&self) -> Option<&str> {
         self.autoplay.as_deref()
     }
+}
+
+/// Shown on the picture when the window comes back.
+pub struct CrashPanel<'a> {
+    pub heading: String,
+    pub advice: &'static str,
+    /// Whether there is one to open. The game's output always is.
+    pub has_report: bool,
+    pub not_opened: Option<&'a Failure>,
 }
 
 #[cfg(test)]
@@ -592,6 +649,8 @@ mod tests {
 
     #[cfg(feature = "dev-offline")]
     mod dev_offline {
+        use prism_rust_core::launch::GameExit;
+
         use super::*;
 
         /// Of the installation at this place in the list.
@@ -613,11 +672,17 @@ mod tests {
             screen
         }
 
-        fn exited(code: i32) -> Event {
-            Event::Exited {
-                exit: GameExit::Code(code),
-                output: PathBuf::from("output.log"),
-            }
+        fn closed() -> Event {
+            crashed(Reason::Normal, None)
+        }
+
+        fn crashed(reason: Reason, report: Option<&str>) -> Event {
+            Event::Exited(Verdict {
+                reason,
+                exit: GameExit::Code(1),
+                crash_file: report.map(PathBuf::from),
+                output_file: PathBuf::from("output.log"),
+            })
         }
 
         #[test]
@@ -664,17 +729,56 @@ mod tests {
             let mut screen = working();
             assert_eq!(screen.handle(Event::Started), [Effect::CloseWindow]);
             assert!(!screen.can_play());
-            assert_eq!(screen.handle(exited(0)), [Effect::OpenWindow]);
+            assert_eq!(screen.handle(closed()), [Effect::OpenWindow]);
             assert_eq!(screen.status(), "The game closed normally.");
             assert!(screen.can_play());
 
+            assert!(screen.crash().is_none());
+        }
+
+        #[test]
+        fn a_crash_stays_until_it_is_dismissed_or_play_is_pressed() {
+            let mut screen = working();
+            for hides_it in [Event::Dismiss, Event::Play] {
+                screen.handle(Event::Started);
+                let crash = crashed(Reason::OutOfMemory, Some("crash.txt"));
+                assert_eq!(screen.handle(crash), [Effect::OpenWindow]);
+                assert_eq!((screen.status(), screen.problem()), (String::new(), None));
+                let panel = screen.crash().unwrap();
+                assert_eq!(panel.heading, "The game ran out of memory.");
+                assert!(
+                    panel
+                        .advice
+                        .starts_with("Give this installation more memory")
+                );
+                assert!(panel.has_report && screen.can_play());
+                screen.handle(hides_it);
+                assert!(screen.crash().is_none());
+                screen.handle(Event::Play);
+            }
+        }
+
+        #[test]
+        fn the_files_a_crash_left_are_opened_or_named() {
+            let mut screen = working();
+            assert_eq!(screen.handle(Event::OpenOutput), [], "no crash yet");
+            screen.handle(Event::Started);
+            screen.handle(crashed(Reason::StoppedBySystem, None));
+            assert!(!screen.crash().unwrap().has_report);
+            assert_eq!(screen.handle(Event::OpenCrashReport), []);
+
             screen.handle(Event::Play);
             screen.handle(Event::Started);
-            assert_eq!(screen.handle(exited(1)), [Effect::OpenWindow]);
-            assert_eq!(
-                screen.status(),
-                "The game stopped with an error (exit code 1). Its output is in output.log."
-            );
+            screen.handle(crashed(Reason::OutOfMemory, Some("crash.txt")));
+            let open = |file: &str| [Effect::OpenFile(PathBuf::from(file))];
+            assert_eq!(screen.handle(Event::OpenCrashReport), open("crash.txt"));
+            assert_eq!(screen.handle(Event::OpenOutput), open("output.log"));
+            screen.handle(Event::NotOpened(PathBuf::from("output.log")));
+            let not_opened = screen.crash().unwrap().not_opened.cloned().unwrap();
+            assert_eq!(not_opened.words, "Couldn't open the file. It is here:");
+            assert_eq!(not_opened.details, "output.log");
+            screen.handle(Event::OpenCrashReport);
+            assert!(screen.crash().unwrap().not_opened.is_none());
         }
 
         #[test]
@@ -718,7 +822,7 @@ mod tests {
             let mut screen = working();
             screen.handle(Event::Close);
             assert_eq!(screen.handle(Event::Started), []);
-            assert_eq!(screen.handle(exited(0)), [Effect::Quit]);
+            assert_eq!(screen.handle(closed()), [Effect::Quit]);
         }
 
         #[test]

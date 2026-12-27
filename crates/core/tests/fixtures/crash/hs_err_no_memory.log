@@ -1,0 +1,7 @@
+# Hand-written for the tests, in the shape of Java's report when the system refuses it memory.
+#
+# There is insufficient memory for the Java Runtime Environment to continue.
+# Native memory allocation (mmap) failed to map 268435456 bytes for G1 virtual space
+# Possible reasons:
+#   The system is out of physical RAM or swap space
+#

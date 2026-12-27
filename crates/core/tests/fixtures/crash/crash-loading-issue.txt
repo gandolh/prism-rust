@@ -1,0 +1,21 @@
+# Hand-written for the tests, in the shape NeoForge gives a report about mods that don't load.
+---- Minecraft Crash Report ----
+// Don't be sad, have a hug! <3
+
+Time: 2026-12-27 20:15:04
+Description: Mod loading failures have occurred; consult the issue messages for more details
+
+net.neoforged.neoforge.logging.CrashReportExtender$ModLoadingCrashException: Mod loading has failed
+
+-- Mod loading issue for: lamps --
+Details:
+	Mod file: <No mod information provided>
+	Failure message: Mod lamps requires wires 1.0 or above
+		Currently, wires is not installed
+	Mod version: 1.4.2
+Stacktrace:
+	at com.example.lamps.Lamps.<init>(Lamps.java:9)
+
+-- System Details --
+Details:
+	Minecraft Version: 26.4.1

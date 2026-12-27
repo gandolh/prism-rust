@@ -110,3 +110,45 @@ Other core modules, other screens, `xtask/`, `deny.toml`, `LICENSE`, `README.md`
   their desktop.
 - On the Windows PC, start the tiny-heap installation from a dev build, read the panel, press both buttons,
   and say whether the words help.
+
+## Outcome (2026-12-27)
+
+**The launcher says why the game crashed and what to do. No real crash has gone through it yet.** When the game ends, core
+reads what it left behind and gives one reason. The Play screen shows it when the window comes back, with "Open crash report",
+"Open game output" and "Dismiss"; the dev CLI prints it with both paths. The owner dropped the measuring on 2026-12-27: "just
+skip the measuring, assume that it's decent and that we should optimize as much as we can". This brief's order took that to
+cover every run that opens a window or starts the game. The panel was drawn into memory and looked at, at 1280 x 720 and
+960 x 600.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes |
+| Linux, WSLg: the tiny heap on 1.20.1 ends in `OutOfMemory` | **not run,** so there is no exit code and no matched line to quote. In a test a script in the game's place writes a crash report, prints `java.lang.OutOfMemoryError: Java heap space` without a line end and exits with 1: the verdict is `OutOfMemory`, with both paths |
+| Windows: the same launch, and a normal one closed by `taskkill` | **not run.** The app writes `why the game ended: <reason>` into its log for whoever does it |
+| The corpus lint passes | yes |
+
+**What the sources say about suspected mods,** checked on 2026-12-27 as the brief asked. Its sixth rule was half right:
+
+- Forge (1.20.1 and 26.4 alike) writes the line into every report. Without a suspect it is `Suspected Mods: NONE`, so the rule
+  as written would have said "A mod crashed the game: NONE." With suspects the names are on the lines under it.
+- NeoForge has no such line. It names a mod only when mods fail to load, in the title of a section. That title is read
+  too, Forge's older form of it included.
+
+The formats are in [launching.md](../../wiki/launching.md), "Logs and crash detection".
+
+**Decided here, where the brief was silent:**
+
+- The file behind "Open crash report" is Java's own report when Java crashed, and the game's in every other case.
+- A driver is looked for in the brackets of the problematic frame, where native modules stand. A frame of Java code has an
+  address there, so a class of the Iris mod isn't taken for the `iris` driver.
+- `--memory` for the app wasn't added: `installation create --memory 64` does it since brief 10.
+- What happened is said by core's `Reason::sentence()`, for both programs; what to do about it is in the app's `messages.rs`.
+
+**Files beside the brief's list:** `crates/core/src/launch/process.rs`, where `RunningGame::wait()` lives, and
+`crates/core/tests/launch.rs`. `GameExit::code()` is gone, since nothing shows the number any more.
+
+**The first real crash** will tell whether a 64 MB heap ends in an `OutOfMemoryError` at all, and whether Java and the
+drivers word their reports as the hand-written fixtures do.
+
+**Owner step:** in the Windows dev folder run `prism-rust-cli.exe installation create "Tiny" --version 1.20.1 --memory 64`,
+then play "Tiny" from `prism-rust.exe`, read the panel, press both buttons, and say whether the words help.

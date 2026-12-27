@@ -813,6 +813,7 @@ fn without_an_account_play_says_to_sign_in() {
 #[cfg(feature = "dev-offline")]
 mod dev_offline {
     use prism_rust_core::launch::GameExit;
+    use prism_rust_core::launch::crash::{Reason, Verdict};
     use prism_rust_core::task::{Progress, Stage, spawn_job};
 
     use super::*;
@@ -912,24 +913,67 @@ mod dev_offline {
         let first = desk.screen.windows.borrow()[0].clone();
         assert_eq!(Rc::strong_count(&first), 2);
 
-        desk.app.receive(Message::Play(Event::Exited {
-            exit: GameExit::Signal(15),
-            output: PathBuf::from("logs/launcher-output.log"),
-        }));
+        desk.app.receive(Message::Play(Event::Exited(Verdict {
+            reason: Reason::Normal,
+            exit: GameExit::Code(0),
+            crash_file: None,
+            output_file: PathBuf::from("logs/launcher-output.log"),
+        })));
         assert_eq!(desk.screen.windows.borrow().len(), 2);
         while !matches!(desk.receive(), Message::Hero(_)) {}
         desk.screen.picture("exited");
-        assert_eq!(
-            desk.view(|view| view.get_status()),
-            "The game stopped with an error (exit code 143). Its output is in \
-             logs/launcher-output.log."
-        );
+        let status = desk.view(|view| view.get_status());
+        assert_eq!(status, "The game closed normally.");
+        assert_eq!(desk.view(|view| view.get_crash_heading()), "");
         // On the Play screen, with everything as it was.
         assert!(desk.control_of("Play", AccessibleRole::Button).is_valid());
         assert_eq!(desk.view(|view| view.get_picker_text()), "Old world");
         assert_eq!(desk.view(|view| view.get_player()), "Player");
         assert!(desk.view(|view| view.get_can_play()));
         assert_eq!(desk.form(|form| form.get_name()), "Old world");
+    }
+
+    #[test]
+    fn a_crash_is_told_when_the_window_comes_back() {
+        crash_and_come_back(1280, 720, "crash");
+    }
+
+    #[test]
+    fn a_crash_is_told_in_the_smallest_window() {
+        crash_and_come_back(960, 600, "crash-small");
+    }
+
+    /// Neither file is there, so nothing is opened, and the panel says where they should be.
+    fn crash_and_come_back(width: u32, height: u32, name: &str) {
+        let mut desk = Desk::ready_with(width, height, &TWO);
+        desk.app.screen.borrow_mut().handle(Event::Play);
+        desk.app.receive(Message::Play(Event::Started));
+        let folder = desk.app.store.game_folder("00000001");
+        desk.app.receive(Message::Play(Event::Exited(Verdict {
+            reason: Reason::OutOfMemory,
+            exit: GameExit::Code(1),
+            crash_file: Some(folder.join("crash-reports/crash-client.txt")),
+            output_file: folder.join("logs/launcher-output.log"),
+        })));
+        while !matches!(desk.receive(), Message::Hero(_)) {}
+        desk.screen.picture(name);
+        assert!(desk.control("The game ran out of memory.").is_valid());
+        assert!(desk.view(|view| view.get_can_play()));
+
+        for (button, file) in [
+            ("Open game output", "launcher-output.log"),
+            ("Open crash report", "crash-client.txt"),
+        ] {
+            desk.click(button);
+            desk.receive_until(|event| matches!(event, Event::NotOpened(_)));
+            let shown = desk.view(|view| view.get_not_opened_file());
+            assert!(shown.ends_with(file), "{shown}");
+        }
+        desk.screen.picture(&format!("{name}-not-opened"));
+
+        desk.do_click("Dismiss");
+        assert_eq!(desk.view(|view| view.get_crash_heading()), "");
+        desk.screen.picture(&format!("{name}-dismissed"));
     }
 
     #[test]

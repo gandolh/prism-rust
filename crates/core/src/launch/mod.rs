@@ -3,6 +3,7 @@
 
 pub mod args;
 pub mod classpath;
+pub mod crash;
 pub mod game_log;
 pub mod offline;
 pub mod process;
