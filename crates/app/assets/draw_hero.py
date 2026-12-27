@@ -1,4 +1,4 @@
-"""Draws hero.jpg, the picture at the top of both sketches: a dusk sky over layered hills.
+"""Draws hero.jpg, the picture behind the Play screen: a dusk sky over layered hills.
 
 Our own art, made from nothing but numbers. Run it from this folder with `python3 -I draw_hero.py`.
 It needs Pillow.

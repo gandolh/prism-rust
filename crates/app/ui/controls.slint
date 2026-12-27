@@ -1,0 +1,384 @@
+import { ListView } from "std-widgets.slint";
+import { Look } from "look.slint";
+
+// Drawn around the control that has the keyboard. A click gives none of ours the focus.
+component FocusRing inherits Rectangle {
+    in property <length> radius;
+
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-width: 2px;
+        border-radius: root.radius;
+        border-color: Look.text;
+    }
+}
+
+export component TextButton {
+    in property <string> text;
+    in property <length> text-size: 14px;
+    in property <bool> enabled: true;
+    in property <bool> primary;
+    callback clicked;
+
+    min-width: words.min-width + 32px;
+    min-height: 36px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    forward-focus: keys;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    Rectangle {
+        border-radius: 6px;
+        background: root.primary ? (area.has-hover && root.enabled ? Look.accent-hover : Look.accent) : (area.has-hover && root.enabled ? Look.line : Look.card);
+        border-width: root.primary ? 0 : 1px;
+        border-color: Look.line;
+        opacity: root.enabled ? 1 : 0.45;
+
+        words := Text {
+            text: root.text;
+            font-size: root.text-size;
+            color: root.primary ? Look.on-accent : Look.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    keys := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if keys.has-focus: FocusRing {
+        radius: 9px;
+    }
+}
+
+export component TextLink {
+    in property <string> text;
+    callback clicked;
+
+    height: words.preferred-height;
+    width: words.preferred-width;
+    forward-focus: keys;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    words := Text {
+        x: 0;
+        text: root.text;
+        font-size: 14px;
+        color: area.has-hover ? Look.text : Look.link;
+        accessible-role: none;
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    keys := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if keys.has-focus: FocusRing {
+        radius: 4px;
+    }
+}
+
+export component Toggle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    height: 22px;
+    min-width: row.min-width;
+    forward-focus: keys;
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.toggled(!root.on);
+        }
+    }
+
+    row := HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+
+        Rectangle {
+            width: 36px;
+            border-radius: 11px;
+            background: root.on ? Look.accent : Look.back;
+            border-width: root.on ? 0 : 1px;
+            border-color: Look.quiet;
+            opacity: root.enabled ? 1 : 0.45;
+
+            Rectangle {
+                x: root.on ? parent.width - self.width - 4px : 4px;
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                background: root.on ? Look.on-accent : Look.quiet;
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-size: 13px;
+            color: area.has-hover && root.enabled ? Look.text : Look.quiet;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled(!root.on);
+        }
+    }
+
+    keys := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.toggled(!root.on);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if keys.has-focus: FocusRing {
+        radius: 14px;
+    }
+}
+
+// One of many texts, picked from a list that opens above it. The standard ComboBox makes every row of
+// its list when it opens; this one makes the rows on screen.
+export component Picker {
+    in property <string> text;
+    in property <[string]> choices;
+    // The place of `text` in `choices`, or -1.
+    in property <int> chosen: -1;
+    in property <bool> enabled: true;
+    callback picked(string);
+
+    private property <length> row-height: 34px;
+    private property <int> shown: min(8, root.choices.length);
+    private property <int> marked;
+
+    function open() {
+        if root.enabled && root.choices.length > 0 {
+            root.marked = max(0, root.chosen);
+            list.show();
+        }
+    }
+
+    height: 38px;
+    forward-focus: keys;
+    accessible-role: combobox;
+    accessible-label: "Version";
+    accessible-value: root.text;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-action-expand => {
+        root.open();
+    }
+    accessible-action-default => {
+        root.open();
+    }
+
+    Rectangle {
+        border-radius: 6px;
+        background: area.has-hover && root.enabled ? Look.line : Look.card;
+        border-width: 1px;
+        border-color: Look.line;
+        opacity: root.enabled ? 1 : 0.6;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.text;
+                font-size: 15px;
+                color: Look.text;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            Path {
+                width: 10px;
+                height: 6px;
+                y: (parent.height - self.height) / 2;
+                viewbox-width: 10;
+                viewbox-height: 6;
+                stroke: Look.quiet;
+                stroke-width: 1.5px;
+                commands: "M 1 5 L 5 1 L 9 5";
+            }
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.open();
+        }
+    }
+
+    keys := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return || event.text == Key.UpArrow || event.text == Key.DownArrow {
+                root.open();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if keys.has-focus: FocusRing {
+        radius: 9px;
+    }
+
+    list := PopupWindow {
+        x: 0;
+        y: -self.height - 6px;
+        width: root.width;
+        height: root.shown * root.row-height + 8px;
+        close-policy: close-on-click-outside;
+        forward-focus: list-keys;
+
+        list-keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Return || event.text == " " {
+                    root.picked(root.choices[root.marked]);
+                    list.close();
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    list.close();
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.marked = max(0, root.marked - 1);
+                } else if event.text == Key.DownArrow {
+                    root.marked = min(root.choices.length - 1, root.marked + 1);
+                } else if event.text == Key.PageUp {
+                    root.marked = max(0, root.marked - root.shown);
+                } else if event.text == Key.PageDown {
+                    root.marked = min(root.choices.length - 1, root.marked + root.shown);
+                } else if event.text == Key.Home {
+                    root.marked = 0;
+                } else if event.text == Key.End {
+                    root.marked = root.choices.length - 1;
+                } else {
+                    return reject;
+                }
+                rows.ensure-row-visible(root.marked, ScrollBehavior.instant);
+                accept
+            }
+
+            Rectangle {
+                border-radius: 8px;
+                background: Look.card;
+                border-width: 1px;
+                border-color: Look.quiet;
+
+                rows := ListView {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    // Opens with the chosen row in sight.
+                    content-y: -min(max(0, root.chosen - 3), root.choices.length - root.shown) * root.row-height;
+
+                    for choice[index] in root.choices: Rectangle {
+                        height: root.row-height;
+                        border-radius: 5px;
+                        background: index == root.chosen ? Look.accent : index == root.marked || row-area.has-hover ? Look.line : transparent;
+                        accessible-role: list-item;
+                        accessible-label: choice;
+                        accessible-item-selected: index == root.chosen;
+                        accessible-action-default => {
+                            row-area.clicked();
+                        }
+
+                        Text {
+                            x: 10px;
+                            width: parent.width - 28px;
+                            text: choice;
+                            font-size: 14px;
+                            color: index == root.chosen ? Look.on-accent : Look.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+
+                        row-area := TouchArea {
+                            clicked => {
+                                root.picked(choice);
+                                list.close();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

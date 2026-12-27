@@ -1,0 +1,21 @@
+import "../assets/NotoSans-Regular.ttf";
+
+export global Look {
+    out property <color> back: #14171c;
+    out property <color> side: #1b1f26;
+    out property <color> card: #20252d;
+    out property <color> line: #2c323c;
+    out property <color> text: #eceff4;
+    out property <color> quiet: #9aa4b2;
+    // White on either green is at least 4.5 to 1.
+    out property <color> accent: #23794a;
+    out property <color> accent-hover: #288654;
+    out property <color> on-accent: #ffffff;
+    out property <color> link: #7fd0a2;
+    out property <string> font: "Noto Sans";
+}
+
+export global Paint {
+    // Its value is asked for when the window's background is drawn, and only then.
+    pure callback back(color) -> color;
+}

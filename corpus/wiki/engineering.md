@@ -30,6 +30,9 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 |---|---|---|---|
 | The window | `slint` 1.19.1 and `slint-build` 1.19.1, GPL-3.0-only of their three licenses, `default-features = false`, `features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software"]` | a stable API, lists that make only the visible rows, a CPU renderer ([decisions.md](decisions.md)) | `iced` 0.14.0 (every release breaks its API); Slint's Skia renderer and Qt style |
 | Fonts on Linux | `fontique` 0.12.0, MIT/Apache, `default-features = false`, `features = ["fontconfig-dlopen"]`, on Linux only | Slint has it in its tree; the feature loads fontconfig when the program runs, so a build needs no `libfontconfig-dev` | asking every builder for the `-dev` package |
+| Pictures | `image` 0.25.10, MIT/Apache, `default-features = false`, `features = ["jpeg"]` | decodes the Play screen's picture on a worker; Slint has it in its tree | Slint's `@image-url`, which decodes on the UI thread |
+| Opening links, folders and files | `open` 5.4.5, MIT | the system's own browser or file manager, on every system | Slint's own `open_url` (web pages only) |
+| Tests of the window | `i-slint-backend-testing` 1.19.1, licensed as Slint, and `png` 0.18.1, MIT/Apache; tests only | finds and clicks a control by its name; saves what was drawn | pixel positions alone |
 | Async runtime | `tokio` 1.55.0, MIT | reqwest needs it; `JoinSet`, `Semaphore`, `process`, `time`; 2 worker threads | `smol` (no reqwest); plain threads (timeouts and cancel by hand) |
 | Cancel | `tokio-util` 0.7.20, MIT | `CancellationToken` | ad hoc `AtomicBool` |
 | HTTP | `reqwest` 0.13.5, MIT/Apache, with `form` for the sign-in's posts | HTTP/2, timeouts, streamed bodies, `system-proxy` on by default | `ureq` 3.6.0: blocking, HTTP/1.1, bundled roots by default |
@@ -66,7 +69,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 - `main` builds one runtime: `Builder::new_multi_thread().worker_threads(2).enable_all()`. Slint's docs advise against `#[tokio::main]`.
 - Core's API knows no toolkit. Commands go in (`install`, `launch`, `cancel(job)`); each job returns a `JobId`, takes a `CancellationToken` and reports on two channels: a `watch` with the latest snapshot (stage, files and bytes done and total) and a bounded `mpsc` for events (log lines, warnings, finished, failed): log lines and warnings are dropped and counted when it is full, finished and failed always arrive.
 - The UI reads the `watch` 10 to 15 times a second while a job runs, so 4,000 small asset files cause 15 redraws a second, not 4,000.
-- Slint: callbacks call `handle.spawn(...)`; results come back through `Weak::upgrade_in_event_loop` or `slint::invoke_from_event_loop`; a `slint::Timer` polls progress. Decode images on a worker into a `SharedPixelBuffer`, because `Image` isn't `Send` in 1.19.1.
+- Slint: a callback only sends a message. Workers send theirs into the same channel, which one `slint::spawn_local` task reads, so no timer polls ([architecture.md](architecture.md), "The app"). Decode images on a worker into a `SharedPixelBuffer`, because `Image` isn't `Send` in 1.19.1.
 - Hashing big files, zip extraction, folder scans and keyring calls block: run them in `spawn_blocking`, one call per step, not one per file.
 
 ## Download engine
@@ -126,7 +129,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 - `#![forbid(unsafe_code)]` in core and cli. The app may need a few Win32 calls (`AttachConsole` for `--verbose`): one `sys` module, `#[allow(unsafe_code)]`, a SAFETY comment on each block. At workspace level use `deny`, since `forbid` can't be relaxed.
 - `cargo test --workspace`.
 - Clippy and the tests again with `-p prism-rust --features dev-offline`, so the dev-only code that release builds leave out still compiles and lints.
-- `cargo deny check` (cargo-deny 0.22.3, needs Rust 1.95): advisories, licenses, bans (duplicates warn), sources (crates.io only). It covers cargo-audit 0.23.0's job, so skip that. Allow MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, ISC, BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, MPL-2.0, CC0-1.0, MIT-0, Unlicense, CDLA-Permissive-2.0 and GPL-3.0-only (one of Slint's options).
+- `cargo deny check` (cargo-deny 0.22.3, needs Rust 1.95): advisories, licenses, bans (duplicates warn), sources (crates.io only). It covers cargo-audit 0.23.0's job, so skip that. Allow MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, ISC, BSD-2-Clause, BSD-3-Clause, Zlib, BSL-1.0, Unicode-3.0, MPL-2.0, CC0-1.0, MIT-0, Unlicense, CDLA-Permissive-2.0 and GPL-3.0-only (one of Slint's options).
 - MSRV: `rust-toolchain.toml` and the workspace `rust-version` say the same release; bump on purpose when a dependency needs it. Slint 1.19.1 needs 1.95.
 
 ## Release profile

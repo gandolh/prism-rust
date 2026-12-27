@@ -1,0 +1,114 @@
+import { Look } from "look.slint";
+import { PlayView } from "play.slint";
+
+component SidebarItem {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+
+    height: 40px;
+    forward-focus: keys;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Rectangle {
+        border-radius: 6px;
+        background: root.selected ? Look.accent : area.has-hover ? Look.line : transparent;
+        border-width: keys.has-focus ? 2px : 0;
+        border-color: Look.text;
+    }
+
+    Text {
+        x: 14px;
+        height: 100%;
+        text: root.text;
+        font-size: 15px;
+        color: root.selected ? Look.on-accent : area.has-hover ? Look.text : Look.quiet;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    area := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    keys := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <string> name;
+    in property <[string]> pages;
+    in-out property <int> page;
+
+    width: 220px;
+    background: Look.side;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+
+        Text {
+            height: 52px;
+            text: root.name;
+            font-size: 22px;
+            color: Look.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        for text[index] in root.pages: SidebarItem {
+            text: text;
+            selected: index == root.page;
+            clicked => {
+                root.page = index;
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        // The account chip.
+        Rectangle {
+            height: 52px;
+            border-radius: 8px;
+            background: Look.card;
+
+            VerticalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                alignment: center;
+
+                Text {
+                    text: PlayView.asks-name ? PlayView.player : PlayView.account;
+                    font-size: 14px;
+                    color: Look.text;
+                    overflow: elide;
+                }
+
+                if PlayView.asks-name: Text {
+                    text: PlayView.account;
+                    font-size: 11px;
+                    color: Look.quiet;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,265 @@
+import { LineEdit, TextEdit } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Picker, TextButton, Toggle } from "controls.slint";
+
+// What the Play screen shows. The state behind it is Rust's: a callback only says what was asked.
+export global PlayView {
+    in property <image> hero;
+    in property <string> version;
+    in property <string> picker-text;
+    in property <[string]> versions;
+    in property <int> chosen: -1;
+    in property <bool> snapshots;
+    in property <bool> can-choose;
+    in property <bool> can-play;
+    in property <bool> working;
+    in property <bool> can-cancel;
+    in property <float> progress;
+    in property <string> status;
+    in property <string> problem;
+    in property <string> details;
+    in property <bool> can-retry;
+    in property <bool> asks-name;
+    in property <string> account;
+    in-out property <string> player;
+
+    callback play();
+    callback cancel();
+    callback retry();
+    callback choose(string);
+    callback show-snapshots(bool);
+    callback rename(string);
+}
+
+component Problem inherits Rectangle {
+    private property <bool> opened;
+
+    height: content.preferred-height;
+    border-radius: 10px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+
+    content := VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+
+        Text {
+            text: PlayView.problem;
+            font-size: 15px;
+            color: Look.text;
+            wrap: word-wrap;
+        }
+
+        if PlayView.can-retry || PlayView.details != "": HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+
+            if PlayView.can-retry: TextButton {
+                text: "Retry";
+                primary: true;
+                clicked => {
+                    PlayView.retry();
+                }
+            }
+
+            if PlayView.details != "": TextButton {
+                text: "Details";
+                clicked => {
+                    root.opened = !root.opened;
+                }
+            }
+        }
+
+        if root.opened && PlayView.details != "": TextEdit {
+            height: 150px;
+            text: PlayView.details;
+            read-only: true;
+            font-size: 13px;
+        }
+    }
+}
+
+component Status inherits Rectangle {
+    background: Look.back.with-alpha(0.88);
+
+    HorizontalLayout {
+        padding: 14px;
+        padding-left: 24px;
+        padding-right: 24px;
+        spacing: 20px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 10px;
+
+            Text {
+                text: PlayView.status;
+                font-size: 14px;
+                color: Look.text;
+                wrap: word-wrap;
+            }
+
+            if PlayView.working: Rectangle {
+                height: 8px;
+                border-radius: 4px;
+                background: Look.line;
+                accessible-role: progress-indicator;
+                accessible-value-maximum: 1;
+                accessible-value: PlayView.progress;
+
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(PlayView.progress, 0, 1);
+                    border-radius: 4px;
+                    background: Look.link;
+                }
+            }
+        }
+
+        if PlayView.working: VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                text: "Cancel";
+                enabled: PlayView.can-cancel;
+                clicked => {
+                    PlayView.cancel();
+                }
+            }
+        }
+    }
+}
+
+component Hero inherits Rectangle {
+    background: @linear-gradient(180deg, #181e3a 0%, #5c426e 60%, Look.back 100%);
+    clip: true;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: PlayView.hero;
+        image-fit: cover;
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 180px;
+        background: @linear-gradient(180deg, Look.back.with-alpha(0) 0%, Look.back.with-alpha(0.9) 100%);
+    }
+
+    VerticalLayout {
+        alignment: end;
+
+        HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: 14px;
+
+            Text {
+                text: PlayView.version == "" ? "" : "Minecraft " + PlayView.version;
+                font-size: 32px;
+                color: Look.text;
+                overflow: elide;
+            }
+        }
+
+        if PlayView.status != "": Status { }
+    }
+
+    if PlayView.problem != "": Problem {
+        width: min(560px, parent.width - 48px);
+        y: max(16px, (parent.height - 90px - self.height) / 2);
+    }
+}
+
+component BottomBar inherits Rectangle {
+    height: 96px;
+    background: Look.side;
+
+    HorizontalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        spacing: 20px;
+
+        VerticalLayout {
+            width: 220px;
+            alignment: center;
+            spacing: 10px;
+
+            Picker {
+                text: PlayView.picker-text;
+                choices: PlayView.versions;
+                chosen: PlayView.chosen;
+                enabled: PlayView.can-choose;
+                picked(version) => {
+                    PlayView.choose(version);
+                }
+            }
+
+            Toggle {
+                text: "Show snapshots";
+                on: PlayView.snapshots;
+                enabled: PlayView.can-choose;
+                toggled(on) => {
+                    PlayView.show-snapshots(on);
+                }
+            }
+        }
+
+        if PlayView.asks-name: VerticalLayout {
+            width: 170px;
+            alignment: center;
+            spacing: 10px;
+
+            LineEdit {
+                height: 38px;
+                font-size: 15px;
+                text <=> PlayView.player;
+                enabled: PlayView.can-choose;
+                accessible-label: "Player name";
+                edited(name) => {
+                    PlayView.rename(name);
+                }
+            }
+
+            Text {
+                height: 22px;
+                text: "Player name";
+                font-size: 13px;
+                color: Look.quiet;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                width: 240px;
+                height: 56px;
+                text: "Play";
+                text-size: 20px;
+                primary: true;
+                enabled: PlayView.can-play;
+                clicked => {
+                    PlayView.play();
+                }
+            }
+        }
+    }
+}
+
+export component PlayPage inherits VerticalLayout {
+    Hero {
+        vertical-stretch: 1;
+    }
+
+    BottomBar { }
+}

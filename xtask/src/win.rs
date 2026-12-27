@@ -42,6 +42,9 @@ fn build_and_run(args: &[OsString]) -> anyhow::Result<ExitCode> {
     if options.release {
         cargo.arg("--release");
     }
+    if let Some(features) = options.features {
+        cargo.arg("--features").arg(app_features(features)?);
+    }
     let status = cargo.status().context("cargo couldn't be started")?;
     if !status.success() {
         return Ok(crate::exit_code(status));
@@ -93,6 +96,16 @@ fn build_and_copy(manifest: &Path, release: bool) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `dev-offline` as `prism-rust/dev-offline`: cargo wants the package's name when it builds two.
+fn app_features(list: &OsString) -> anyhow::Result<String> {
+    let list = list.to_str().context("the features aren't text")?;
+    let named: Vec<String> = list
+        .split(',')
+        .map(|feature| format!("prism-rust/{feature}"))
+        .collect();
+    Ok(named.join(","))
+}
+
 fn profile(release: bool) -> &'static str {
     if release { "release" } else { "debug" }
 }
@@ -101,6 +114,7 @@ struct Options<'a> {
     release: bool,
     build_only: bool,
     manifest_path: Option<&'a OsString>,
+    features: Option<&'a OsString>,
     cli_args: &'a [OsString],
 }
 
@@ -111,6 +125,7 @@ impl<'a> Options<'a> {
             release: false,
             build_only: false,
             manifest_path: None,
+            features: None,
             cli_args: args,
         };
         while let Some((first, rest)) = options.cli_args.split_first() {
@@ -122,6 +137,12 @@ impl<'a> Options<'a> {
                 && let Some((path, rest)) = rest.split_first()
             {
                 options.manifest_path = Some(path);
+                options.cli_args = rest;
+                continue;
+            } else if first == "--features"
+                && let Some((list, rest)) = rest.split_first()
+            {
+                options.features = Some(list);
                 options.cli_args = rest;
                 continue;
             } else {
@@ -298,6 +319,18 @@ mod tests {
         assert_eq!(options.manifest_path, Some(&"spikes/a/Cargo.toml".into()));
         assert!(options.release);
         assert_eq!(options.cli_args, words(""));
+    }
+
+    #[test]
+    fn features_are_the_apps() {
+        let args = words("--build-only --features dev-offline,other versions");
+        let options = Options::parse(&args);
+        assert!(options.build_only);
+        assert_eq!(options.cli_args, words("versions"));
+        assert_eq!(
+            app_features(options.features.unwrap()).unwrap(),
+            "prism-rust/dev-offline,prism-rust/other"
+        );
     }
 
     #[test]

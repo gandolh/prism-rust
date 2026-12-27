@@ -18,12 +18,20 @@ base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 dunce = "1.0.5"
+# In Slint's tree already. With this feature it loads fontconfig when the program runs, so a build needs
+# no libfontconfig-dev.
+fontique = { version = "=0.12.0", default-features = false, features = ["fontconfig-dlopen"] }
 fs4 = "1.1.1"
 getrandom = "0.4.4"
+i-slint-backend-testing = "=1.19.1"
+# In Slint's tree already, for the same picture format.
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 insta = { version = "1.49.0", default-features = false }
 # Decoding only: its `encoder` and `optimization` features stay off, the latter being its `unsafe`.
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std"] }
 md-5 = "0.11.0"
+open = "5.4.5"
+png = "0.18.1"
 regex-lite = "0.1.9"
 reqwest = { version = "0.13.5", features = ["form"] }
 rustls = { version = "0.23.49", default-features = false, features = ["std"] }
@@ -31,6 +39,16 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha1 = "0.11.0"
 sha2 = "0.11.3"
+# Pinned with its build and test crates: the three belong together. Only the parts the app uses: no Skia,
+# no Qt style.
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+] }
+slint-build = "=1.19.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = "1.55.0"

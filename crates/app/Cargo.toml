@@ -6,5 +6,33 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Playing without an account, for development builds. `cargo xtask dist` never turns it on.
+dev-offline = []
+
+[dependencies]
+image.workspace = true
+open.workspace = true
+prism-rust-core.workspace = true
+slint.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+i-slint-backend-testing.workspace = true
+png.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+wiremock.workspace = true
+
 [lints]
 workspace = true

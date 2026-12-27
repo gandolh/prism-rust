@@ -69,11 +69,33 @@ A brief may add the `mod` line for each module it creates to the parent module (
 
 ## The app
 
-`crates/app/src/` holds `main.rs` (one Tokio runtime with two worker threads, then the toolkit's event
-loop), `messages.rs` (the app's own sentences; error-kind words come from core's `Error::sentence()`,
-and core's warnings arrive as text), one file per screen under `screens/` (play, installations, mods,
-servers, accounts, settings, about) and the Slint glue. The Accounts screen is
-brief 35's. The app never decides a Minecraft rule; it calls core and shows what core reports.
+The app never decides a Minecraft rule; it calls core and shows what core reports. `crates/app/` holds:
+
+| File | Holds |
+|---|---|
+| `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs` is a state machine: an `Event` goes in, `Effect`s come out |
+| `src/app.rs` | the Slint glue: the window, the workers behind each effect, the picture's decoding, the notice window |
+| `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings and log lines into the launcher's log |
+| `src/messages.rs` | the app's own sentences. The words for an error kind are core's `Error::sentence()` |
+| `src/panics.rs` | `logs/panic-<time>.txt` for each panic, and the path of the newest log |
+| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `pages.slint`, `main.slint` |
+| `src/app/tests.rs`, `tests/start.rs` | the window drawn into memory by Slint's CPU renderer; the program itself, with no display |
+
+- **One channel.** A click and a worker's result are both a `Message`, read by one `spawn_local` task, so the
+  state changes in one place and an idle window wakes up for nothing: no timer polls. A new screen adds its
+  events there.
+- **The window is dropped while the game runs,** and a new one is filled from the state afterwards. So nothing
+  that must last lives in a `.slint` property.
+- **To see a screen without opening a window:** `PRISM_RUST_SHOTS=<folder> cargo test -p prism-rust` saves every
+  picture the tests draw. Add `--features dev-offline` for the development build's.
+- **When no GL context can be made,** the app starts itself once more with `--renderer software` and logs why. In
+  Slint 1.19.1 one process can't do it: `create_renderer` reads one renderer name for every window, the context is
+  made only when the event loop shows the window, and a process gets one winit event loop. On Windows Slint probes for
+  OpenGL 2.0 first and takes its CPU renderer by itself.
+- **Lists of any length go in a `ListView`,** which makes the rows on screen. The standard ComboBox makes them all.
+
+The Accounts screen is brief 35's.
 
 ## Jobs
 
@@ -139,9 +161,9 @@ enables ([decisions.md](decisions.md)).
 ## Checks
 
 - `cargo xtask check`: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo test --workspace`, `cargo deny check`; from brief 09, clippy and the tests again with `-p
-  prism-rust --features dev-offline`, so the dev-only code stays checked. Run before every commit that
-  ends a brief.
+  `cargo test --workspace`, `cargo deny check`; clippy and the tests run again with `-p prism-rust
+  --features dev-offline`, so the dev-only code stays checked. Run before every commit that ends a brief.
+- `cargo xtask win --build-only --features dev-offline` builds the app for Windows as a development build.
 - `cargo xtask fast`: fmt and clippy only, for commits mid-brief.
 - Live tests that reach the real services carry `#[ignore]`; a brief's acceptance names the ones to
   run with `cargo test -- --ignored <name>`.

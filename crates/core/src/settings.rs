@@ -8,6 +8,7 @@ use crate::fs::{self, Stored};
 use crate::paths::DataPaths;
 
 const FORMAT_VERSION: u32 = 1;
+const FIRST_NAME: &str = "Player";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -16,6 +17,12 @@ pub struct Settings {
     /// 1 to 16.
     #[serde(deserialize_with = "clamped_downloads")]
     pub concurrent_downloads: u8,
+    /// The version the player started last.
+    pub last_version: Option<String>,
+    /// The name a development build plays under without an account. In the file only once it was
+    /// changed, so that a player's build never writes it.
+    #[serde(skip_serializing_if = "is_first_name")]
+    pub offline_name: String,
     /// Keys this version doesn't know, written back as they were.
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -26,6 +33,8 @@ impl Default for Settings {
         Self {
             format_version: FORMAT_VERSION,
             concurrent_downloads: 6,
+            last_version: None,
+            offline_name: FIRST_NAME.to_owned(),
             extra: toml::Table::new(),
         }
     }
@@ -85,6 +94,10 @@ impl Settings {
         })?;
         fs::write_atomic(&paths.settings_file(), text.as_bytes())
     }
+}
+
+fn is_first_name(name: &str) -> bool {
+    name == FIRST_NAME
 }
 
 fn parse(bytes: &[u8]) -> Result<Settings, Box<dyn std::error::Error + Send + Sync>> {
@@ -159,6 +172,24 @@ mod tests {
         assert_eq!(loaded.settings.concurrent_downloads, 6);
         assert_eq!(loaded.warning, None);
         assert_eq!(fs::read_dir(folder.dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn what_was_played_last_is_read_again() {
+        let folder = Folder::new();
+        let mut settings = folder.load().settings;
+        assert_eq!(settings.last_version, None);
+        assert_eq!(settings.offline_name, "Player");
+        settings.save(&folder.paths).unwrap();
+        assert_eq!(folder.load().settings, settings);
+
+        settings.last_version = Some("26.4.1".to_owned());
+        settings.offline_name = "Alex_01".to_owned();
+        settings.save(&folder.paths).unwrap();
+        assert_eq!(folder.load().settings, settings);
+        let saved: toml::Table = folder.read("settings.toml").unwrap().parse().unwrap();
+        assert_eq!(saved["last_version"].as_str(), Some("26.4.1"));
+        assert_eq!(saved["offline_name"].as_str(), Some("Alex_01"));
     }
 
     #[test]

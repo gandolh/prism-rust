@@ -1,0 +1,92 @@
+import { Look } from "look.slint";
+import { TextLink } from "controls.slint";
+
+export struct Paragraph {
+    text: string,
+    // Both empty when the paragraph has no link.
+    link: string,
+    address: string,
+}
+
+export global AboutView {
+    in property <string> title;
+    in property <[Paragraph]> paragraphs;
+    callback open-link(string);
+}
+
+component About inherits VerticalLayout {
+    alignment: start;
+    spacing: 14px;
+
+    Rectangle {
+        height: 1px;
+        background: Look.line;
+    }
+
+    Text {
+        text: AboutView.title;
+        font-size: 18px;
+        color: Look.text;
+    }
+
+    for paragraph in AboutView.paragraphs: VerticalLayout {
+        alignment: start;
+        spacing: 4px;
+
+        Text {
+            text: paragraph.text;
+            font-size: 14px;
+            color: Look.quiet;
+            wrap: word-wrap;
+        }
+
+        if paragraph.link != "": HorizontalLayout {
+            alignment: start;
+
+            TextLink {
+                text: paragraph.link;
+                clicked => {
+                    AboutView.open-link(paragraph.address);
+                }
+            }
+        }
+    }
+}
+
+// A screen that isn't built yet: its name and what comes. Settings ends with About.
+export component PlainPage {
+    in property <string> title;
+    in property <string> note;
+    in property <bool> about;
+
+    VerticalLayout {
+        padding: 32px;
+        spacing: 14px;
+
+        Text {
+            text: root.title;
+            font-size: 28px;
+            color: Look.text;
+        }
+
+        Text {
+            text: root.note;
+            font-size: 15px;
+            color: Look.quiet;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        if root.about: HorizontalLayout {
+            vertical-stretch: 0;
+            alignment: start;
+
+            About {
+                width: min(640px, root.width - 64px);
+            }
+        }
+    }
+}

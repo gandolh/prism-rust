@@ -15,8 +15,9 @@ Commands:
   check      format, clippy, tests and cargo-deny: the gate before a commit that ends a brief
   fast       format and clippy only
   fixtures   record the metadata the tests read again, from the real servers
-  win [--release] [--build-only] <args>
-             build for Windows from WSL and run the dev CLI there with these arguments
+  win [--release] [--build-only] [--features <list>] <args>
+             build for Windows from WSL and run the dev CLI there with these arguments; the
+             features, separated by commas, are the app's
   win [--release] --manifest-path <Cargo.toml>
              build a crate outside the workspace for Windows and copy it beside the dev CLI
   win test [-p <package>] [<name>] [-- <test options>]
@@ -32,13 +33,26 @@ const CLIPPY: &[&str] = &[
     "warnings",
 ];
 const TEST: &[&str] = &["test", "--workspace"];
+/// The app again as a development build, whose code the steps above leave out.
+const CLIPPY_DEV: &[&str] = &[
+    "clippy",
+    "-p",
+    "prism-rust",
+    "--features",
+    "dev-offline",
+    "--all-targets",
+    "--",
+    "-D",
+    "warnings",
+];
+const TEST_DEV: &[&str] = &["test", "-p", "prism-rust", "--features", "dev-offline"];
 const DENY: &[&str] = &["deny", "check"];
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let rest = args.get(1..).unwrap_or_default();
     let result = match args.first().and_then(|command| command.to_str()) {
-        Some("check") => run_all(&[FMT, CLIPPY, TEST, DENY]),
+        Some("check") => run_all(&[FMT, CLIPPY, CLIPPY_DEV, TEST, TEST_DEV, DENY]),
         Some("fast") => run_all(&[FMT, CLIPPY]),
         Some("fixtures") => fixtures::record().map_err(report),
         Some("win") => return win::run(rest).unwrap_or_else(report),
