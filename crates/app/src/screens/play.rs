@@ -570,6 +570,8 @@ mod tests {
             assert_eq!(screen.handle(first), []);
             assert_eq!(screen.handle(second), make);
             assert_eq!(screen.picker_text(), "Loading...");
+            // The form on the other page can ask for the versions too.
+            assert_eq!(screen.handle(latest()), [], "it is on its way");
             let made = entries(&[("0000000a", "Minecraft 26.4.1", "26.4.1")]);
             assert_eq!(screen.handle(Event::Listed(Ok(made))), []);
             assert!(screen.can_play());
