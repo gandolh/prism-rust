@@ -168,3 +168,20 @@ close, then brief 09.
 Core installs these versions and builds their command line since 2026-12-23. The owner dropped the runs that would have
 started them, so eight snapshots and two real installs are what vouches for the command lines, and the first real launch is
 the owner's own play. [launching.md](wiki/launching.md) says so. `cargo xtask check` passes. Next: brief 09.
+
+## [2026-12-27] decision | Slint's window backend is a copy of ours, without zbus
+
+With Slint in the workspace, the gate refused `zbus` 5.19.0 (RUSTSEC-2026-0724, a day old), which Slint needs on Linux
+and can't leave out. The controller took a copy of that one Slint crate with two edits, over an ignore line that accepts the
+fault ([decisions.md](wiki/decisions.md)). It goes when a Slint release asks for a fixed zbus
+([todo](todos/blocked/drop-the-copy-of-slints-window-backend.md)).
+
+## [2026-12-27] done | Brief 09: the app has a window with Play
+
+`crates/app` is a Slint window: a sidebar with six pages, a Play screen that lists Mojang's versions and runs core's
+`launch::play`, plain words with details when something fails, and About under Settings. The window is dropped while the game
+runs and a new one opens when it ends. A build without `dev-offline` starts nothing and says to sign in. The sketch in
+`spikes/` is gone. The owner dropped the measuring and the runs that open a window or start the game, so every screen was
+drawn in memory and looked at there, and the first real window is the owner's. `cargo xtask check` passes, and now lints and
+tests the app twice, once as a development build. How the app is put together: [architecture.md](wiki/architecture.md).
+Next: brief 10.

@@ -145,3 +145,71 @@ Core modules beyond calling them (`crates/core/src/launch/`, `crates/core/src/me
 - Before the run: the controller tells the owner that the Windows check opens Minecraft, with sound, on
   their desktop.
 - Open the dev build in the Windows dev folder, play once, and say how the window looks and feels.
+
+## Outcome (2026-12-27)
+
+**The app is built and no window of it has been opened yet.** `crates/app` is the Slint window with the sidebar, the Play
+screen, the pages that say what comes, and About. The owner dropped the measuring on 2026-12-27: "just skip the measuring,
+assume that it's decent and that we should optimize as much as we can". This brief's order took that to cover every run that
+opens a window or starts the game. So the screens were drawn into memory by Slint's CPU renderer and looked at there, at
+1280 x 720 and the Play screen at 960 x 600 too, as a development build and without `dev-offline`. The app's files, and how to
+look at a screen this way, are in [architecture.md](../../wiki/architecture.md), "The app".
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes | yes, every step of it, on the tree with the copied Slint crate |
+| Its output shows the second clippy and test pass | yes: `cargo clippy -p prism-rust --features dev-offline --all-targets -- -D warnings`, then `cargo test -p prism-rust --features dev-offline` |
+| Linux, WSLg: `--autoplay` to the title screen, the window gone at spawn and back after `kill -TERM` | **not run.** In tests, in memory: `--autoplay` presses Play once the list is there; the window is dropped when the game has started; a new one opens with the exit words, code 143 for that signal |
+| Windows: the same with the dev build | **not run.** `cargo xtask win --build-only --features dev-offline` built it into the Windows dev folder; it wasn't started |
+| Private Bytes 30 s after the first frame, and while the game runs | **not run,** no number was taken |
+| Without `dev-offline`, `--autoplay` is refused as unknown and Play shows the sign-in sentence | yes: the built program ends with code 2 and `unknown argument: --autoplay` in its log; the sentence is drawn |
+| `spikes/` is gone; the corpus lint passes | yes |
+
+**Also not run:** the GPU renderer, any real event loop of the system, a click on a real link, and the program on Windows. The
+event loop, the workers and the closing window were run together with Slint's test backend. No release build was made.
+
+**When no GL context can be made,** the app starts itself once more with `--renderer software` and says so in its log. One
+process can't switch, by the source of `i-slint-backend-winit` 1.19.1: `create_renderer` (`lib.rs`) takes its renderer from
+`SharedBackendData::renderer_name`, fixed when the backend is made; `GlutinFemtoVGRenderer::new_suspended`
+(`renderer/femtovg.rs`) succeeds without a context, which `resume` makes later, inside the event loop;
+`create_inactive_windows` then ends the loop with that error; and winit refuses a second event loop in a process. Only
+Windows' own check for OpenGL 2.0 comes early enough for Slint to take its CPU renderer by itself. A second start never starts
+a third, and it plays an `--autoplay` version only if the first one hadn't. No real GL failure was provoked.
+
+**Colour:** white on the sketch's green was 4.04 to 1. The app's `#23794a` gives 5.38, and the lighter `#288654` under the
+mouse 4.54.
+
+**What the optimizations cost,** none of them measured:
+
+- Slint with five features, no Skia and no Qt style: nothing in code, and none of Skia's C++ to compile. The lockfile grows from 270
+  packages to 629, most of them for other systems.
+- The picture decoded on a worker: about 20 lines, and `image` named directly (Slint has it already).
+- The version picker of our own: 180 lines of `.slint`. The standard ComboBox makes every row; with snapshots Mojang's list has
+  more than 500, and ours makes 8.
+- No polling: none. One channel takes the place of the sketch's timer.
+- The release profile as it was: fat LTO and one codegen unit make a release build the slowest of all; none was made here.
+
+**Licenses:** `deny.toml` allows one more, BSL-1.0, for `clipboard-win` and `error-code`. It is permissive and goes with
+GPL-3.0-only. No advisory is ignored.
+
+**One Slint crate is our copy.** The gate refused `zbus` 5.19.0 (RUSTSEC-2026-0724, published the day before), which
+Slint's window backend needs on Linux. `vendor/i-slint-backend-winit/` is that crate, 1.19.1, without it: two edits, 43 files,
+494 KB, and 30 packages fewer in the lockfile. Its `VENDORED.md` says what the app loses on Linux and when the copy goes;
+[decisions.md](../../wiki/decisions.md) says what was rejected. `exclude = ["vendor"]` in the root `Cargo.toml` keeps
+rustfmt, clippy and `cargo test --workspace` out of it; `cargo deny` reads its license and its dependencies as any other's.
+
+**Different from the brief:**
+
+- The status line, the progress bar and Cancel are in a strip over the picture's foot, not in the bottom bar: at 960 px wide
+  the bar has 692 px, and the picker, the name field and Play fill it. "Show snapshots" is under the picker.
+- Closing the window while a job runs cancels the job, takes the window away and quits when the job has ended. The brief
+  didn't say.
+- A start that fails for another reason than a second copy (no permission, a full disk) gets the same small window, with
+  core's sentence.
+- `offline_name` is written to `settings.toml` only once it differs from `Player`, so a player's build never writes it.
+
+**Tests:** 250 in the workspace, and the app's 44 again as a development build. Twenty rules were broken on purpose, one at a
+time, and each break failed a test.
+
+**Owner step:** open `prism-rust.exe` in the Windows dev folder (`%LOCALAPPDATA%\PrismRustDev`), press Play, play for a few
+minutes, close the game, and say how the window looks and feels. If something goes wrong, the log is in `logs` in that folder.
