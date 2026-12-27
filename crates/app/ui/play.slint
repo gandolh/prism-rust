@@ -1,15 +1,14 @@
 import { LineEdit, TextEdit } from "std-widgets.slint";
 import { Look } from "look.slint";
-import { Picker, TextButton, Toggle } from "controls.slint";
+import { Choice, Picker, TextButton } from "controls.slint";
 
 // What the Play screen shows. The state behind it is Rust's: a callback only says what was asked.
 export global PlayView {
     in property <image> hero;
     in property <string> version;
     in property <string> picker-text;
-    in property <[string]> versions;
+    in property <[Choice]> installations;
     in property <int> chosen: -1;
-    in property <bool> snapshots;
     in property <bool> can-choose;
     in property <bool> can-play;
     in property <bool> working;
@@ -19,6 +18,7 @@ export global PlayView {
     in property <string> problem;
     in property <string> details;
     in property <bool> can-retry;
+    in property <bool> asks-for-first;
     in property <bool> asks-name;
     in property <string> account;
     in-out property <string> player;
@@ -27,7 +27,7 @@ export global PlayView {
     callback cancel();
     callback retry();
     callback choose(string);
-    callback show-snapshots(bool);
+    callback add();
     callback rename(string);
 }
 
@@ -51,7 +51,7 @@ component Problem inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if PlayView.can-retry || PlayView.details != "": HorizontalLayout {
+        if PlayView.can-retry || PlayView.asks-for-first || PlayView.details != "": HorizontalLayout {
             alignment: start;
             spacing: 10px;
 
@@ -60,6 +60,14 @@ component Problem inherits Rectangle {
                 primary: true;
                 clicked => {
                     PlayView.retry();
+                }
+            }
+
+            if PlayView.asks-for-first: TextButton {
+                text: "New installation";
+                primary: !PlayView.can-retry;
+                clicked => {
+                    PlayView.add();
                 }
             }
 
@@ -189,22 +197,23 @@ component BottomBar inherits Rectangle {
             spacing: 10px;
 
             Picker {
+                label: "Installation";
                 text: PlayView.picker-text;
-                choices: PlayView.versions;
+                choices: PlayView.installations;
                 chosen: PlayView.chosen;
-                enabled: PlayView.can-choose;
-                picked(version) => {
-                    PlayView.choose(version);
+                enabled: PlayView.can-choose && PlayView.chosen >= 0;
+                picked(id) => {
+                    PlayView.choose(id);
                 }
             }
 
-            Toggle {
-                text: "Show snapshots";
-                on: PlayView.snapshots;
-                enabled: PlayView.can-choose;
-                toggled(on) => {
-                    PlayView.show-snapshots(on);
-                }
+            Text {
+                height: 22px;
+                text: "Installation";
+                font-size: 13px;
+                color: Look.quiet;
+                vertical-alignment: center;
+                accessible-role: none;
             }
         }
 

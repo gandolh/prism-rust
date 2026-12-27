@@ -1,24 +1,32 @@
 //! `settings.toml`, the launcher's own settings. Every setting is registered here, with its default.
 
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use std::num::NonZeroU32;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::error::{Error, ErrorKind};
 use crate::fs::{self, Stored};
 use crate::paths::DataPaths;
 
+const FILE: &str = "settings.toml";
 const FORMAT_VERSION: u32 = 1;
 const FIRST_NAME: &str = "Player";
+pub const MOST_DOWNLOADS: u8 = 16;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+/// Why a file of ours can't be read.
+pub(crate) type FileProblem = Box<dyn std::error::Error + Send + Sync>;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Settings {
     pub format_version: u32,
-    /// 1 to 16.
-    #[serde(deserialize_with = "clamped_downloads")]
+    /// 1 to [`MOST_DOWNLOADS`].
     pub concurrent_downloads: u8,
-    /// The version the player started last.
-    pub last_version: Option<String>,
+    /// For installations that don't say. `None` is the version's own default, or a part of this
+    /// computer's memory.
+    pub default_memory_mb: Option<u32>,
+    /// The id of the installation the player picked last. It may be gone.
+    pub selected_installation: Option<String>,
     /// The name a development build plays under without an account. In the file only once it was
     /// changed, so that a player's build never writes it.
     #[serde(skip_serializing_if = "is_first_name")]
@@ -33,7 +41,8 @@ impl Default for Settings {
         Self {
             format_version: FORMAT_VERSION,
             concurrent_downloads: 6,
-            last_version: None,
+            default_memory_mb: None,
+            selected_installation: None,
             offline_name: FIRST_NAME.to_owned(),
             extra: toml::Table::new(),
         }
@@ -100,37 +109,56 @@ fn is_first_name(name: &str) -> bool {
     name == FIRST_NAME
 }
 
-fn parse(bytes: &[u8]) -> Result<Settings, Box<dyn std::error::Error + Send + Sync>> {
-    let text = std::str::from_utf8(bytes)?;
-    match toml::from_str(text) {
-        Ok(settings) => Ok(settings),
-        // A newer version may give a key we know another type. Its file isn't damaged.
-        Err(problem) => match newer_version(text) {
-            Some(format_version) => Ok(Settings {
-                format_version,
-                ..Settings::default()
-            }),
-            None => Err(problem.into()),
-        },
-    }
+/// Each key is read alone, so one that can't be used doesn't reset the others.
+fn parse(bytes: &[u8]) -> Result<Settings, FileProblem> {
+    let mut table: toml::Table = std::str::from_utf8(bytes)?.parse()?;
+    let format_version = take_format_version(&mut table)?;
+    let defaults = Settings::default();
+    Ok(Settings {
+        format_version,
+        concurrent_downloads: take(&mut table, "concurrent_downloads", FILE)
+            .map_or(defaults.concurrent_downloads, clamped_downloads),
+        default_memory_mb: take::<NonZeroU32>(&mut table, "default_memory_mb", FILE).map(u32::from),
+        selected_installation: take(&mut table, "selected_installation", FILE),
+        offline_name: take(&mut table, "offline_name", FILE).unwrap_or(defaults.offline_name),
+        extra: table,
+    })
 }
 
-fn newer_version(text: &str) -> Option<u32> {
-    let table: toml::Table = text.parse().ok()?;
-    let version = table.get("format_version")?.as_integer()?;
-    u32::try_from(version)
+/// Takes a known key out of a file's table. A value it can't have counts as none.
+pub(crate) fn take<T: DeserializeOwned>(
+    table: &mut toml::Table,
+    key: &str,
+    file: &str,
+) -> Option<T> {
+    let value = table.remove(key)?.try_into();
+    value
+        .inspect_err(|err: &toml::de::Error| {
+            tracing::warn!(
+                "{key} in {file} can't be used, so its default is: {}",
+                err.message()
+            );
+        })
         .ok()
-        .filter(|version| *version > FORMAT_VERSION)
 }
 
-/// Reads any whole number, so that 300 is a request for the most and not a damaged file.
-fn clamped_downloads<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
-    let asked = i64::deserialize(deserializer)?;
-    let used = asked.clamp(1, 16);
+/// Without a number that says how to read the rest, the file is damaged. Without the key it is one
+/// somebody typed.
+pub(crate) fn take_format_version(table: &mut toml::Table) -> Result<u32, FileProblem> {
+    let Some(value) = table.remove("format_version") else {
+        return Ok(1);
+    };
+    let version = value.as_integer().ok_or("format_version isn't a number")?;
+    Ok(u32::try_from(version.max(1)).unwrap_or(u32::MAX))
+}
+
+/// 300 is a request for the most.
+fn clamped_downloads(asked: i64) -> u8 {
+    let used = asked.clamp(1, MOST_DOWNLOADS.into());
     if used != asked {
-        tracing::warn!("concurrent_downloads in settings.toml is {asked}; using {used} (1 to 16)");
+        tracing::warn!("concurrent_downloads in {FILE} is {asked}; using {used} (1 to 16)");
     }
-    u8::try_from(used).map_err(D::Error::custom)
+    u8::try_from(used).unwrap_or(MOST_DOWNLOADS)
 }
 
 #[cfg(test)]
@@ -175,21 +203,81 @@ mod tests {
     }
 
     #[test]
-    fn what_was_played_last_is_read_again() {
+    fn what_the_player_chose_is_read_again() {
         let folder = Folder::new();
         let mut settings = folder.load().settings;
-        assert_eq!(settings.last_version, None);
+        assert_eq!(settings.default_memory_mb, None);
+        assert_eq!(settings.selected_installation, None);
         assert_eq!(settings.offline_name, "Player");
         settings.save(&folder.paths).unwrap();
         assert_eq!(folder.load().settings, settings);
 
-        settings.last_version = Some("26.4.1".to_owned());
+        settings.default_memory_mb = Some(3072);
+        settings.selected_installation = Some("1a2b3c4d".to_owned());
         settings.offline_name = "Alex_01".to_owned();
         settings.save(&folder.paths).unwrap();
         assert_eq!(folder.load().settings, settings);
         let saved: toml::Table = folder.read("settings.toml").unwrap().parse().unwrap();
-        assert_eq!(saved["last_version"].as_str(), Some("26.4.1"));
-        assert_eq!(saved["offline_name"].as_str(), Some("Alex_01"));
+        let expected: toml::Table = r#"
+            format_version = 1
+            concurrent_downloads = 6
+            default_memory_mb = 3072
+            selected_installation = "1a2b3c4d"
+            offline_name = "Alex_01"
+        "#
+        .parse()
+        .unwrap();
+        assert_eq!(saved, expected);
+    }
+
+    /// What the launcher wrote before it had installations.
+    #[test]
+    fn a_file_with_the_version_played_last_still_reads_and_keeps_it() {
+        let folder = Folder::new();
+        let old = "format_version = 1\nconcurrent_downloads = 9\nlast_version = \"26.4.1\"\n\
+                   offline_name = \"Alex_01\"\n";
+        folder.write("settings.toml", old);
+        let loaded = folder.load();
+        assert_eq!(loaded.warning, None);
+        assert_eq!(loaded.settings.concurrent_downloads, 9);
+        assert_eq!(loaded.settings.offline_name, "Alex_01");
+        loaded.settings.save(&folder.paths).unwrap();
+        let saved: toml::Table = folder.read("settings.toml").unwrap().parse().unwrap();
+        assert_eq!(saved, old.parse::<toml::Table>().unwrap());
+    }
+
+    #[test]
+    fn a_setting_of_another_type_leaves_the_others_alone() {
+        let folder = Folder::new();
+        folder.write(
+            "settings.toml",
+            r#"
+                concurrent_downloads = "many"
+                default_memory_mb = -1
+                selected_installation = "1a2b3c4d"
+                offline_name = 7
+                theme = "dark"
+            "#,
+        );
+        let loaded = folder.load();
+        assert_eq!(loaded.warning, None);
+        let settings = loaded.settings;
+        assert_eq!(settings.concurrent_downloads, 6);
+        assert_eq!(settings.default_memory_mb, None);
+        assert_eq!(settings.selected_installation.as_deref(), Some("1a2b3c4d"));
+        assert_eq!(settings.offline_name, "Player");
+
+        settings.save(&folder.paths).unwrap();
+        let saved: toml::Table = folder.read("settings.toml").unwrap().parse().unwrap();
+        let expected: toml::Table = r#"
+            format_version = 1
+            concurrent_downloads = 6
+            selected_installation = "1a2b3c4d"
+            theme = "dark"
+        "#
+        .parse()
+        .unwrap();
+        assert_eq!(saved, expected);
     }
 
     #[test]
@@ -260,8 +348,8 @@ mod tests {
     #[test]
     fn a_file_no_copy_of_which_parses_is_kept_as_broken() {
         let folder = Folder::new();
-        folder.write("settings.toml", "concurrent_downloads = \"many\"");
-        folder.write("settings.toml.bak", "=");
+        folder.write("settings.toml", "concurrent_downloads");
+        folder.write("settings.toml.bak", "format_version = \"one\"");
         let loaded = folder.load();
         assert_eq!(loaded.settings, Settings::default());
         assert_eq!(loaded.warning, Some(SettingsWarning::BrokenFileKept));
@@ -273,7 +361,7 @@ mod tests {
         assert_eq!(again.warning, None);
         assert_eq!(
             folder.read("settings.toml.broken").as_deref(),
-            Some("concurrent_downloads = \"many\"")
+            Some("concurrent_downloads")
         );
     }
 

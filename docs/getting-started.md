@@ -21,7 +21,8 @@ The first build compiles every dependency and takes a few minutes; later ones ta
 | `versions` | Lists Mojang's releases, newest first, and which this build can play; `--all` adds snapshots and the rest |
 | `install <version>` | Downloads the game files, everything but Java; `--repair` checks them all again |
 | `java <version>` | Downloads the Java that version needs and says where it is |
-| `launch <version> --offline <name>` | Downloads what is missing and starts the game; `--memory <MiB>` and `--game-dir <path>` change how |
+| `installation list`, `create <name> --version <version>`, `delete <id>` | Lists, makes and deletes installations: a version with worlds and memory of its own |
+| `launch <version> --offline <name>` | Downloads what is missing and starts the game; `--memory <MiB>` and `--game-dir <path>` change how, and `--installation <id>` in place of the version starts an installation |
 | `sign-in` | Signs in with a Microsoft account by a code typed on Microsoft's page. Nothing is saved |
 
 `-v` prints debug messages, and `--data-dir <path>` keeps everything in one folder of your choice, which is the easy way

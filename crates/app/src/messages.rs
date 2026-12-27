@@ -4,6 +4,7 @@ use std::error::Error as _;
 use std::path::Path;
 
 use prism_rust_core::error::Error;
+use prism_rust_core::installation::Unusable;
 use prism_rust_core::launch::GameExit;
 use prism_rust_core::task::{Progress, Stage};
 use tokio::task::JoinError;
@@ -11,6 +12,17 @@ use tokio::task::JoinError;
 pub const NAME: &str = "Prism Rust";
 pub const LOADING_VERSIONS: &str = "Loading versions...";
 pub const NO_VERSIONS: &str = "No versions";
+pub const LOADING: &str = "Loading...";
+pub const NO_INSTALLATIONS: &str = "No installations yet.";
+pub const NOTHING_TO_PLAY: &str = "No installations";
+pub const NO_NAME: &str = "Give the installation a name.";
+pub const OLDER_VERSION: &str = "Worlds opened in a newer version may not load in an older one. \
+    Back up your worlds first.";
+pub const LITTLE_LEFT: &str = "This leaves little memory for the rest of the computer. The game may \
+    stutter, or the system may stop it.";
+/// An installation's memory when it has no size of its own, and the settings' when they have none.
+pub const USE_THE_DEFAULT: &str = "Use the default";
+pub const AUTOMATIC: &str = "Automatic";
 pub const LIST_FAILED: &str = "Couldn't load the list of versions.";
 #[cfg(not(feature = "dev-offline"))]
 pub const SIGN_IN: &str = "You need to sign in with a Microsoft account to play.\n\
@@ -82,6 +94,44 @@ pub fn working(progress: Progress) -> String {
     }
     let done = grouped(progress.files_done);
     format!("{stage}: {done} / {} files", grouped(progress.files_total))
+}
+
+/// 4096 as "4 GB". A size that is no whole number of them stays in MB.
+pub fn size(megabytes: u32) -> String {
+    if megabytes.is_multiple_of(1024) {
+        format!("{} GB", megabytes / 1024)
+    } else {
+        format!("{} MB", grouped(megabytes.into()))
+    }
+}
+
+pub fn about_installation(version: &str, memory_mb: Option<u32>) -> String {
+    let memory = memory_mb.map_or("default memory".to_owned(), size);
+    format!("Version {version}, {memory}")
+}
+
+/// Why an installation can't be played, and what is left to do with it.
+pub fn unusable(why: Unusable) -> (&'static str, &'static str) {
+    (why.sentence(), "Open its folder or delete it.")
+}
+
+pub fn delete_question(name: &str) -> String {
+    format!(
+        "Delete {name}? Its worlds, mods and settings are deleted with it. This can't be undone."
+    )
+}
+
+/// `--autoplay` with a name that isn't there.
+pub fn no_such_installation(asked: &str) -> String {
+    format!("There is no installation called {asked}.")
+}
+
+/// The path is the details, for the player to copy.
+pub fn folder_not_opened(folder: &Path) -> Failure {
+    Failure {
+        words: "Couldn't open the folder. It is here:".to_owned(),
+        details: folder.display().to_string(),
+    }
 }
 
 /// 1234567 as "1,234,567".
@@ -161,6 +211,23 @@ mod tests {
         assert_eq!(
             numbers.map(grouped),
             ["0", "999", "1,000", "100,000", "1,234,567"]
+        );
+    }
+
+    #[test]
+    fn a_size_is_in_gigabytes_when_it_is_whole() {
+        assert_eq!([1024, 4096, 16_384].map(size), ["1 GB", "4 GB", "16 GB"]);
+        assert_eq!(
+            [64, 3000, 1025].map(size),
+            ["64 MB", "3,000 MB", "1,025 MB"]
+        );
+        assert_eq!(
+            about_installation("1.20.1", Some(3072)),
+            "Version 1.20.1, 3 GB"
+        );
+        assert_eq!(
+            about_installation("26.4.1", None),
+            "Version 26.4.1, default memory"
         );
     }
 

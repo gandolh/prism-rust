@@ -6,7 +6,8 @@ use anyhow::Context as _;
 use prism_rust_core::build_info::{BuildInfo, user_agent};
 use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::error::{Error, ErrorKind};
-use prism_rust_core::launch::{GameExit, LaunchProfile, PlayRequest, RunningGame, play};
+use prism_rust_core::installation::InstallationStore;
+use prism_rust_core::launch::{GameExit, LaunchProfile, PlayRequest, RunningGame, Source, play};
 use prism_rust_core::lock::DataLock;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::settings::Settings;
@@ -21,11 +22,18 @@ use crate::messages;
 /// How long the game gets to close by itself.
 const TIME_TO_CLOSE: Duration = Duration::from_secs(15);
 
-/// Download what a version needs and start it
+/// Download what a version or an installation needs and start it
 #[derive(clap::Args)]
 pub struct Args {
     /// A version id, as `versions` lists it
-    version: String,
+    #[arg(
+        required_unless_present = "installation",
+        conflicts_with = "installation"
+    )]
+    version: Option<String>,
+    /// An installation's id, as `installation list` prints it, in place of a version
+    #[arg(long, value_name = "ID")]
+    installation: Option<String>,
     /// Play without an account, under this name
     #[arg(long, value_name = "NAME")]
     offline: Option<String>,
@@ -33,7 +41,7 @@ pub struct Args {
     #[arg(long, value_name = "MIB", value_parser = clap::value_parser!(u32).range(1..))]
     memory: Option<u32>,
     /// Keep the game's worlds and settings here instead of in the data folder's dev-games
-    #[arg(long, value_name = "PATH")]
+    #[arg(long, value_name = "PATH", conflicts_with = "installation")]
     game_dir: Option<PathBuf>,
     /// Ask the game to close this many seconds after it started
     #[arg(long, value_name = "SECONDS", hide = true)]
@@ -47,28 +55,43 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
     };
     // Until the game ends: it uses the files another copy could change.
     let _lock = DataLock::acquire(&context.paths)?;
-    if let Some(warning) = Settings::load(&context.paths)?.warning {
+    let loaded = Settings::load(&context.paths)?;
+    if let Some(warning) = loaded.warning {
         eprintln!("{}", messages::settings_warning(warning));
     }
+    let profile = LaunchProfile::Offline { name };
+    let mut request = match (args.installation, args.version) {
+        (Some(id), _) => {
+            let store = InstallationStore::new(&context.paths);
+            let installation = store.get(&id).await?;
+            PlayRequest::from_installation(installation, &store, &loaded.settings, profile)
+        }
+        (None, version) => {
+            let version = version.unwrap_or_default();
+            // One folder for each version: a world that a newer one opened can't go back.
+            let own = || context.paths.root.join("dev-games").join(&version);
+            PlayRequest {
+                game_dir: args.game_dir.unwrap_or_else(own),
+                source: Source::Version(version),
+                profile,
+                memory_mb: loaded.settings.default_memory_mb,
+            }
+        }
+    };
+    request.memory_mb = args.memory.or(request.memory_mb);
+    let version = match &request.source {
+        Source::Version(id) => id.clone(),
+        Source::Installation(installation) => installation.minecraft().to_owned(),
+    };
     let client = Client::new(
         Endpoints::live()?,
         &user_agent(BuildInfo::current().ua_contact),
         ClientOptions::default(),
     )?;
-    // One folder for each version: a world that a newer one opened can't go back.
-    let dev_games = context.paths.root.join("dev-games");
-    let request = PlayRequest {
-        game_dir: args
-            .game_dir
-            .unwrap_or_else(|| dev_games.join(&args.version)),
-        version_id: args.version.clone(),
-        profile: LaunchProfile::Offline { name },
-        memory_mb: args.memory,
-    };
     let mut job = play(request, &context.paths, &client, &Handle::current());
     follow(&mut job).await;
     let game = job.wait().await?;
-    println!("Minecraft {} started (pid {}).", args.version, game.pid);
+    println!("Minecraft {version} started (pid {}).", game.pid);
 
     let exit = match args.stop_after {
         None => game.wait().await,

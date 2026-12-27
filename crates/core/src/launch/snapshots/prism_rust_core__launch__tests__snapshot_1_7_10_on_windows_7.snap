@@ -3,7 +3,6 @@ source: crates/core/src/launch/tests.rs
 expression: "listing(& command, ';')"
 ---
 C:/Data/java/bin/javaw.exe
--Xmx2G
 -XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump
 -Djava.library.path=C:/Data/My Games/natives
 -Dminecraft.launcher.brand=PrismRust
@@ -39,6 +38,7 @@ C:/Data/libraries/com/mojang/netty/1.8.8/netty-1.8.8.jar;
   C:/Data/libraries/org/lwjgl/lwjgl/lwjgl_util/2.9.1/lwjgl_util-2.9.1.jar;
   C:/Data/libraries/tv/twitch/twitch/5.16/twitch-5.16.jar;
   C:/Data/versions/1.7.10/1.7.10.jar
+-Xmx4096M
 -Dlog4j.configurationFile=C:/Data/assets/log_configs/client-1.7.xml
 net.minecraft.client.main.Main
 --username

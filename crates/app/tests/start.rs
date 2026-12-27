@@ -65,9 +65,9 @@ fn an_unknown_argument_is_refused_in_the_log_and_the_terminal() {
     let home = Home::new();
     // `--autoplay` itself is unknown outside a development build.
     let (args, problem): (&[&str], _) = if cfg!(feature = "dev-offline") {
-        (&["--autoplay"], "--autoplay needs a version")
+        (&["--autoplay"], "--autoplay needs an installation")
     } else {
-        (&["--autoplay", "26.4.1"], "unknown argument: --autoplay")
+        (&["--autoplay", "Survival"], "unknown argument: --autoplay")
     };
     let output = home.start(args);
     assert_eq!(output.status.code(), Some(2));

@@ -53,6 +53,7 @@ commands! {
     Versions => versions,
     Install => install,
     Java => java,
+    Installation => installation,
     Launch => launch,
     SignIn => sign_in,
     #[command(hide = true)]

@@ -185,3 +185,13 @@ runs and a new one opens when it ends. A build without `dev-offline` starts noth
 drawn in memory and looked at there, and the first real window is the owner's. `cargo xtask check` passes, and now lints and
 tests the app twice, once as a development build. How the app is put together: [architecture.md](wiki/architecture.md).
 Next: brief 10.
+
+## [2026-12-27] done | Brief 10: installations and settings
+
+A player makes installations, each a folder with its own version, worlds and memory, and picks one on the Play screen. The
+first start makes "Minecraft <latest release>". The Installations screen makes, edits, opens and deletes them; Settings has
+the default memory, the number of downloads and the data folder. Core's `InstallationStore` is the one way to their files,
+the dev CLI has `installation` and `launch --installation`, and one bad key in `settings.toml` no longer resets the others.
+The memory rule changed: the version's own list always stays, a chosen size is added after it, and a version without a list
+gets Prism's 4 GB or two thirds of a small computer ([launching.md](wiki/launching.md)). No game was started and the 6 or 16
+downloads weren't measured, because the owner dropped those runs; 6 stays. Next: brief 11.

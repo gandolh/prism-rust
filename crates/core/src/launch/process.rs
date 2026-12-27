@@ -10,8 +10,8 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 
 use super::args::LaunchCommand;
-use super::blocking;
 use super::game_log::{self, FILE_CAP, OutputFile};
+use super::{RunningMark, blocking};
 use crate::error::Error;
 use crate::fs::remove_retry;
 
@@ -81,11 +81,13 @@ impl RunningGame {
     }
 }
 
-/// Starts the game. `output_path`'s folder must exist. `natives` is deleted after the exit.
+/// Starts the game. `output_path`'s folder must exist. `natives` is deleted after the exit, and `mark`
+/// is dropped before [`RunningGame::wait`] returns.
 pub async fn start(
     launch: &LaunchCommand,
     natives: PathBuf,
     output_path: PathBuf,
+    mark: Option<RunningMark>,
 ) -> Result<RunningGame, Error> {
     let path = output_path.clone();
     let output = blocking(move || OutputFile::create(path, FILE_CAP)).await?;
@@ -121,6 +123,7 @@ pub async fn start(
     let (exit, reader) = watch::channel(None);
     tokio::spawn(async move {
         let ended = see_out(child, readers, stop, writer, natives).await;
+        drop(mark);
         exit.send_replace(Some(ended));
     });
     Ok(RunningGame {

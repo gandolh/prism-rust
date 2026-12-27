@@ -16,8 +16,6 @@ use crate::paths::DataPaths;
 use crate::platform::{Arch, Os};
 
 const LAUNCHER_NAME: &str = "PrismRust";
-/// The official launcher's default for versions that list none of their own.
-const DEFAULT_MEMORY: &str = "-Xmx2G";
 /// Flags that only the official launcher has values for. Each has one after it.
 const LEFT_OUT: [&str; 2] = ["--clientId", "--xuid"];
 /// Java, or something else on the computer, reads these, and they change how the game starts. Prism
@@ -55,8 +53,10 @@ pub struct Launch<'a> {
     pub game_dir: &'a Path,
     pub java: &'a Path,
     pub player: &'a Player,
-    /// In MiB. Without it the version's own default counts.
+    /// The size somebody chose, in MiB.
     pub memory_mb: Option<u32>,
+    /// The size without one, in MiB, unless the version lists a default of its own.
+    pub automatic_mb: u32,
     /// `InstallReport::classpath`, which ends with the client jar.
     pub classpath: &'a [PathBuf],
     pub log_argument: Option<&'a str>,
@@ -113,7 +113,9 @@ impl fmt::Debug for LaunchCommand {
     }
 }
 
-/// Memory, the version's Java arguments, the logging config, the main class, the game's arguments.
+/// The version's default for the player's own Java arguments, its Java arguments, the memory, the
+/// logging config, the main class, the game's arguments. `-Xmx` wins over every other way to set the
+/// heap, so a chosen size wins over the version's default and the rest of that stays.
 /// Placeholders are filled inside each argument, so a value with spaces never becomes two.
 pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
     let version = launch.version;
@@ -122,7 +124,7 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
         let applying = list.iter().flat_map(|arg| arg.values(launch.rule_ctx));
         applying.map(|template| fill(template, &values)).collect()
     };
-    let (default_memory, java, game) = match &version.arguments {
+    let (mut args, java, game) = match &version.arguments {
         Some(arguments) => (
             filled(&arguments.default_user_jvm),
             filled(&arguments.jvm),
@@ -142,14 +144,15 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
         }
     };
 
-    let mut args = match launch.memory_mb {
-        Some(memory) => vec![format!("-Xmx{memory}M")],
-        None => default_memory,
-    };
-    if args.is_empty() {
-        args.push(DEFAULT_MEMORY.to_owned());
-    }
+    let has_its_own_default = !args.is_empty();
     args.extend(java);
+    match launch.memory_mb {
+        None if has_its_own_default => {}
+        chosen => {
+            let size = chosen.unwrap_or(launch.automatic_mb);
+            args.push(format!("-Xmx{size}M"));
+        }
+    }
     args.extend(launch.log_argument.map(str::to_owned));
     args.push(version.main_class.clone());
     let mut game = game.into_iter();

@@ -7,12 +7,14 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use prism_rust_core::build_info::{BuildInfo, user_agent};
 use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::error::{Error, ErrorKind};
+use prism_rust_core::installation::memory::total_memory_mb;
+use prism_rust_core::installation::{Entry, Installation, InstallationStore};
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play};
 use prism_rust_core::meta::manifest::VersionManifest;
 use prism_rust_core::net::client::{Client, ClientOptions};
@@ -20,8 +22,8 @@ use prism_rust_core::paths::DataPaths;
 use prism_rust_core::settings::Settings;
 use prism_rust_core::task::JobHandle;
 use slint::{
-    CloseRequestResponse, ComponentHandle, Image, ModelRc, PlatformError, RenderingState,
-    Rgb8Pixel, SharedPixelBuffer, SharedString, Timer, VecModel,
+    CloseRequestResponse, ComponentHandle, Image, Model as _, ModelRc, PlatformError,
+    RenderingState, Rgb8Pixel, SharedPixelBuffer, SharedString, Timer, VecModel,
 };
 use tokio::runtime::Handle;
 use tokio::sync::OnceCell;
@@ -32,23 +34,44 @@ use crate::job::follow;
 use crate::messages::{self, Failure};
 use crate::panics::newest_log;
 use crate::screens::about::PARAGRAPHS;
+use crate::screens::installations::{self, InstallationsScreen, Row, Versions};
 use crate::screens::play::{Effect, Event, PlayScreen};
-use crate::screens::{PAGES, about};
+use crate::screens::settings::{self, SettingsScreen};
+use crate::screens::{self, PAGES, about};
 
 /// What Slint makes of `ui/main.slint`. That code holds what our lints refuse.
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::todo)]
 mod ui {
     slint::include_modules!();
 }
-use ui::{AboutView, MainWindow, NoticeWindow, Paint, Paragraph, PlayView};
+use ui::{
+    AboutView, Choice, InstallationRow, InstallationsView, MainWindow, NoticeWindow, Paint,
+    Paragraph, PlayView, SettingsView,
+};
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
 
 #[derive(Debug, Clone)]
 pub enum Message {
     Play(Event),
+    Installations(installations::Event),
+    Settings(settings::Event),
+    /// Play this installation, asked on another page than Play.
+    PlayThis(String),
+    /// Make one, asked on another page than Installations.
+    AddInstallation,
+    /// What is on disk now, with the id of the one just made.
+    Stored {
+        entries: Result<Vec<Entry>, Failure>,
+        made: Option<String>,
+    },
+    /// How a change of the installations ended.
+    Changed(Result<(), Failure>),
+    Versions(Result<Versions, Failure>),
     Hero(SharedPixelBuffer<Rgb8Pixel>),
     OpenLink(String),
+    /// The data folder.
+    OpenDataFolder,
 }
 
 pub struct Setup {
@@ -62,8 +85,11 @@ pub struct Setup {
 pub struct App {
     paths: DataPaths,
     endpoints: Endpoints,
-    settings: RefCell<Settings>,
+    store: Arc<InstallationStore>,
     screen: RefCell<PlayScreen>,
+    installations: RefCell<InstallationsScreen>,
+    settings: RefCell<SettingsScreen>,
+    settings_file: Arc<SettingsFile>,
     runtime: Handle,
     messages: UnboundedSender<Message>,
     /// Made by the first worker that needs it: setting up TLS takes a while.
@@ -72,6 +98,74 @@ pub struct App {
     window: RefCell<Option<MainWindow>>,
     windows_opened: Cell<u32>,
     broken: RefCell<Option<PlatformError>>,
+}
+
+/// Writes the settings one save at a time, and always the newest: two quick changes can't end with
+/// the older one on disk.
+struct SettingsFile {
+    newest: Mutex<Settings>,
+    turn: Mutex<()>,
+}
+
+impl SettingsFile {
+    fn put(&self, settings: Settings) {
+        *self.newest.lock().unwrap_or_else(PoisonError::into_inner) = settings;
+    }
+
+    /// Blocks.
+    fn save(&self, paths: &DataPaths) -> Result<(), Error> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+        let settings = newest.clone();
+        drop(newest);
+        settings.save(paths)
+    }
+}
+
+/// What a worker does to the installations before it reads them again.
+enum Change {
+    Nothing,
+    Create {
+        name: String,
+        version: String,
+        memory_mb: Option<u32>,
+    },
+    Update {
+        id: String,
+        name: String,
+        version: String,
+        memory_mb: Option<u32>,
+    },
+    Delete(String),
+}
+
+impl Change {
+    /// The id of an installation it made.
+    async fn apply(self, store: &InstallationStore) -> Result<Option<String>, Error> {
+        match self {
+            Self::Nothing => {}
+            Self::Create {
+                name,
+                version,
+                memory_mb,
+            } => return Ok(Some(store.create(&name, &version, memory_mb).await?.id)),
+            Self::Update {
+                id,
+                name,
+                version,
+                memory_mb,
+            } => {
+                let change = move |installation: &mut Installation| {
+                    installation.name = name;
+                    installation.set_minecraft(&version);
+                    installation.memory_mb = memory_mb;
+                };
+                store.update(&id, change).await?;
+            }
+            Self::Delete(id) => store.delete(&id).await?,
+        }
+        Ok(None)
+    }
 }
 
 /// Hands every message to the app, for as long as the event loop runs.
@@ -86,15 +180,21 @@ impl App {
     pub fn new(setup: Setup, runtime: Handle, messages: UnboundedSender<Message>) -> Rc<Self> {
         let settings = setup.settings;
         let screen = PlayScreen::new(
-            settings.last_version.clone(),
+            settings.selected_installation.clone(),
             settings.offline_name.clone(),
             setup.autoplay,
         );
         Rc::new(Self {
+            store: Arc::new(InstallationStore::new(&setup.paths)),
             paths: setup.paths,
             endpoints: setup.endpoints,
-            settings: RefCell::new(settings),
             screen: RefCell::new(screen),
+            installations: RefCell::new(InstallationsScreen::new()),
+            settings_file: Arc::new(SettingsFile {
+                newest: Mutex::new(settings.clone()),
+                turn: Mutex::default(),
+            }),
+            settings: RefCell::new(SettingsScreen::new(settings)),
             runtime,
             messages,
             client: Arc::default(),
@@ -105,11 +205,24 @@ impl App {
         })
     }
 
-    /// Opens the first window and starts loading the versions for it.
+    /// Opens the first window and starts loading what it shows.
     pub fn start(self: &Rc<Self>) -> Result<(), PlatformError> {
         self.open_window()?;
-        self.load_versions();
+        self.load();
+        let messages = self.messages.clone();
+        self.runtime.spawn_blocking(move || {
+            let total_mb = total_memory_mb();
+            let _ = messages.send(Message::Installations(installations::Event::Memory(
+                total_mb,
+            )));
+            let _ = messages.send(Message::Settings(settings::Event::Memory(total_mb)));
+        });
         Ok(())
+    }
+
+    fn load(&self) {
+        self.load_versions();
+        self.change_store(Change::Nothing);
     }
 
     /// Why the last window couldn't be opened, if that is what ended the event loop.
@@ -123,25 +236,54 @@ impl App {
 
     pub fn receive(self: &Rc<Self>, message: Message) {
         match message {
-            Message::Play(event) => {
-                let new_rows = matches!(event, Event::Listed(_) | Event::ShowSnapshots(_));
-                let effects = self.screen.borrow_mut().handle(event);
-                for effect in effects {
-                    self.carry_out(effect);
+            Message::Play(event) => self.play_screen(event),
+            Message::Installations(event) => self.installations_screen(event),
+            Message::Settings(event) => {
+                if self.settings.borrow_mut().handle(event) {
+                    self.save_settings();
                 }
-                if let Some(window) = &*self.window.borrow() {
-                    if new_rows {
-                        self.show_rows(window);
-                    }
-                    self.show(window);
+                self.with_window(|window| self.show_settings(window));
+            }
+            Message::PlayThis(id) => {
+                self.with_window(|window| window.set_page(screens::PLAY));
+                self.play_screen(Event::Choose(id));
+                self.play_screen(Event::Play);
+            }
+            Message::AddInstallation => {
+                self.with_window(|window| window.set_page(screens::INSTALLATIONS));
+                self.installations_screen(installations::Event::New);
+            }
+            Message::Stored { entries, made } => {
+                self.installations_screen(installations::Event::Listed(entries.clone()));
+                self.play_screen(Event::Listed(entries));
+                if let Some(id) = made {
+                    self.play_screen(Event::Choose(id));
                 }
             }
-            Message::Hero(picture) => {
-                if let Some(window) = &*self.window.borrow() {
-                    let view = window.global::<PlayView>();
-                    view.set_hero(Image::from_rgb8(picture));
+            Message::Changed(Ok(())) => self.installations_screen(installations::Event::Done),
+            Message::Changed(Err(failure)) => {
+                // Only a first start changes them from the Play screen, which still loads then.
+                if self.screen.borrow().is_loading() {
+                    self.play_screen(Event::Failed(failure));
+                } else {
+                    self.installations_screen(installations::Event::Failed(failure));
                 }
             }
+            Message::Versions(versions) => {
+                let latest = versions
+                    .as_ref()
+                    .map_err(Failure::clone)
+                    .and_then(|versions| {
+                        let latest = versions.latest_release().map(str::to_owned);
+                        latest.ok_or_else(|| Failure::plain(messages::NO_VERSIONS))
+                    });
+                self.installations_screen(installations::Event::Versions(versions));
+                self.play_screen(Event::Latest(latest));
+            }
+            Message::Hero(picture) => self.with_window(|window| {
+                let view = window.global::<PlayView>();
+                view.set_hero(Image::from_rgb8(picture));
+            }),
             Message::OpenLink(address) => {
                 self.runtime.spawn_blocking(move || {
                     if let Err(err) = open::that_detached(&address) {
@@ -149,13 +291,72 @@ impl App {
                     }
                 });
             }
+            Message::OpenDataFolder => {
+                let failed = |failure| Message::Settings(settings::Event::Failed(failure));
+                self.open_folder(self.paths.root.clone(), failed);
+            }
         }
+    }
+
+    fn with_window(&self, show: impl FnOnce(&MainWindow)) {
+        if let Some(window) = &*self.window.borrow() {
+            show(window);
+        }
+    }
+
+    fn play_screen(self: &Rc<Self>, event: Event) {
+        // One that is being deleted can't be started.
+        if event == Event::Play && self.installations.borrow().is_busy() {
+            return;
+        }
+        let effects = self.screen.borrow_mut().handle(event);
+        for effect in effects {
+            self.carry_out(effect);
+        }
+        self.with_window(|window| self.show_play(window));
+        let starts = self.screen.borrow().is_working();
+        let mut installations = self.installations.borrow_mut();
+        if installations.set_game_starts(starts) {
+            drop(installations);
+            self.with_window(|window| self.show_installations(window));
+        }
+    }
+
+    fn installations_screen(self: &Rc<Self>, event: installations::Event) {
+        // Only then is the name in the field not what the player types.
+        let sets_name = !matches!(event, installations::Event::Rename(_));
+        let effect = self.installations.borrow_mut().handle(event);
+        if let Some(effect) = effect {
+            self.carry_out_installations(effect);
+        }
+        self.with_window(|window| {
+            if sets_name && let Some(form) = self.installations.borrow().form() {
+                window
+                    .global::<InstallationsView>()
+                    .set_name(form.name().into());
+            }
+            self.show_installations(window);
+            self.show_play(window);
+        });
     }
 
     fn carry_out(self: &Rc<Self>, effect: Effect) {
         match effect {
-            Effect::LoadVersions => self.load_versions(),
-            Effect::Start { version, profile } => self.start_game(version, profile),
+            Effect::Load => self.load(),
+            Effect::MakeFirst(version) => {
+                self.change_store(Change::Create {
+                    name: format!("Minecraft {version}"),
+                    version,
+                    memory_mb: None,
+                });
+            }
+            Effect::Remember(id) => self.remember(|settings| {
+                settings.selected_installation = Some(id);
+            }),
+            Effect::Start {
+                installation,
+                profile,
+            } => self.start_game(installation, profile),
             Effect::CancelJob => {
                 if let Some(job) = &*self.job.borrow() {
                     job.cancel();
@@ -172,59 +373,161 @@ impl App {
         }
     }
 
+    fn carry_out_installations(&self, effect: installations::Effect) {
+        match effect {
+            installations::Effect::LoadVersions => self.load_versions(),
+            installations::Effect::Save {
+                id,
+                name,
+                version,
+                memory_mb,
+            } => self.change_store(match id {
+                None => Change::Create {
+                    name,
+                    version,
+                    memory_mb,
+                },
+                Some(id) => Change::Update {
+                    id,
+                    name,
+                    version,
+                    memory_mb,
+                },
+            }),
+            installations::Effect::Delete(id) => self.change_store(Change::Delete(id)),
+            installations::Effect::OpenFolder { id, game } => {
+                let folder = if game {
+                    self.store.game_folder(&id)
+                } else {
+                    self.store.folder(&id)
+                };
+                let failed =
+                    |failure| Message::Installations(installations::Event::Failed(failure));
+                self.open_folder(folder, failed);
+            }
+        }
+    }
+
+    /// Changes the installations on a worker, then sends what is on disk.
+    fn change_store(&self, change: Change) {
+        let store = Arc::clone(&self.store);
+        let logs = self.paths.logs();
+        let messages = self.messages.clone();
+        self.runtime.spawn(async move {
+            let failure = |err: Error| {
+                tracing::warn!(error = &err as &dyn std::error::Error, "the installations");
+                Failure::new(&err, &newest_log(&logs))
+            };
+            let is_a_change = !matches!(change, Change::Nothing);
+            let changed = change.apply(&store).await.map_err(failure);
+            let entries = store.list().await.map_err(failure);
+            let (made, changed) = match changed {
+                Ok(made) => (made, Ok(())),
+                Err(failure) => (None, Err(failure)),
+            };
+            let stored = Message::Stored { entries, made };
+            // The Play screen still loads when a first start fails. The form closes on the new list.
+            let news = match (is_a_change, changed) {
+                (false, _) => vec![stored],
+                (true, Ok(())) => vec![stored, Message::Changed(Ok(()))],
+                (true, failed) => vec![Message::Changed(failed), stored],
+            };
+            for message in news {
+                let _ = messages.send(message);
+            }
+        });
+    }
+
+    /// Makes the folder should it be missing, and shows it in the system's file manager.
+    fn open_folder(&self, folder: PathBuf, failed: fn(Failure) -> Message) {
+        let messages = self.messages.clone();
+        self.runtime.spawn_blocking(move || {
+            let made = std::fs::create_dir_all(&folder);
+            if let Err(err) = made.and_then(|()| open::that_detached(&folder)) {
+                tracing::warn!("{} couldn't be opened: {err}", folder.display());
+                let _ = messages.send(failed(messages::folder_not_opened(&folder)));
+            }
+        });
+    }
+
     fn load_versions(&self) {
-        let client = Arc::clone(&self.client);
-        let endpoints = self.endpoints.clone();
+        let client = self.client();
         let paths = self.paths.clone();
         let messages = self.messages.clone();
         self.runtime.spawn(async move {
-            let load = async {
-                let make = || async {
-                    let agent = user_agent(BuildInfo::current().ua_contact);
-                    Client::new(endpoints, &agent, ClientOptions::default())
-                };
-                let client = client.get_or_try_init(make).await?;
-                VersionManifest::load(client, &paths).await
-            };
+            let load = async { VersionManifest::load(&client.await?, &paths).await };
             let listed = load.await.map(Into::into).map_err(|err| {
                 tracing::warn!(error = &err as &dyn std::error::Error, "no version list");
                 Failure::new(&err, &newest_log(&paths.logs()))
             });
-            let _ = messages.send(Message::Play(Event::Listed(listed)));
+            let _ = messages.send(Message::Versions(listed));
         });
     }
 
-    fn start_game(&self, version: String, profile: LaunchProfile) {
-        // The list came through it, and there is no Play without the list.
-        let Some(client) = self.client.get() else {
-            return;
-        };
-        self.remember(&version, &profile);
-        let request = PlayRequest {
-            // One folder for each version, the dev CLI's: a world that a newer one opened can't go back.
-            game_dir: self.paths.root.join("dev-games").join(&version),
-            version_id: version,
-            profile,
-            memory_mb: None,
-        };
-        let job = play(request, &self.paths, client, &self.runtime);
-        self.job.replace(Some(job.cancel.clone()));
-        let logs = self.paths.logs();
-        self.runtime
-            .spawn(watch_game(job, logs, self.messages.clone()));
+    /// The one client. Whoever asks first makes it.
+    fn client(&self) -> impl Future<Output = Result<Client, Error>> + Send + 'static {
+        let client = Arc::clone(&self.client);
+        let endpoints = self.endpoints.clone();
+        async move {
+            let make = || async {
+                let agent = user_agent(BuildInfo::current().ua_contact);
+                Client::new(endpoints, &agent, ClientOptions::default())
+            };
+            client.get_or_try_init(make).await.cloned()
+        }
     }
 
-    fn remember(&self, version: &str, profile: &LaunchProfile) {
-        let LaunchProfile::Offline { name } = profile;
-        let mut settings = self.settings.borrow_mut();
-        settings.last_version = Some(version.to_owned());
-        settings.offline_name.clone_from(name);
-        let (settings, paths) = (settings.clone(), self.paths.clone());
+    fn start_game(&self, installation: Installation, profile: LaunchProfile) {
+        let LaunchProfile::Offline { name } = &profile;
+        self.remember(|settings| settings.offline_name.clone_from(name));
+        let settings = self.settings.borrow().settings().clone();
+        let request = PlayRequest::from_installation(installation, &self.store, &settings, profile);
+        let stop = CancellationToken::new();
+        self.job.replace(Some(stop.clone()));
+        let (client, paths) = (self.client(), self.paths.clone());
+        let messages = self.messages.clone();
+        self.runtime.spawn(async move {
+            let client = match client.await {
+                Ok(client) => client,
+                Err(err) => {
+                    let failure = failed(&err, &paths.logs());
+                    let _ = messages.send(Message::Play(Event::Failed(failure)));
+                    return;
+                }
+            };
+            let job = play(request, &paths, &client, &Handle::current());
+            // Cancel may have been pressed before there was a job to cancel.
+            let cancel = job.cancel.clone();
+            let passes_it_on = tokio::spawn(async move {
+                stop.cancelled().await;
+                cancel.cancel();
+            });
+            watch_game(job, paths.logs(), messages).await;
+            passes_it_on.abort();
+        });
+    }
+
+    fn remember(&self, change: impl FnOnce(&mut Settings)) {
+        if self.settings.borrow_mut().change(change) {
+            self.save_settings();
+        }
+    }
+
+    fn save_settings(&self) {
+        let file = Arc::clone(&self.settings_file);
+        file.put(self.settings.borrow().settings().clone());
+        let (paths, messages) = (self.paths.clone(), self.messages.clone());
         self.runtime.spawn_blocking(move || {
-            if let Err(err) = settings.save(&paths) {
-                let err: &dyn std::error::Error = &err;
-                tracing::warn!(error = err, "the version and the name weren't saved");
-            }
+            let saved = file.save(&paths).map_err(|err| {
+                let cause: &dyn std::error::Error = &err;
+                tracing::warn!(error = cause, "the settings weren't saved");
+                match err.kind() {
+                    // Its sentence is all there is to know.
+                    ErrorKind::Unsupported => Failure::plain(err.sentence()),
+                    _ => Failure::new(&err, &newest_log(&paths.logs())),
+                }
+            });
+            let _ = messages.send(Message::Settings(settings::Event::Saved(saved)));
         });
     }
 
@@ -234,8 +537,10 @@ impl App {
         fill(&window);
         let view = window.global::<PlayView>();
         view.set_player(self.screen.borrow().name().into());
-        self.show_rows(&window);
-        self.show(&window);
+        self.show_play(&window);
+        self.show_name(&window);
+        self.show_installations(&window);
+        self.show_settings(&window);
         self.windows_opened.set(self.windows_opened.get() + 1);
         self.log_first_frame(&window);
         window.show()?;
@@ -276,9 +581,7 @@ impl App {
         let to = sender();
         view.on_retry(move || to(Event::Retry));
         let to = sender();
-        view.on_choose(move |version| to(Event::Choose(version.into())));
-        let to = sender();
-        view.on_show_snapshots(move |on| to(Event::ShowSnapshots(on)));
+        view.on_choose(move |id| to(Event::Choose(id.into())));
         let to = sender();
         view.on_rename(move |name| to(Event::Rename(name.into())));
         let to = sender();
@@ -286,38 +589,168 @@ impl App {
             to(Event::Close);
             CloseRequestResponse::HideWindow
         });
-        let messages = self.messages.clone();
-        window.global::<AboutView>().on_open_link(move |address| {
-            let _ = messages.send(Message::OpenLink(address.into()));
+        let sender = || {
+            let messages = self.messages.clone();
+            move |message: Message| {
+                let _ = messages.send(message);
+            }
+        };
+        let to = sender();
+        view.on_add(move || to(Message::AddInstallation));
+        let to = sender();
+        let about = window.global::<AboutView>();
+        about.on_open_link(move |address| to(Message::OpenLink(address.into())));
+        let view = window.global::<SettingsView>();
+        let to = sender();
+        view.on_open_data_folder(move || to(Message::OpenDataFolder));
+        let to = sender();
+        view.on_pick_memory(move |id| {
+            to(Message::Settings(settings::Event::PickMemory(id.into())));
         });
+        let to = sender();
+        view.on_pick_downloads(move |id| {
+            to(Message::Settings(settings::Event::PickDownloads(id.into())));
+        });
+        let to = sender();
+        let view = window.global::<InstallationsView>();
+        view.on_play(move |id| to(Message::PlayThis(id.into())));
+        self.connect_installations(&view);
     }
 
-    fn show_rows(&self, window: &MainWindow) {
-        let screen = self.screen.borrow();
-        let rows: Vec<SharedString> = screen.rows().map(Into::into).collect();
-        let view = window.global::<PlayView>();
-        view.set_versions(ModelRc::new(VecModel::from(rows)));
+    fn connect_installations(&self, view: &InstallationsView<'_>) {
+        use installations::Event;
+
+        let sender = || {
+            let messages = self.messages.clone();
+            move |event: Event| {
+                let _ = messages.send(Message::Installations(event));
+            }
+        };
+        let to = sender();
+        view.on_add(move || to(Event::New));
+        let to = sender();
+        view.on_edit(move |id| to(Event::Edit(id.into())));
+        let to = sender();
+        view.on_open_folder(move |id| to(Event::OpenFolder(id.into())));
+        let to = sender();
+        view.on_ask_delete(move |id| to(Event::AskDelete(id.into())));
+        let to = sender();
+        view.on_delete(move || to(Event::Delete));
+        let to = sender();
+        view.on_keep(move || to(Event::Keep));
+        let to = sender();
+        view.on_rename(move |name| to(Event::Rename(name.into())));
+        let to = sender();
+        view.on_pick_version(move |version| to(Event::PickVersion(version.into())));
+        let to = sender();
+        view.on_show_snapshots(move |on| to(Event::ShowSnapshots(on)));
+        let to = sender();
+        view.on_pick_memory(move |id| to(Event::PickMemory(id.into())));
+        let to = sender();
+        view.on_retry(move || to(Event::Retry));
+        let to = sender();
+        view.on_save(move || to(Event::Save));
+        let to = sender();
+        view.on_leave(move || to(Event::Leave));
     }
 
     /// Slint draws again only what changed.
-    fn show(&self, window: &MainWindow) {
+    fn show_play(&self, window: &MainWindow) {
         let screen = self.screen.borrow();
         let view = window.global::<PlayView>();
-        let row = screen.chosen_row().and_then(|row| i32::try_from(row).ok());
-        view.set_chosen(row.unwrap_or(-1));
+        let rows = screen.rows().into_iter().map(Choice::from);
+        if let Some(rows) = changed(&view.get_installations(), rows) {
+            view.set_installations(rows);
+        }
+        view.set_chosen(place(screen.chosen_row()));
         view.set_version(screen.version().into());
         view.set_picker_text(screen.picker_text().into());
-        view.set_snapshots(screen.snapshots());
         view.set_can_choose(screen.can_choose());
-        view.set_can_play(screen.can_play());
+        view.set_can_play(screen.can_play() && !self.installations.borrow().is_busy());
         view.set_can_retry(screen.can_retry());
+        view.set_asks_for_first(screen.asks_for_first());
         view.set_working(screen.is_working());
         view.set_can_cancel(screen.can_cancel());
         view.set_progress(screen.progress());
         view.set_status(screen.status().into());
-        let problem = screen.problem();
-        view.set_problem(problem.map_or("", |failure| &failure.words).into());
-        view.set_details(problem.map_or("", |failure| &failure.details).into());
+        let (words, details) = parts(screen.problem().as_ref());
+        view.set_problem(words);
+        view.set_details(details);
+    }
+
+    /// The form's name, on its own: while the player types, the field knows better.
+    fn show_name(&self, window: &MainWindow) {
+        if let Some(form) = self.installations.borrow().form() {
+            window
+                .global::<InstallationsView>()
+                .set_name(form.name().into());
+        }
+    }
+
+    fn show_installations(&self, window: &MainWindow) {
+        let screen = self.installations.borrow();
+        let view = window.global::<InstallationsView>();
+        let rows = screen.rows().into_iter().map(InstallationRow::from);
+        if let Some(rows) = changed(&view.get_rows(), rows) {
+            view.set_rows(rows);
+        }
+        view.set_in_their_place(screen.in_their_place().into());
+        view.set_can_change(screen.can_change());
+        view.set_question(screen.question().into());
+        let (words, details) = parts(screen.problem());
+        view.set_problem(words);
+        view.set_details(details);
+
+        let form = screen.form();
+        view.set_form_open(form.is_some());
+        let Some(form) = form else {
+            return;
+        };
+        view.set_form_title(form.title().into());
+        view.set_name_problem(form.problem().into());
+        view.set_version_text(form.version_text().into());
+        let versions = form.versions();
+        let chosen = versions.iter().position(|row| row.id == form.version());
+        if let Some(rows) = changed(&view.get_versions(), versions.into_iter().map(Choice::from)) {
+            view.set_versions(rows);
+        }
+        view.set_version_chosen(place(chosen));
+        view.set_can_pick_version(form.can_pick_version());
+        view.set_snapshots(form.snapshots());
+        view.set_version_warning(form.version_warning().into());
+        view.set_list_problem(form.list_problem().into());
+        let memory = form.memory();
+        view.set_memory_text(memory.choices[memory.chosen].text.clone().into());
+        view.set_memory_chosen(place(Some(memory.chosen)));
+        view.set_memory_warning(memory.warning.into());
+        let rows = memory.choices.into_iter().map(Choice::from);
+        if let Some(rows) = changed(&view.get_memories(), rows) {
+            view.set_memories(rows);
+        }
+        view.set_can_save(form.can_save());
+    }
+
+    fn show_settings(&self, window: &MainWindow) {
+        let screen = self.settings.borrow();
+        let view = window.global::<SettingsView>();
+        let memory = screen.memory();
+        view.set_memory_text(memory.choices[memory.chosen].text.clone().into());
+        view.set_memory_chosen(place(Some(memory.chosen)));
+        view.set_memory_warning(memory.warning.into());
+        let rows = memory.choices.into_iter().map(Choice::from);
+        if let Some(rows) = changed(&view.get_memories(), rows) {
+            view.set_memories(rows);
+        }
+        let downloads = screen.settings().concurrent_downloads;
+        view.set_downloads_text(downloads.to_string().into());
+        view.set_downloads_chosen(i32::from(downloads) - 1);
+        let rows = screen.downloads().into_iter().map(Choice::from);
+        if let Some(rows) = changed(&view.get_downloads(), rows) {
+            view.set_downloads(rows);
+        }
+        let (words, details) = parts(screen.problem());
+        view.set_problem(words);
+        view.set_details(details);
     }
 
     /// The GPU renderer says when it drew. The CPU one has no such notice, so there the window's
@@ -341,6 +774,49 @@ impl App {
             color
         });
     }
+}
+
+impl From<screens::Choice> for Choice {
+    fn from(choice: screens::Choice) -> Self {
+        Self {
+            id: choice.id.into(),
+            text: choice.text.into(),
+            note: choice.note.into(),
+        }
+    }
+}
+
+impl From<Row> for InstallationRow {
+    fn from(row: Row) -> Self {
+        Self {
+            id: row.id.into(),
+            name: row.name.into(),
+            note: row.note.into(),
+            usable: row.usable,
+        }
+    }
+}
+
+/// `None` when the list is as it was: a new model makes every row again and takes the keyboard away
+/// from the one that has it.
+fn changed<T: Clone + PartialEq + 'static>(
+    old: &ModelRc<T>,
+    new: impl Iterator<Item = T>,
+) -> Option<ModelRc<T>> {
+    let new: Vec<T> = new.collect();
+    let is_same = old.row_count() == new.len() && old.iter().eq(new.iter().cloned());
+    (!is_same).then(|| ModelRc::new(VecModel::from(new)))
+}
+
+/// A row's place as Slint has it, -1 for none.
+fn place(row: Option<usize>) -> i32 {
+    row.and_then(|row| i32::try_from(row).ok()).unwrap_or(-1)
+}
+
+fn parts(failure: Option<&Failure>) -> (SharedString, SharedString) {
+    failure.map_or_else(Default::default, |failure| {
+        ((&failure.words).into(), (&failure.details).into())
+    })
 }
 
 /// Follows the job, then the game it started, to the game's end.

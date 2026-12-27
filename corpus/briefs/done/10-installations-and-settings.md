@@ -160,3 +160,47 @@ Core modules other than the ones above (`crates/core/src/meta/`, `crates/core/sr
   their desktop.
 - In a dev build on the Windows PC: make an installation, rename it, change its memory, play it,
   delete another, and change the default memory. Say what felt wrong.
+
+## Outcome (2026-12-27)
+
+**Installations are built, and no game has been started from one yet.** A player makes, edits, plays, opens and deletes
+installations, each a folder of its own with its version, worlds and memory; the first start makes "Minecraft <latest
+release>"; Settings has the default memory, the number of downloads and the data folder. The owner dropped the measuring on
+2026-12-27: "just skip the measuring, assume that it's decent and that we should optimize as much as we can". This brief's
+order took that to cover every run that opens a window or starts the game. The screens were drawn into memory by Slint's CPU
+renderer and looked at there, at 1280 x 720 and at 960 x 600, in both builds.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes |
+| Linux, WSLg: the dev CLI makes two installations and launches both | the dev CLI made "Survival" (26.4.1) and "Old world" (1.20.1, 3072 MB) in a scratch data folder, each in its own folder. The launches: **not run.** In a test, a script in Java's place starts from an installation, in its own game folder, with the settings' memory |
+| Windows: `installation create "Old world" --version 1.20.1 --memory 3072`, then `--autoplay "Old world"` and `-Xmx3072M` on its command line | the first command ran through `cargo xtask win` and made it. The launch: **not run.** `insta` snapshots hold the command lines with a set size, `-Xmx3072M` after the version's Java arguments |
+| The four download times and the load they ran under | **not run,** so 6 stays the default, as the brief says for that case |
+| The corpus lint passes | yes |
+
+**Also not run:** a real file manager opened by "Open folder" or "Open the data folder"; the tests read what a click asks for.
+
+**`sysinfo` needed nothing in `deny.toml`:** it brings `ntapi`, `winapi` with its two import libraries, and `objc2-io-kit`,
+all MIT, Apache-2.0 or Zlib.
+
+**Decided here, where the brief was silent:**
+
+- A new installation becomes the picked one on Play.
+- The id has to be the name of a folder in `installations/`, so an id typed into the dev CLI can't lead elsewhere.
+- Delete takes `installation.toml` last. One that failed halfway is still listed and can be deleted again.
+- An installation with a component this build doesn't know is refused at the start instead of opened as vanilla.
+- A file the system doesn't let us read is listed with that reason, not as damaged: an antivirus scan would pass for damage.
+- Play works from what is on disk and doesn't wait for Mojang's list, so installed versions start offline from the app too.
+- While a game is being started, installations can't be changed or deleted.
+- `last_version` in an old `settings.toml` isn't used any more. It stays in the file, as any key the launcher doesn't know.
+
+**Files beside the brief's list:** `crates/core/src/launch/process.rs`, where `RunningGame` lives: the mark behind
+`is_running` is dropped there, before `wait()` returns. `docs/getting-started.md` names the new command.
+
+**Tests changed on purpose:** the command-line snapshots, for the memory rule (`-Xmx4096M` after the Java arguments where
+`-Xmx2G` stood in front), and the Play screen's tests, whose picker now lists installations. The version picker's tests moved
+to the form.
+
+**Owner step:** open `prism-rust.exe` in the Windows dev folder (`%LOCALAPPDATA%\PrismRustDev`); "Old world" is there already.
+Make an installation, rename it, change its memory, play it, delete another, change the default memory, and say what felt
+wrong.

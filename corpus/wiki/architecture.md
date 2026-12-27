@@ -36,7 +36,7 @@ a toolkit, and the toolkit stays swappable.
 | `install/` (`plan.rs`, `libraries.rs`, `natives.rs`, `assets.rs`, `client_jar.rs`, `logging.rs`) | everything a version needs on disk | 05 (1.13 and newer), 12 (1.7.10 to 1.12.2) |
 | `java/` (`index.rs`, `manifest.rs`, `install.rs`) | Mojang's Java runtimes | 06 |
 | `launch/` (`mod.rs`, `args.rs`, `classpath.rs`, `offline.rs`, `process.rs`, `game_log.rs`) | the launch job and `LaunchProfile`, arguments, classpath, the offline profile (`offline_uuid`), spawning, reading the game's output | 07 (legacy arguments: 12) |
-| `installation/` (`model.rs`, `store.rs`, `resolve.rs`, `memory.rs`); the running-game registry in `launch/` (`mod.rs`) | installations and their components; `launch::is_running(installation_id)`, set at spawn and cleared when `wait()` returns | 10 |
+| `installation/` (`model.rs`, `store.rs`, `resolve.rs`, `memory.rs`); the running-game registry in `launch/` (`mod.rs`) | installations and their components; `InstallationStore` (`list`, `get`, `create`, `update`, `delete`, `game_folder`), the one way to their files; `resolve_version(&Installation)`; the automatic memory; `launch::is_running(installation_id)`, set at spawn and cleared when `wait()` returns | 10 |
 | `launch/crash.rs` | crash detection and the plain-words reason | 11 |
 | `auth/` (`mod.rs`, `error.rs`, `http.rs`, `msa.rs`, `loopback.rs`, `xbox.rs`, `minecraft.rs`, `chain.rs`) | the sign-in chain: `Secret` and `ChainConfig`; why a sign-in failed; the calls and their 429 waits, on an HTTP client that follows no redirect; Microsoft by browser, code or refresh token; the redirect listener; steps 2 to 6 and their order | 13 |
 | `auth/fake.rs`, behind the core feature `fake-services` | the sign-in services for tests, with every refusal. Core's and the dev CLI's tests turn the feature on by themselves; the app never does | 13 |
@@ -75,12 +75,12 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 | File | Holds |
 |---|---|
 | `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
-| `src/screens/` | one file per screen, with no toolkit in it. `play.rs` is a state machine: an `Event` goes in, `Effect`s come out |
-| `src/app.rs` | the Slint glue: the window, the workers behind each effect, the picture's decoding, the notice window |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs` and `settings.rs` are state machines: an `Event` goes in, what to do comes out |
+| `src/app.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window |
 | `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings and log lines into the launcher's log |
 | `src/messages.rs` | the app's own sentences. The words for an error kind are core's `Error::sentence()` |
 | `src/panics.rs` | `logs/panic-<time>.txt` for each panic, and the path of the newest log |
-| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `pages.slint`, `main.slint` |
+| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
 | `src/app/tests.rs`, `tests/start.rs` | the window drawn into memory by Slint's CPU renderer; the program itself, with no display |
 
 - **One channel.** A click and a worker's result are both a `Message`, read by one `spawn_local` task, so the
@@ -94,7 +94,12 @@ The app never decides a Minecraft rule; it calls core and shows what core report
   Slint 1.19.1 one process can't do it: `create_renderer` reads one renderer name for every window, the context is
   made only when the event loop shows the window, and a process gets one winit event loop. On Windows Slint probes for
   OpenGL 2.0 first and takes its CPU renderer by itself.
-- **Lists of any length go in a `ListView`,** which makes the rows on screen. The standard ComboBox makes them all.
+- **Lists of any length go in a `ListView`,** which makes the rows on screen. The standard ComboBox makes them all;
+  our `Picker` (`controls.slint`) takes rows with an id, a text and a quieter note, and answers with the id.
+- **Give Slint a new list only when it changed** (`changed` in `app.rs`): a new model makes every row again and takes
+  the keyboard away from the one that has it. The same goes for a text field while the player types in it.
+- **A label beside a control says `accessible-role: none` on the `Text` itself.** Set in a component that inherits
+  `Text`, it is lost, and a screen reader, and our tests, find the label in the control's place.
 
 The Accounts screen is brief 35's.
 
@@ -135,8 +140,12 @@ version = "0.16.10"
 Component uids are Prism's: `net.minecraft`, `net.fabricmc.fabric-loader`, `org.quiltmc.quilt-loader`,
 `net.minecraftforge`, `net.neoforged`. Modpack updates are left out ([overview.md](overview.md)), so a
 modpack installation records nothing beyond its components. Servers use the same shape in `servers/<id>/server.toml`, with
-the server's files beside it. The `<id>` folder name is generated; the player's title lives in the
-file, so a title with `:` or `CON` never becomes a path.
+the server's files beside it. The `<id>` folder name is generated, 8 hex digits; the player's title lives in the
+file, so a title with `:` or `CON` never becomes a path. Folders whose name starts with a dot are skipped.
+
+An installation whose file, and its `.bak`, has no name or no `net.minecraft` is damaged; one with a newer
+`format_version` belongs to a newer Prism Rust. Both are listed, and can be opened or deleted only. A bad `memory_mb`
+is no more than a missing one. In `settings.toml` every bad key is just that key's default.
 
 ## Secrets, endpoints, User-Agent
 

@@ -12,12 +12,15 @@ mod tests;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tokio::runtime::Handle;
 
 use crate::error::{Error, ErrorKind};
 use crate::install::natives::{extract_natives, prepare_natives_dir};
 use crate::install::{InstallOptions, check_supported, install};
+use crate::installation::memory::{automatic_memory_mb, total_memory_mb};
+use crate::installation::{Installation, InstallationStore, resolve_version};
 use crate::java;
 use crate::meta::rules::{Features, RuleContext};
 use crate::meta::version::Version;
@@ -34,20 +37,78 @@ pub use process::{GameExit, RunningGame};
 const OUTPUT_FILE: &str = "launcher-output.log";
 
 /// What to start, and for whom.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PlayRequest {
-    pub version_id: String,
+    pub source: Source,
     /// Where the game keeps its worlds, settings and logs. Made if missing.
     pub game_dir: PathBuf,
     pub profile: LaunchProfile,
-    /// In MiB. `None` is the version's own default.
+    /// In MiB. `None` is the version's own default, or a part of this computer's memory.
     pub memory_mb: Option<u32>,
+}
+
+/// Where the version to start comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Source {
+    /// A version by its id, outside every installation: the dev CLI's.
+    Version(String),
+    Installation(Installation),
+}
+
+impl PlayRequest {
+    /// An installation in its own folder, with its own memory or the settings' default.
+    pub fn from_installation(
+        installation: Installation,
+        store: &InstallationStore,
+        settings: &Settings,
+        profile: LaunchProfile,
+    ) -> Self {
+        Self {
+            game_dir: store.game_folder(&installation.id),
+            memory_mb: installation.memory_mb.or(settings.default_memory_mb),
+            source: Source::Installation(installation),
+            profile,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchProfile {
     /// For development builds and the dev CLI.
     Offline { name: String },
+}
+
+/// The installations whose game runs, by id. The data lock allows one launcher at a time, so what this
+/// process started is all there is.
+static RUNNING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// From the game's start until [`RunningGame::wait`] returns.
+pub fn is_running(installation_id: &str) -> bool {
+    running().iter().any(|id| id == installation_id)
+}
+
+fn running() -> MutexGuard<'static, Vec<String>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// [`is_running`] answers yes for as long as this lives.
+#[derive(Debug)]
+pub struct RunningMark(String);
+
+impl RunningMark {
+    fn new(installation_id: &str) -> Self {
+        running().push(installation_id.to_owned());
+        Self(installation_id.to_owned())
+    }
+}
+
+impl Drop for RunningMark {
+    fn drop(&mut self) {
+        let mut running = running();
+        if let Some(own) = running.iter().position(|id| *id == self.0) {
+            running.swap_remove(own);
+        }
+    }
 }
 
 /// Downloads what is missing, Java included, and starts the game. The job ends when the game runs.
@@ -81,7 +142,12 @@ async fn start(
     let game_dir =
         std::path::absolute(&request.game_dir).map_err(|err| Error::io(&request.game_dir, err))?;
     let game_dir = for_java(&game_dir);
-    let version = Version::load(&request.version_id, &client, &paths).await?;
+    let version = match &request.source {
+        Source::Version(id) => Version::load(id, &client, &paths).await?,
+        Source::Installation(installation) => {
+            resolve_version(installation, &client, &paths).await?
+        }
+    };
     check_supported(&version)?;
 
     let java = java::ensure(&version, Platform::current()?, &paths, &client, &job_ctx).await?;
@@ -91,7 +157,8 @@ async fn start(
         features: Features::default(),
     };
     let settings_paths = paths.clone();
-    let loaded = blocking(move || Settings::load(&settings_paths)).await?;
+    let (loaded, total_mb) =
+        blocking(move || Ok((Settings::load(&settings_paths)?, total_memory_mb()))).await?;
     let options = InstallOptions {
         concurrency: loaded.settings.concurrent_downloads,
         verify: Verify::Quick,
@@ -107,6 +174,7 @@ async fn start(
         java: &java.java,
         player: &player,
         memory_mb: request.memory_mb,
+        automatic_mb: automatic_memory_mb(total_mb),
         classpath: &installed.classpath,
         log_argument: installed.log_argument.as_deref(),
     })?;
@@ -128,7 +196,11 @@ async fn start(
         version.id,
         command.redacted()
     );
-    let game = process::start(&command, natives, output).await?;
+    let mark = match &request.source {
+        Source::Version(_) => None,
+        Source::Installation(installation) => Some(RunningMark::new(&installation.id)),
+    };
+    let game = process::start(&command, natives, output, mark).await?;
     tracing::info!("Minecraft {} runs as process {}", version.id, game.pid);
     Ok(game)
 }

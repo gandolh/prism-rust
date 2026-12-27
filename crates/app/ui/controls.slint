@@ -21,7 +21,10 @@ export component TextButton {
     in property <length> text-size: 14px;
     in property <bool> enabled: true;
     in property <bool> primary;
+    in property <bool> danger;
     callback clicked;
+
+    private property <bool> lit: area.has-hover && root.enabled;
 
     min-width: words.min-width + 32px;
     min-height: 36px;
@@ -39,15 +42,15 @@ export component TextButton {
 
     Rectangle {
         border-radius: 6px;
-        background: root.primary ? (area.has-hover && root.enabled ? Look.accent-hover : Look.accent) : (area.has-hover && root.enabled ? Look.line : Look.card);
-        border-width: root.primary ? 0 : 1px;
+        background: root.danger ? (root.lit ? Look.danger-hover : Look.danger) : root.primary ? (root.lit ? Look.accent-hover : Look.accent) : (root.lit ? Look.line : Look.card);
+        border-width: root.primary || root.danger ? 0 : 1px;
         border-color: Look.line;
         opacity: root.enabled ? 1 : 0.45;
 
         words := Text {
             text: root.text;
             font-size: root.text-size;
-            color: root.primary ? Look.on-accent : Look.text;
+            color: root.primary || root.danger ? Look.on-accent : Look.text;
             horizontal-alignment: center;
             vertical-alignment: center;
             accessible-role: none;
@@ -201,14 +204,53 @@ export component Toggle {
     }
 }
 
-// One of many texts, picked from a list that opens above it. The standard ComboBox makes every row of
+export struct Choice {
+    // What `picked` says: two rows may read the same.
+    id: string,
+    text: string,
+    // Beside the text, quieter.
+    note: string,
+}
+
+// What went wrong, and under it what a player copies: a path, or the details of an error.
+export component Trouble inherits VerticalLayout {
+    in property <string> words;
+    in property <string> details;
+
+    alignment: start;
+    spacing: 6px;
+
+    Text {
+        text: root.words;
+        font-size: 14px;
+        color: Look.warning;
+        wrap: word-wrap;
+    }
+
+    if root.details != "": TextInput {
+        text: root.details;
+        read-only: true;
+        single-line: false;
+        font-size: 13px;
+        color: Look.quiet;
+        selection-background-color: Look.accent;
+        selection-foreground-color: Look.on-accent;
+        wrap: word-wrap;
+        accessible-label: "Details";
+    }
+}
+
+// One of many texts, picked from a list that opens above or under it. The standard ComboBox makes every row of
 // its list when it opens; this one makes the rows on screen.
 export component Picker {
+    in property <string> label;
     in property <string> text;
-    in property <[string]> choices;
+    in property <[Choice]> choices;
     // The place of `text` in `choices`, or -1.
     in property <int> chosen: -1;
     in property <bool> enabled: true;
+    // Whether the list opens under it.
+    in property <bool> down;
     callback picked(string);
 
     private property <length> row-height: 34px;
@@ -225,7 +267,7 @@ export component Picker {
     height: 38px;
     forward-focus: keys;
     accessible-role: combobox;
-    accessible-label: "Version";
+    accessible-label: root.label;
     accessible-value: root.text;
     accessible-enabled: root.enabled;
     accessible-expandable: true;
@@ -266,7 +308,7 @@ export component Picker {
                 viewbox-height: 6;
                 stroke: Look.quiet;
                 stroke-width: 1.5px;
-                commands: "M 1 5 L 5 1 L 9 5";
+                commands: root.down ? "M 1 1 L 5 5 L 9 1" : "M 1 5 L 5 1 L 9 5";
             }
         }
     }
@@ -298,7 +340,7 @@ export component Picker {
 
     list := PopupWindow {
         x: 0;
-        y: -self.height - 6px;
+        y: root.down ? root.height + 6px : -self.height - 6px;
         width: root.width;
         height: root.shown * root.row-height + 8px;
         close-policy: close-on-click-outside;
@@ -307,7 +349,7 @@ export component Picker {
         list-keys := FocusScope {
             key-pressed(event) => {
                 if event.text == Key.Return || event.text == " " {
-                    root.picked(root.choices[root.marked]);
+                    root.picked(root.choices[root.marked].id);
                     list.close();
                     return accept;
                 }
@@ -353,26 +395,39 @@ export component Picker {
                         border-radius: 5px;
                         background: index == root.chosen ? Look.accent : index == root.marked || row-area.has-hover ? Look.line : transparent;
                         accessible-role: list-item;
-                        accessible-label: choice;
+                        accessible-label: choice.text;
                         accessible-item-selected: index == root.chosen;
                         accessible-action-default => {
                             row-area.clicked();
                         }
 
-                        Text {
-                            x: 10px;
-                            width: parent.width - 28px;
-                            text: choice;
-                            font-size: 14px;
-                            color: index == root.chosen ? Look.on-accent : Look.text;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            accessible-role: none;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 18px;
+                            spacing: 8px;
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: choice.text;
+                                font-size: 14px;
+                                color: index == root.chosen ? Look.on-accent : Look.text;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+
+                            if choice.note != "": Text {
+                                text: choice.note;
+                                font-size: 13px;
+                                color: index == root.chosen ? Look.on-accent : Look.quiet;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
                         }
 
                         row-area := TouchArea {
                             clicked => {
-                                root.picked(choice);
+                                root.picked(choice.id);
                                 list.close();
                             }
                         }

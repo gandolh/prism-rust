@@ -45,7 +45,7 @@ async fn an_exit_is_noticed_while_a_child_of_the_game_holds_its_output() {
         exit 3"#;
     let started = Instant::now();
     let output = folder.path().join("out.log");
-    let game = process::start(&shell(script, folder.path()), natives.clone(), output)
+    let game = process::start(&shell(script, folder.path()), natives.clone(), output, None)
         .await
         .unwrap();
     let exit = game.wait().await;
@@ -80,7 +80,7 @@ async fn a_game_that_a_signal_ended_says_which() {
     let natives = folder.path().join("natives");
     fs::create_dir(&natives).unwrap();
     let command = shell("kill -KILL $$", folder.path());
-    let game = process::start(&command, natives, folder.path().join("out.log"))
+    let game = process::start(&command, natives, folder.path().join("out.log"), None)
         .await
         .unwrap();
     let exit = game.wait().await;
@@ -97,10 +97,13 @@ mod whole_start {
 
     use prism_rust_core::build_info::user_agent;
     use prism_rust_core::endpoints::Endpoints;
-    use prism_rust_core::launch::{LaunchProfile, PlayRequest, play};
+    use prism_rust_core::error::ErrorKind;
+    use prism_rust_core::installation::InstallationStore;
+    use prism_rust_core::launch::{LaunchProfile, PlayRequest, Source, is_running, play};
     use prism_rust_core::net::client::{Client, ClientOptions};
     use prism_rust_core::net::download::Hash;
     use prism_rust_core::paths::DataPaths;
+    use prism_rust_core::settings::Settings;
     use serde_json::{Value, json};
     use sha1::{Digest, Sha1};
     use tokio::runtime::Handle;
@@ -135,6 +138,13 @@ ls natives > natives.txt
 echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></log4j:Message></log4j:Event>'
 "#;
 
+    /// Runs until the test puts a file named `stop` in its folder.
+    const JAVA_THAT_WAITS: &str = r#"#!/bin/sh
+printf '%s\n' "$@" > args.txt
+tries=0
+while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1)); done
+"#;
+
     /// The body goes on the server, and what a version file says about it comes back.
     async fn serve(server: &MockServer, host: &str, name: &str, body: &[u8]) -> Value {
         Mock::given(path(format!("/{host}/{name}")))
@@ -162,7 +172,7 @@ echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></
     }
 
     /// A version with one library, one natives jar and a Java that is a script.
-    async fn mojang(natives_jar: &[u8]) -> MockServer {
+    async fn mojang(natives_jar: &[u8], java: &str) -> MockServer {
         let server = MockServer::start().await;
         let libraries = "libraries.minecraft.net";
         let native = serve(&server, libraries, "b-natives.jar", natives_jar).await;
@@ -170,7 +180,7 @@ echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></
         let client = serve(&server, DATA, "client.jar", b"the game").await;
         let assets = serve_json(&server, META, "7.json", &json!({"objects": {}})).await;
 
-        let java = serve(&server, DATA, "java", JAVA.as_bytes()).await;
+        let java = serve(&server, DATA, "java", java.as_bytes()).await;
         let java = json!({"files": {"bin/java":
             {"type": "file", "executable": true, "downloads": {"raw": java}}}});
         let java = serve_json(&server, META, "java.json", &java).await;
@@ -223,7 +233,7 @@ echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></
             return;
         }
         let natives_jar = jar_with("liblwjgl.so").unwrap();
-        let server = mojang(&natives_jar).await;
+        let server = mojang(&natives_jar, JAVA).await;
         let folder = tempfile::tempdir().unwrap();
         let paths = DataPaths::current(Some(folder.path().join("data"))).unwrap();
         paths.ensure().unwrap();
@@ -231,7 +241,7 @@ echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></
         let client = Client::new(endpoints, &user_agent(None), ClientOptions::default()).unwrap();
         let game_dir = folder.path().join("My Games");
         let request = PlayRequest {
-            version_id: "26.9".to_owned(),
+            source: Source::Version("26.9".to_owned()),
             game_dir: game_dir.clone(),
             profile: LaunchProfile::Offline {
                 name: "Steve".to_owned(),
@@ -246,10 +256,10 @@ echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></
         let libraries = shown(paths.libraries().join("a.jar"));
         let jar = shown(paths.versions().join("26.9").join("26.9.jar"));
         let args = [
-            "-Xmx512M",
             &format!("-Dnatives={}/natives", game_dir.display()),
             "-cp",
             &format!("{libraries}:{jar}"),
+            "-Xmx512M",
             "net.minecraft.Main",
             "--username",
             "Steve",
@@ -274,5 +284,49 @@ echo '<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[hello]]></
         assert!(!game_dir.join("natives").exists());
         assert_eq!(game.output_path, game_dir.join("logs/launcher-output.log"));
         assert_eq!(read(&game.output_path), "[main/INFO]: hello\n");
+    }
+
+    #[tokio::test]
+    async fn an_installation_runs_until_wait_returns_and_cant_be_deleted_before() {
+        let natives_jar = jar_with("liblwjgl.so").unwrap();
+        let server = mojang(&natives_jar, JAVA_THAT_WAITS).await;
+        let folder = tempfile::tempdir().unwrap();
+        let paths = DataPaths::current(Some(folder.path().join("data"))).unwrap();
+        paths.ensure().unwrap();
+        let endpoints = Endpoints::mock(&server.uri()).unwrap();
+        let client = Client::new(endpoints, &user_agent(None), ClientOptions::default()).unwrap();
+        let store = InstallationStore::new(&paths);
+        let made = store.create("Survival", "26.9", None).await.unwrap();
+        let other = store.create("Creative", "26.9", Some(900)).await.unwrap();
+        let settings = Settings {
+            default_memory_mb: Some(700),
+            ..Settings::default()
+        };
+        let steve = || LaunchProfile::Offline {
+            name: "Steve".to_owned(),
+        };
+        let own = PlayRequest::from_installation(other, &store, &settings, steve());
+        assert_eq!(own.memory_mb, Some(900));
+
+        let request = PlayRequest::from_installation(made.clone(), &store, &settings, steve());
+        assert!(!is_running(&made.id));
+        let job = play(request, &paths, &client, &Handle::current());
+        let game = job.wait().await.unwrap();
+        assert!(is_running(&made.id));
+        let refused = store.delete(&made.id).await.unwrap_err();
+        assert_eq!(refused.kind(), ErrorKind::GameRunning);
+        assert_eq!(store.get(&made.id).await.unwrap(), made);
+
+        let game_dir = store.game_folder(&made.id);
+        fs::write(game_dir.join("stop"), "").unwrap();
+        assert!(game.wait().await.is_normal());
+        assert!(!is_running(&made.id));
+        assert!(
+            read(game_dir.join("args.txt"))
+                .lines()
+                .any(|arg| arg == "-Xmx700M")
+        );
+        store.delete(&made.id).await.unwrap();
+        assert!(!store.folder(&made.id).exists());
     }
 }

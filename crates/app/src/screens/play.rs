@@ -1,13 +1,14 @@
-//! The Play screen: which version, who plays, and one job at a time from Play to the game's end.
+//! The Play screen: which installation, who plays, and one job at a time from Play to the game's end.
 //! [`PlayScreen::handle`] takes what happened and says what to do; it does nothing by itself.
 
 use std::path::PathBuf;
 
 use prism_rust_core::error::ErrorKind;
+use prism_rust_core::installation::{Entry, Installation};
 use prism_rust_core::launch::{GameExit, LaunchProfile};
-use prism_rust_core::meta::manifest::{VersionManifest, VersionSupport, VersionType};
 use prism_rust_core::task::{Progress, Stage};
 
+use super::Choice;
 use crate::messages::{self, Failure};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -16,12 +17,15 @@ pub enum Event {
     Play,
     Cancel,
     Retry,
+    /// An installation, by its id.
     Choose(String),
-    ShowSnapshots(bool),
     Rename(String),
     Close,
     // From the workers.
-    Listed(Result<Versions, Failure>),
+    /// What is on disk now.
+    Listed(Result<Vec<Entry>, Failure>),
+    /// Mojang's latest release, which a first start makes an installation of.
+    Latest(Result<String, Failure>),
     Progress(Progress),
     Started,
     /// The job ended because it was cancelled.
@@ -34,11 +38,16 @@ pub enum Event {
 }
 
 /// What the caller has to do, in order.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Effect {
-    LoadVersions,
+    /// The installations and the versions.
+    Load,
+    /// Make an installation of this version, because there is none at all.
+    MakeFirst(String),
+    /// The player's pick, by its id.
+    Remember(String),
     Start {
-        version: String,
+        installation: Installation,
         profile: LaunchProfile,
     },
     CancelJob,
@@ -47,54 +56,10 @@ pub enum Effect {
     Quit,
 }
 
-/// The versions this build plays, newest first.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Versions {
-    latest: String,
-    all: Vec<Listed>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Listed {
-    id: String,
-    snapshot: bool,
-}
-
-impl From<VersionManifest> for Versions {
-    fn from(manifest: VersionManifest) -> Self {
-        let playable = manifest
-            .versions
-            .into_iter()
-            .filter(|entry| entry.support() == VersionSupport::Playable);
-        Self {
-            latest: manifest.latest.release,
-            all: playable
-                .map(|entry| Listed {
-                    snapshot: entry.kind != VersionType::Release,
-                    id: entry.id,
-                })
-                .collect(),
-        }
-    }
-}
-
-impl Versions {
-    fn find(&self, id: &str) -> Option<&Listed> {
-        self.all.iter().find(|version| version.id == id)
-    }
-
-    /// Mojang's latest release, or the first one listed should that be missing.
-    fn latest_release(&self) -> Option<String> {
-        let latest = self.find(&self.latest);
-        let version = latest.or_else(|| self.all.iter().find(|version| !version.snapshot));
-        version.map(|version| version.id.clone())
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Phase {
-    LoadingVersions,
-    NoVersions,
+    /// The installations aren't read yet, or there are none and the first one is on its way.
+    Loading,
     Ready,
     Working {
         progress: Progress,
@@ -106,11 +71,17 @@ enum Phase {
 
 pub struct PlayScreen {
     phase: Phase,
-    versions: Versions,
-    snapshots: bool,
+    /// The ones that can be played, by name. `None` until they are read.
+    installations: Option<Vec<Installation>>,
+    /// Nothing is on disk, not even an installation that can't be played.
+    is_empty: bool,
+    /// One is made as soon as the version is known, should there be none. Once.
+    makes_first: bool,
+    latest: Option<Result<String, Failure>>,
+    /// An id, which may be gone.
     chosen: Option<String>,
     name: String,
-    /// Chosen and played as soon as the list is there.
+    /// An installation's name or id, played as soon as the installations are there.
     autoplay: Option<String>,
     status: String,
     problem: Option<Failure>,
@@ -119,13 +90,15 @@ pub struct PlayScreen {
 }
 
 impl PlayScreen {
-    /// It starts out loading the versions, so the caller does that first.
-    pub fn new(last_version: Option<String>, name: String, autoplay: Option<String>) -> Self {
+    /// It starts out loading, so the caller does what [`Effect::Load`] says first.
+    pub fn new(selected: Option<String>, name: String, autoplay: Option<String>) -> Self {
         Self {
-            phase: Phase::LoadingVersions,
-            versions: Versions::default(),
-            snapshots: false,
-            chosen: last_version,
+            phase: Phase::Loading,
+            installations: None,
+            is_empty: false,
+            makes_first: true,
+            latest: None,
+            chosen: selected,
             name,
             autoplay,
             status: String::new(),
@@ -137,26 +110,38 @@ impl PlayScreen {
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Play if self.phase == Phase::Ready => return self.play(),
-            Event::Choose(version) if self.phase == Phase::Ready => self.chosen = Some(version),
-            Event::ShowSnapshots(on) if self.phase == Phase::Ready => {
-                self.snapshots = on;
-                self.choose_a_shown_one();
+            Event::Choose(id) if self.phase == Phase::Ready => {
+                self.chosen = Some(id.clone());
+                return vec![Effect::Remember(id)];
             }
             Event::Rename(name) if self.phase == Phase::Ready => self.name = name,
-            Event::Retry if self.phase == Phase::NoVersions => {
-                self.phase = Phase::LoadingVersions;
+            Event::Retry if self.can_retry() => {
+                self.phase = Phase::Loading;
                 self.problem = None;
-                return vec![Effect::LoadVersions];
+                self.installations = None;
+                self.latest = None;
+                return vec![Effect::Load];
             }
             Event::Cancel => return self.cancel(),
             Event::Close => return self.close(),
-            Event::Listed(Ok(versions)) => return self.list(versions),
-            Event::Listed(Err(failure)) => {
-                self.phase = Phase::NoVersions;
-                self.problem = Some(Failure {
-                    words: format!("{}\n{}", messages::LIST_FAILED, failure.words),
-                    ..failure
+            Event::Listed(Ok(entries)) => {
+                self.is_empty = entries.is_empty();
+                let ready = entries.into_iter().filter_map(|entry| match entry {
+                    Entry::Ready(installation) => Some(installation),
+                    Entry::Unusable { .. } => None,
                 });
+                self.installations = Some(ready.collect());
+                return self.settle();
+            }
+            Event::Listed(Err(failure)) => {
+                self.problem = Some(failure);
+                if self.phase == Phase::Loading {
+                    self.phase = Phase::Ready;
+                }
+            }
+            Event::Latest(latest) => {
+                self.latest = Some(latest);
+                return self.settle();
             }
             Event::Progress(newest) => {
                 if let Phase::Working { progress, .. } = &mut self.phase {
@@ -188,44 +173,54 @@ impl PlayScreen {
                 return effects;
             }
             // Asked for by a control that was on its way out.
-            Event::Play
-            | Event::Choose(_)
-            | Event::ShowSnapshots(_)
-            | Event::Rename(_)
-            | Event::Retry => {}
+            Event::Play | Event::Choose(_) | Event::Rename(_) | Event::Retry => {}
         }
         Vec::new()
     }
 
-    fn list(&mut self, versions: Versions) -> Vec<Effect> {
+    /// Ends the loading once enough is known.
+    fn settle(&mut self) -> Vec<Effect> {
+        if self.phase != Phase::Loading || self.installations.is_none() {
+            return Vec::new();
+        }
+        if self.is_empty && self.makes_first {
+            match &self.latest {
+                None => return Vec::new(),
+                Some(Ok(version)) => {
+                    self.makes_first = false;
+                    return vec![Effect::MakeFirst(version.clone())];
+                }
+                Some(Err(_)) => {}
+            }
+        }
         self.phase = Phase::Ready;
-        self.versions = versions;
-        if let Some(version) = self.autoplay.take() {
-            self.snapshots = self.is_snapshot(&version);
-            // One that isn't listed is chosen too: the job says what is wrong with it.
-            self.chosen = Some(version);
-            return self.play();
-        }
-        if let Some(last) = &self.chosen {
-            self.snapshots = self.is_snapshot(last);
-        }
-        self.choose_a_shown_one();
-        Vec::new()
+        self.autoplay()
     }
 
-    fn is_snapshot(&self, id: &str) -> bool {
-        self.versions.find(id).is_some_and(|found| found.snapshot)
-    }
-
-    /// Keeps the choice if the picker shows it.
-    fn choose_a_shown_one(&mut self) {
-        if self.chosen_row().is_none() {
-            self.chosen = self.versions.latest_release();
+    fn autoplay(&mut self) -> Vec<Effect> {
+        let Some(asked) = self.autoplay.take() else {
+            return Vec::new();
+        };
+        let found = |is_it: &dyn Fn(&Installation) -> bool| {
+            let mut installations = self.installations.iter().flatten();
+            installations
+                .find(|one| is_it(one))
+                .map(|one| one.id.clone())
+        };
+        match found(&|one| one.id == asked).or_else(|| found(&|one| one.name == asked)) {
+            Some(id) => {
+                self.chosen = Some(id);
+                self.play()
+            }
+            None => {
+                self.problem = Some(Failure::plain(messages::no_such_installation(&asked)));
+                Vec::new()
+            }
         }
     }
 
     fn play(&mut self) -> Vec<Effect> {
-        let Some(version) = self.chosen.clone() else {
+        let Some(installation) = self.chosen().cloned() else {
             return Vec::new();
         };
         self.status.clear();
@@ -236,7 +231,10 @@ impl PlayScreen {
                     progress: Progress::default(),
                     stopping: false,
                 };
-                vec![Effect::Start { version, profile }]
+                vec![Effect::Start {
+                    installation,
+                    profile,
+                }]
             }
             Err(failure) => {
                 self.problem = Some(failure);
@@ -286,54 +284,77 @@ impl PlayScreen {
         }
     }
 
+    /// The picked one, or the first should that be gone.
+    fn chosen(&self) -> Option<&Installation> {
+        let installations = self.installations.as_deref()?;
+        let place = self.chosen_row().unwrap_or_default();
+        installations.get(place)
+    }
+
     /// The picker's rows.
-    pub fn rows(&self) -> impl Iterator<Item = &str> {
-        let shown = self.versions.all.iter();
-        shown
-            .filter(|version| self.snapshots || !version.snapshot)
-            .map(|version| version.id.as_str())
+    pub fn rows(&self) -> Vec<Choice> {
+        let installations = self.installations.iter().flatten();
+        installations
+            .map(|one| Choice::new(&*one.id, &*one.name, one.minecraft()))
+            .collect()
     }
 
     pub fn chosen_row(&self) -> Option<usize> {
-        let chosen = self.chosen.as_deref()?;
-        self.rows().position(|id| id == chosen)
+        let installations = self
+            .installations
+            .as_deref()
+            .filter(|list| !list.is_empty())?;
+        let mut ids = installations.iter().map(|one| Some(&one.id));
+        Some(
+            ids.position(|id| id == self.chosen.as_ref())
+                .unwrap_or_default(),
+        )
     }
 
-    /// Empty until the list is there.
+    /// The picked installation's version. Empty without one.
     pub fn version(&self) -> &str {
-        match self.phase {
-            Phase::LoadingVersions | Phase::NoVersions => "",
-            _ => self.chosen.as_deref().unwrap_or_default(),
-        }
+        self.chosen().map_or("", Installation::minecraft)
     }
 
     pub fn picker_text(&self) -> &str {
-        match self.phase {
-            Phase::LoadingVersions => messages::LOADING_VERSIONS,
-            _ if self.version().is_empty() => messages::NO_VERSIONS,
-            _ => self.version(),
+        match self.chosen() {
+            Some(installation) => &installation.name,
+            None if self.phase == Phase::Loading => messages::LOADING,
+            None => messages::NOTHING_TO_PLAY,
         }
-    }
-
-    pub fn snapshots(&self) -> bool {
-        self.snapshots
     }
 
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// Whether the version and the name can be changed.
+    /// Whether the installation and the name can be changed.
     pub fn can_choose(&self) -> bool {
         self.phase == Phase::Ready
     }
 
     pub fn can_play(&self) -> bool {
-        self.phase == Phase::Ready && self.chosen.is_some()
+        self.phase == Phase::Ready && self.chosen().is_some()
     }
 
+    /// Whether loading once more may help.
     pub fn can_retry(&self) -> bool {
-        self.phase == Phase::NoVersions
+        let has_no_list =
+            self.installations.is_none() || self.asks_for_first() && self.no_latest().is_some();
+        self.phase == Phase::Ready && has_no_list
+    }
+
+    /// Nothing is on disk and nothing makes an installation by itself any more.
+    pub fn asks_for_first(&self) -> bool {
+        self.phase == Phase::Ready && self.is_empty
+    }
+
+    fn no_latest(&self) -> Option<&Failure> {
+        self.latest.as_ref()?.as_ref().err()
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.phase == Phase::Loading
     }
 
     pub fn is_working(&self) -> bool {
@@ -375,11 +396,25 @@ impl PlayScreen {
         }
     }
 
-    pub fn problem(&self) -> Option<&Failure> {
-        self.problem.as_ref()
+    pub fn problem(&self) -> Option<Failure> {
+        if self.problem.is_some() || !self.asks_for_first() {
+            return self.problem.clone();
+        }
+        Some(match self.no_latest() {
+            None => Failure::plain(messages::NO_INSTALLATIONS),
+            Some(failure) => Failure {
+                words: format!(
+                    "{}\n{}\n{}",
+                    messages::NO_INSTALLATIONS,
+                    messages::LIST_FAILED,
+                    failure.words
+                ),
+                details: failure.details.clone(),
+            },
+        })
     }
 
-    /// The version `--autoplay` named, while it still waits for the list.
+    /// What `--autoplay` named, while it still waits for the installations.
     pub fn waiting_autoplay(&self) -> Option<&str> {
         self.autoplay.as_deref()
     }
@@ -387,40 +422,30 @@ impl PlayScreen {
 
 #[cfg(test)]
 mod tests {
+    use super::super::installations::tests::entries;
     use super::*;
 
-    fn versions() -> Versions {
-        let listed = |id: &str, snapshot| Listed {
-            id: id.to_owned(),
-            snapshot,
-        };
-        Versions {
-            latest: "26.4.1".to_owned(),
-            all: vec![
-                listed("27w01a", true),
-                listed("26.4.1", false),
-                listed("26.4.1-rc-4", true),
-                listed("1.16.5", false),
-            ],
-        }
+    /// Two that can be played, by name, and one that can't.
+    fn installed() -> Vec<Entry> {
+        entries(&[
+            ("00000001", "Old world", "1.20.1"),
+            ("00000002", "Survival", "26.4.1"),
+            ("00000003", "", ""),
+        ])
     }
 
-    fn screen(last_version: Option<&str>, autoplay: Option<&str>) -> PlayScreen {
+    fn screen(selected: Option<&str>, autoplay: Option<&str>) -> PlayScreen {
         PlayScreen::new(
-            last_version.map(str::to_owned),
+            selected.map(str::to_owned),
             "Alex_01".to_owned(),
             autoplay.map(str::to_owned),
         )
     }
 
-    fn ready(last_version: Option<&str>) -> PlayScreen {
-        let mut screen = screen(last_version, None);
-        assert_eq!(screen.handle(Event::Listed(Ok(versions()))), []);
+    fn ready(selected: Option<&str>) -> PlayScreen {
+        let mut screen = screen(selected, None);
+        assert_eq!(screen.handle(Event::Listed(Ok(installed()))), []);
         screen
-    }
-
-    fn rows(screen: &PlayScreen) -> Vec<&str> {
-        screen.rows().collect()
     }
 
     fn failure() -> Failure {
@@ -430,87 +455,120 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_playable_versions_are_listed() {
-        let entry = |id: &str, kind: &str, released: &str| {
-            format!(
-                r#"{{"id": "{id}", "type": "{kind}", "url": "https://example.com/{id}.json",
-                    "time": "{released}", "releaseTime": "{released}",
-                    "sha1": "2e78ccd27d8b41f8450ba452a9d47689ee544578"}}"#
-            )
-        };
-        let text = format!(
-            r#"{{"latest": {{"release": "26.4.1", "snapshot": "27w01a"}}, "versions": [{}, {}, {}]}}"#,
-            entry("27w01a", "snapshot", "2026-12-26T00:00:00+00:00"),
-            entry("26.4.1", "release", "2026-12-17T00:00:00+00:00"),
-            entry("b1.7.3", "old_beta", "2011-07-07T22:00:00+00:00"),
-        );
-        let manifest: VersionManifest = serde_json::from_str(&text).unwrap();
-        let mut screen = screen(None, None);
-        screen.handle(Event::Listed(Ok(manifest.into())));
-        assert_eq!(rows(&screen), ["26.4.1"]);
-        screen.handle(Event::ShowSnapshots(true));
-        assert_eq!(rows(&screen), ["27w01a", "26.4.1"]);
+    fn latest() -> Event {
+        Event::Latest(Ok("26.4.1".to_owned()))
     }
 
     #[test]
-    fn it_loads_and_picks_the_latest_release() {
+    fn it_shows_the_installations_without_waiting_for_the_versions() {
         let mut screen = screen(None, None);
-        assert_eq!(screen.picker_text(), "Loading versions...");
+        assert_eq!(screen.picker_text(), "Loading...");
         assert!(!screen.can_play() && !screen.can_choose());
         assert_eq!(screen.handle(Event::Play), []);
 
-        screen.handle(Event::Listed(Ok(versions())));
-        assert_eq!(rows(&screen), ["26.4.1", "1.16.5"]);
-        assert_eq!(screen.version(), "26.4.1");
-        assert_eq!(screen.chosen_row(), Some(0));
+        screen.handle(Event::Listed(Ok(installed())));
+        let rows = [
+            Choice::new("00000001", "Old world", "1.20.1"),
+            Choice::new("00000002", "Survival", "26.4.1"),
+        ];
+        assert_eq!(screen.rows(), rows);
+        assert_eq!(
+            (screen.picker_text(), screen.version()),
+            ("Old world", "1.20.1")
+        );
         assert!(screen.can_play() && screen.can_choose());
-        assert_eq!(screen.status(), "");
+        assert_eq!((screen.status(), screen.problem()), (String::new(), None));
+        // The versions can come late, or not at all.
+        assert_eq!(screen.handle(Event::Latest(Err(failure()))), []);
+        assert_eq!(screen.problem(), None);
+        assert!(screen.can_play() && !screen.can_retry());
     }
 
     #[test]
-    fn the_version_played_last_is_picked_even_a_snapshot() {
-        assert_eq!(ready(Some("1.16.5")).version(), "1.16.5");
-        let snapshot = ready(Some("26.4.1-rc-4"));
-        assert!(snapshot.snapshots());
-        assert_eq!(snapshot.chosen_row(), Some(2));
-        let gone = ready(Some("1.0"));
-        assert_eq!(gone.version(), "26.4.1");
-        assert!(!gone.snapshots());
+    fn the_pick_is_remembered_and_one_that_is_gone_becomes_the_first() {
+        let mut screen = ready(Some("00000002"));
+        assert_eq!(screen.picker_text(), "Survival");
+        assert_eq!(screen.chosen_row(), Some(1));
+        let effects = screen.handle(Event::Choose("00000001".to_owned()));
+        assert_eq!(effects, [Effect::Remember("00000001".to_owned())]);
+        assert_eq!(screen.picker_text(), "Old world");
+        assert_eq!(ready(Some("99999999")).picker_text(), "Old world");
+
+        screen.handle(Event::Listed(Ok(entries(&[(
+            "00000002", "Survival", "26.4.1",
+        )]))));
+        assert_eq!(screen.picker_text(), "Survival");
     }
 
     #[test]
-    fn hiding_snapshots_lets_go_of_a_chosen_one() {
-        let mut screen = ready(None);
-        screen.handle(Event::ShowSnapshots(true));
-        assert_eq!(rows(&screen).len(), 4);
-        assert_eq!(screen.version(), "26.4.1");
-        screen.handle(Event::Choose("27w01a".to_owned()));
-        assert_eq!(screen.chosen_row(), Some(0));
-        screen.handle(Event::ShowSnapshots(false));
-        assert_eq!(screen.version(), "26.4.1");
-        screen.handle(Event::Choose("1.16.5".to_owned()));
-        screen.handle(Event::ShowSnapshots(true));
-        assert_eq!(screen.version(), "1.16.5");
+    fn a_first_start_makes_an_installation_of_the_latest_release_once() {
+        let make = [Effect::MakeFirst("26.4.1".to_owned())];
+        // Whichever comes first.
+        for events in [
+            [Event::Listed(Ok(vec![])), latest()],
+            [latest(), Event::Listed(Ok(vec![]))],
+        ] {
+            let mut screen = screen(None, None);
+            let [first, second] = events;
+            assert_eq!(screen.handle(first), []);
+            assert_eq!(screen.handle(second), make);
+            assert_eq!(screen.picker_text(), "Loading...");
+            let made = entries(&[("0000000a", "Minecraft 26.4.1", "26.4.1")]);
+            assert_eq!(screen.handle(Event::Listed(Ok(made))), []);
+            assert!(screen.can_play());
+            // The player deleted it.
+            assert_eq!(screen.handle(Event::Listed(Ok(vec![]))), []);
+            assert!(!screen.can_play() && !screen.can_retry() && screen.asks_for_first());
+            assert_eq!(screen.picker_text(), "No installations");
+            assert_eq!(screen.problem().unwrap().words, "No installations yet.");
+        }
     }
 
     #[test]
-    fn a_list_that_failed_can_be_loaded_again() {
+    fn a_damaged_installation_is_not_a_first_start() {
         let mut screen = screen(None, None);
-        screen.handle(Event::Listed(Err(failure())));
+        screen.handle(latest());
+        assert_eq!(
+            screen.handle(Event::Listed(Ok(entries(&[("1", "", "")])))),
+            []
+        );
+        assert!(!screen.can_play() && !screen.asks_for_first());
+        assert_eq!(screen.picker_text(), "No installations");
+    }
+
+    #[test]
+    fn a_first_start_without_the_versions_can_be_tried_again() {
+        let mut screen = screen(None, None);
+        screen.handle(Event::Listed(Ok(vec![])));
+        assert_eq!(screen.handle(Event::Latest(Err(failure()))), []);
         let problem = screen.problem().unwrap();
         assert_eq!(
             problem.words,
-            "Couldn't load the list of versions.\nIt broke."
+            "No installations yet.\nCouldn't load the list of versions.\nIt broke."
         );
         assert_eq!(problem.details, "how");
-        assert_eq!(screen.picker_text(), "No versions");
-        assert!(screen.can_retry() && !screen.can_play());
+        assert!(screen.can_retry() && screen.asks_for_first() && !screen.can_play());
 
-        assert_eq!(screen.handle(Event::Retry), [Effect::LoadVersions]);
+        assert_eq!(screen.handle(Event::Retry), [Effect::Load]);
         assert_eq!(screen.problem(), None);
         assert!(!screen.can_retry());
-        screen.handle(Event::Listed(Ok(versions())));
+        screen.handle(Event::Listed(Ok(vec![])));
+        let effects = screen.handle(latest());
+        assert_eq!(effects, [Effect::MakeFirst("26.4.1".to_owned())]);
+        assert_eq!(screen.handle(Event::Failed(failure())), []);
+        assert_eq!(screen.problem(), Some(failure()));
+        assert!(screen.asks_for_first());
+    }
+
+    #[test]
+    fn installations_that_cant_be_read_can_be_tried_again() {
+        let mut screen = screen(None, None);
+        screen.handle(Event::Listed(Err(failure())));
+        assert_eq!(screen.problem(), Some(failure()));
+        assert!(screen.can_retry() && !screen.can_play() && !screen.asks_for_first());
+        assert_eq!(screen.handle(Event::Retry), [Effect::Load]);
+        screen.handle(Event::Listed(Ok(installed())));
+        assert_eq!(screen.problem(), None);
         assert!(screen.can_play());
     }
 
@@ -536,9 +594,13 @@ mod tests {
     mod dev_offline {
         use super::*;
 
-        fn start(version: &str) -> [Effect; 1] {
+        /// Of the installation at this place in the list.
+        fn start(place: usize) -> [Effect; 1] {
+            let Entry::Ready(installation) = installed().swap_remove(place) else {
+                panic!("it can't be played");
+            };
             [Effect::Start {
-                version: version.to_owned(),
+                installation,
                 profile: LaunchProfile::Offline {
                     name: "Alex_01".to_owned(),
                 },
@@ -547,7 +609,7 @@ mod tests {
 
         fn working() -> PlayScreen {
             let mut screen = ready(None);
-            assert_eq!(screen.handle(Event::Play), start("26.4.1"));
+            assert_eq!(screen.handle(Event::Play), start(0));
             screen
         }
 
@@ -593,7 +655,7 @@ mod tests {
             assert_eq!(screen.status(), "Stopped.");
             assert_eq!(screen.problem(), None);
             assert!(screen.can_play());
-            assert_eq!(screen.handle(Event::Play), start("26.4.1"));
+            assert_eq!(screen.handle(Event::Play), start(0));
             assert_eq!(screen.status(), "Getting ready");
         }
 
@@ -619,10 +681,10 @@ mod tests {
         fn a_failure_is_shown_until_play_is_pressed_again() {
             let mut screen = working();
             assert_eq!(screen.handle(Event::Failed(failure())), []);
-            assert_eq!(screen.problem(), Some(&failure()));
+            assert_eq!(screen.problem(), Some(failure()));
             assert_eq!(screen.status(), "");
             assert!(screen.can_play() && !screen.can_retry());
-            assert_eq!(screen.handle(Event::Play), start("26.4.1"));
+            assert_eq!(screen.handle(Event::Play), start(0));
             assert_eq!(screen.problem(), None);
         }
 
@@ -636,7 +698,7 @@ mod tests {
                 "A player name has 3 to 16 letters, digits or underscores."
             );
             screen.handle(Event::Rename("Alex_01".to_owned()));
-            assert_eq!(screen.handle(Event::Play), start("26.4.1"));
+            assert_eq!(screen.handle(Event::Play), start(0));
         }
 
         #[test]
@@ -660,17 +722,19 @@ mod tests {
         }
 
         #[test]
-        fn autoplay_presses_play_once_when_the_list_is_there() {
-            let mut screen = screen(Some("1.16.5"), Some("27w01a"));
-            assert_eq!(screen.waiting_autoplay(), Some("27w01a"));
-            let effects = screen.handle(Event::Listed(Ok(versions())));
-            assert_eq!(effects, start("27w01a"));
-            assert_eq!(screen.chosen_row(), Some(0));
-            assert_eq!(screen.waiting_autoplay(), None);
+        fn autoplay_presses_play_once_for_a_name_or_an_id() {
+            for asked in ["Survival", "00000002"] {
+                let mut screen = screen(Some("00000001"), Some(asked));
+                assert_eq!(screen.waiting_autoplay(), Some(asked));
+                assert_eq!(screen.handle(Event::Listed(Ok(installed()))), start(1));
+                assert_eq!(screen.chosen_row(), Some(1));
+                assert_eq!(screen.waiting_autoplay(), None);
+            }
 
-            let mut screen = super::screen(None, Some("9.9"));
-            let effects = screen.handle(Event::Listed(Ok(versions())));
-            assert_eq!(effects, start("9.9"));
+            let mut screen = screen(None, Some("survival"));
+            assert_eq!(screen.handle(Event::Listed(Ok(installed()))), []);
+            let words = screen.problem().unwrap().words;
+            assert_eq!(words, "There is no installation called survival.");
         }
     }
 }

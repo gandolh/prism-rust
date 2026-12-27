@@ -2,6 +2,7 @@
 
 pub mod download;
 pub mod install;
+pub mod installation;
 pub mod java;
 pub mod launch;
 pub mod paths;

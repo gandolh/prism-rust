@@ -52,7 +52,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Errors | `thiserror` 2.0.21 in core, `anyhow` 1.0.105 in binaries | typed kinds core can map to plain words; context chains at the edges | `snafu`, `eyre`, `miette` |
 | Token storage | `keyring` 4.2.0, MIT/Apache, default `v1` feature | Credential Manager, Keychain, Secret Service over zbus (no libdbus) | `keyring-core` 1.1.0 plus store crates (same code, more wiring) |
 | Processes | `tokio::process` for the game; `process-wrap` 11.1.0, MIT/Apache, for servers | async pipes and reaping; job objects and process groups kill a whole tree | `command-group` 5.0.1 (2023, the watchexec project's older crate) |
-| UUIDs | `uuid` 1.29.3, MIT/Apache, with `md-5` 0.11.0, MIT/Apache | offline UUIDs (see traps) | |
+| UUIDs | `uuid` 1.29.3, MIT/Apache, with its `v4` feature, and `md-5` 0.11.0, MIT/Apache | offline UUIDs (see traps); an installation's id is the start of a random one | |
 | Dev CLI | `clap` 4.6.10, MIT/Apache, derive | | `argh` |
 | HTTP mock | `wiremock` 0.6.5, MIT/Apache | async, one server per test | `httpmock` 0.9.0, `mockito` 1.7.2 |
 | Snapshots | `insta` 1.49.0, Apache-2.0, `default-features = false` (no terminal colours) | launch command lines, classpaths, parsed files. `.cargo/config.toml` gives it the repo's root: finding that itself starts `cargo` inside the tests, and a child process made the lock test fail one run in four (since 2026-12-22 `lock.rs` unlocks before it closes, so a child can't) | hand-written asserts |
@@ -62,6 +62,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Windows version | `windows-version` 0.101.0, MIT/Apache, on Windows only | the real build number through `RtlGetVersion`, with the `unsafe` in Microsoft's crate and not in ours | `cmd /c ver` (a child process, text to parse) |
 | Temp files | `tempfile` 3.27.0, MIT/Apache | test folders; `NamedTempFile::new_in` for atomic writes | |
 | One launcher at a time | `fs4` 1.1.1, MIT/Apache | lock file in the data folder | `fs2` (2018) |
+| How much memory the computer has | `sysinfo` 0.40.5, MIT, `default-features = false`, `features = ["system"]` | the automatic memory and the sizes a player can pick; core forbids the `unsafe` a Windows call needs | reading `/proc/meminfo` and a Windows call of our own |
 | Paths for Java | `dunce` 1.0.5, CC0/MIT-0/Apache | canonical paths without the `\\?\` prefix | `std::fs::canonicalize` |
 | UPnP, later | `igd-next` 0.18.0, MIT | add and remove a port mapping, external IP | `portmapper` 0.20.3 (adds NAT-PMP and PCP, heavier), `igd` 0.12.1 (2023) |
 
@@ -91,7 +92,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 |---|---|
 | `settings.toml`, `accounts.toml` | settings; the account list (tokens stay in the keyring) |
 | `installations/<id>/` | `installation.toml` and the game folder, `minecraft/` |
-| `dev-games/<version id>/` | the dev CLI's game folders, until a player's installations exist; a game folder's `natives/` lives only while its game runs |
+| `dev-games/<version id>/` | the game folders of `launch <version>`, the dev CLI's way to start one without an installation; a game folder's `natives/` lives only while its game runs |
 | `libraries/`, `assets/`, `versions/` | shared Mojang files in the official layout, so legacy asset modes work |
 | `runtimes/` | Java runtimes ([java-runtime.md](java-runtime.md)) |
 | `servers/<id>/` | later: one folder per server |
@@ -103,8 +104,8 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 
 - Write each file to a temp file in the same folder, `sync_all`, rename. Keep the old copy as `.bak` and load it when the main file won't parse. Asset files skip the fsync; the verify pass catches torn ones.
 - Every file has `format_version`; migrations are `vN to vN+1` functions with fixture tests.
-- Parse leniently: `#[serde(default)]`, never `deny_unknown_fields`, because Mojang and Modrinth add fields. When rewriting a file another tool also writes, keep unknown keys in a flattened map.
-- One task owns each set of files (installations, settings) and serializes writes. Saves the UI triggers, such as window size, wait 500 ms for quiet.
+- Parse leniently: `#[serde(default)]`, never `deny_unknown_fields`, because Mojang and Modrinth add fields. In our own files read each key alone (`settings::take`): a value of the wrong type takes its default and leaves the others. When rewriting a file another tool also writes, keep unknown keys in a flattened map.
+- One owner for each set of files (`InstallationStore`, the app's settings file) lets one change happen at a time. Saves the UI triggers, such as window size, wait 500 ms for quiet.
 
 ## Errors a player can act on
 
@@ -196,9 +197,8 @@ On their own page: [windows-builds.md](windows-builds.md).
 - aws-lc-rs build requirements https://github.com/aws/aws-lc-rs/blob/main/book/src/requirements/windows.md
 - zip 9.10.0, uuid 1.29.3 and windows-native-keyring-store 1.1.0 crate sources from crates.io; keyring-rs README https://github.com/open-source-cooperative/keyring-rs
 - dirs README https://codeberg.org/dirs/dirs-rs ; Rust std long paths https://github.com/rust-lang/rust/blob/master/library/std/src/sys/path/windows.rs
-- Slint `spawn_local` and Tokio notes https://docs.rs/slint/latest/slint/fn.spawn_local.html
+- Slint `spawn_local` and Tokio notes https://docs.rs/slint/latest/slint/fn.spawn_local.html ; Slint Skia build notes https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/
 - Prism Launcher source https://github.com/PrismLauncher/PrismLauncher (launcher/Application.cpp, launcher/FileSystem.cpp, launcher/java/JavaUtils.cpp, launcher/java/download/ManifestDownloadTask.cpp, program_info/prismlauncher.manifest.in, CMakeLists.txt)
-- Slint Skia build notes https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/
 - llvm-mingw releases https://github.com/mstorsjo/llvm-mingw/releases ; the target's page https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html ; cargo-zigbuild README https://github.com/rust-cross/cargo-zigbuild ; cargo-packager README https://github.com/crabnebula-dev/cargo-packager
 - Artifact Signing eligibility https://learn.microsoft.com/en-us/answers/questions/5810735/cant-create-a-new-trusted-signing-individual-ident ; pricing https://azure.microsoft.com/en-us/pricing/details/artifact-signing/
 - SignPath Foundation terms https://signpath.org/terms

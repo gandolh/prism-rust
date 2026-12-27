@@ -11,13 +11,14 @@ use std::time::Instant;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, WindowAdapter, WindowEvent, update_timers_and_animations};
-use slint::{LogicalPosition, Model as _, PhysicalSize, PlatformError, Rgb8Pixel};
+use slint::{LogicalPosition, PhysicalSize, PlatformError, Rgb8Pixel};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc::unbounded_channel;
 use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
+use crate::screens::installations::tests::write as write_installations;
 
 const DEV: bool = cfg!(feature = "dev-offline");
 const VERSIONS: &str = include_str!("../../../core/tests/fixtures/version_manifest_v2.json");
@@ -115,10 +116,15 @@ impl Desk {
         Self::sized(1280, 720)
     }
 
-    /// Opened, with the version list and the picture on it.
+    /// Opened, with two installations, the versions and the picture on it.
     fn ready() -> Self {
-        let mut desk = Self::new();
+        Self::ready_with(1280, 720, &TWO)
+    }
+
+    fn ready_with(width: u32, height: u32, installations: &[(&str, &str, &str)]) -> Self {
+        let mut desk = Self::sized(width, height);
         desk.serve_versions();
+        write_installations(&desk.app.paths, installations);
         desk.open();
         desk
     }
@@ -163,15 +169,57 @@ impl Desk {
         self.runtime.block_on(list.mount(&self.server));
     }
 
+    /// Opens the window and waits for what a start loads. Then the computer has 8 GB of memory.
     fn open(&mut self) {
         self.app.start().unwrap();
-        let mut left = ["hero", "versions"].len();
-        while left > 0 {
-            left -= usize::from(matches!(
-                self.receive(),
-                Message::Hero(_) | Message::Play(Event::Listed(_))
-            ));
+        let loads = [
+            "hero",
+            "versions",
+            "installations",
+            "memory",
+            "memory for the settings",
+        ];
+        for _ in loads {
+            self.receive();
         }
+        let memory = installations::Event::Memory(8192);
+        self.app.receive(Message::Installations(memory));
+        let memory = settings::Event::Memory(8192);
+        self.app.receive(Message::Settings(memory));
+    }
+
+    /// Gives the app what comes until it shows this.
+    fn wait_until(&mut self, is_there: impl Fn(&App) -> bool) {
+        while !is_there(&self.app) {
+            self.receive();
+        }
+    }
+
+    /// Gives the app what came so far: the clicks.
+    fn catch_up(&mut self) {
+        while let Ok(message) = self.messages.try_recv() {
+            self.app.receive(message);
+        }
+    }
+
+    /// Clicks and gives the app what that sent.
+    fn do_click(&mut self, label: &str) {
+        self.click(label);
+        self.catch_up();
+    }
+
+    fn form<T>(&self, read: impl FnOnce(InstallationsView<'_>) -> T) -> T {
+        let window = self.app.window.borrow();
+        read(window.as_ref().unwrap().global::<InstallationsView>())
+    }
+
+    fn settings<T>(&self, read: impl FnOnce(SettingsView<'_>) -> T) -> T {
+        let window = self.app.window.borrow();
+        read(window.as_ref().unwrap().global::<SettingsView>())
+    }
+
+    fn saved_settings(&self) -> Settings {
+        Settings::load(&self.app.paths).unwrap().settings
     }
 
     /// Waits for the next message, as the event loop does, and gives the app a copy of it.
@@ -211,6 +259,13 @@ impl Desk {
         let mut found = ElementHandle::find_by_accessible_label(window, label);
         let control = found.next();
         control.unwrap_or_else(|| panic!("nothing is called {label:?}"))
+    }
+
+    /// Of controls with the same name, the one drawn last: a question's, over the page.
+    fn last_control(&self, label: &str) -> ElementHandle {
+        let window = self.app.window.borrow();
+        let found = ElementHandle::find_by_accessible_label(window.as_ref().unwrap(), label);
+        found.last().unwrap()
     }
 
     fn control_of(&self, label: &str, role: AccessibleRole) -> ElementHandle {
@@ -274,6 +329,12 @@ impl Desk {
 }
 
 const GREEN: [u8; 3] = [0x23, 0x79, 0x4a];
+const RED: [u8; 3] = [0xb2, 0x3b, 0x3b];
+/// By name, as they are listed.
+const TWO: [(&str, &str, &str); 2] = [
+    ("00000001", "Old world", "1.20.1"),
+    ("00000002", "Survival", "26.4.1"),
+];
 
 #[test]
 fn the_sidebar_and_play_are_there() {
@@ -295,19 +356,27 @@ fn the_sidebar_and_play_are_there() {
 }
 
 #[test]
-fn a_window_shows_the_versions_the_server_lists() {
+fn a_first_start_makes_an_installation_of_the_latest_release() {
     let mut desk = Desk::new();
     desk.serve_versions();
     desk.app.start().unwrap();
-    assert_eq!(
-        desk.view(|view| view.get_picker_text()),
-        "Loading versions..."
-    );
+    assert_eq!(desk.view(|view| view.get_picker_text()), "Loading...");
     desk.screen.picture("loading");
-    desk.receive_until(|event| matches!(event, Event::Listed(_)));
-    assert_eq!(desk.view(|view| view.get_picker_text()), "26.4.1");
+    desk.wait_until(|app| app.screen.borrow().can_play());
+    assert_eq!(desk.view(|view| view.get_picker_text()), "Minecraft 26.4.1");
     assert_eq!(desk.view(|view| view.get_chosen()), 0);
     assert!(desk.view(|view| view.get_can_play()));
+
+    let is_saved = Message::Settings(settings::Event::Saved(Ok(())));
+    while format!("{:?}", desk.receive()) != format!("{is_saved:?}") {}
+    let selected = desk.saved_settings().selected_installation.unwrap();
+    let store = InstallationStore::new(&desk.app.paths);
+    let made = desk.runtime.block_on(store.get(&selected)).unwrap();
+    assert_eq!(
+        (&*made.name, made.minecraft()),
+        ("Minecraft 26.4.1", "26.4.1")
+    );
+    assert_eq!(made.memory_mb, None);
 }
 
 /// With an event loop of its own: a worker's message wakes it, and closing the window ends it.
@@ -352,29 +421,38 @@ fn the_play_screen_is_drawn() {
 #[test]
 fn the_picker_makes_only_the_rows_on_screen() {
     let mut desk = Desk::ready();
-    desk.click("Show snapshots");
-    desk.receive_until(|event| *event == Event::ShowSnapshots(true));
-    assert!(desk.view(|view| view.get_versions().row_count()) > 500);
-    desk.app
-        .receive(Message::Play(Event::Choose("1.16.5".to_owned())));
+    desk.click("Installations");
+    desk.do_click("New installation");
+    desk.do_click("Show snapshots");
+    assert!(desk.form(|form| form.get_versions().row_count()) > 500);
+    let pick = installations::Event::PickVersion("1.16.5".to_owned());
+    desk.app.receive(Message::Installations(pick));
 
+    let without_list = desk.rows();
     desk.click("Version");
     let picture = desk.screen.picture("picker");
     let rows = desk.rows();
-    assert!((8..=12).contains(&rows.len()), "{rows:?}");
+    assert!(
+        (8..=12).contains(&rows.len()),
+        "{rows:?} beside {without_list:?}"
+    );
     let chosen = rows.iter().position(|(_, chosen)| *chosen);
     assert_eq!(rows[chosen.unwrap()].0, "1.16.5");
-    // The chosen row is the fourth of eight, between the picker and its list's top.
-    let list_top = desk.control("Version").absolute_position().y as u32 - 6 - 280;
-    assert_eq!(picture.at(250, list_top + 4 + 3 * 34 + 5), GREEN);
+    // The chosen row is the fourth of eight, in the list under the picker.
+    let list_top = desk.control("Version").absolute_position().y as u32 + 38 + 6;
+    assert_eq!(picture.at(256, list_top + 4 + 3 * 34 + 5), GREEN);
 }
 
 #[test]
 fn the_picker_works_from_the_keyboard() {
-    let mut desk = Desk::ready();
-    let releases = desk.view(|view| view.get_versions());
-    let third = releases.row_data(2).unwrap();
-    let last = releases.row_data(releases.row_count() - 1).unwrap();
+    let names: Vec<String> = (1..=12)
+        .map(|number| format!("World {number:02}"))
+        .collect();
+    let many: Vec<_> = names
+        .iter()
+        .map(|name| (&**name, &**name, "26.4.1"))
+        .collect();
+    let mut desk = Desk::ready_with(1280, 720, &many);
 
     // Six pages, then the picker.
     for _ in 0..7 {
@@ -385,42 +463,44 @@ fn the_picker_works_from_the_keyboard() {
     desk.press(Key::DownArrow);
     desk.press(Key::DownArrow);
     desk.press(Key::Return);
-    assert_eq!(desk.receive_event(), Event::Choose(third.into()));
+    assert_eq!(desk.receive_event(), Event::Choose("World 03".to_owned()));
+    assert_eq!(desk.view(|view| view.get_picker_text()), "World 03");
+    // The pick is on its way to the disk.
+    assert!(matches!(
+        desk.receive(),
+        Message::Settings(settings::Event::Saved(Ok(())))
+    ));
+    let selected = desk.saved_settings().selected_installation;
+    assert_eq!(selected.as_deref(), Some("World 03"));
 
     desk.press(" ");
     desk.press(Key::End);
     desk.screen.picture("picker-end");
-    assert_eq!(desk.rows().last().unwrap().0, last);
+    assert_eq!(desk.rows().last().unwrap().0, "World 12");
     desk.press(Key::Escape);
     assert_eq!(desk.rows(), []);
     assert!(desk.messages.is_empty());
 }
 
 #[test]
-fn every_other_page_says_what_comes() {
+fn every_page_to_come_says_so() {
     let desk = Desk::ready();
-    for (page, note) in &PAGES[1..] {
+    for (page, note) in PAGES.iter().filter(|(_, note)| !note.is_empty()) {
         desk.click(page);
         let picture = desk.screen.picture(&page.to_lowercase());
         assert_eq!(picture.at(1030, 660), [0x14, 0x17, 0x1c], "{page}: no Play");
         assert!(desk.control(note).is_valid());
     }
-    desk.click("Prism Launcher's website");
-    let mut desk = desk;
-    let address = "https://prismlauncher.org".to_owned();
-    // Read here, not by the app, which would open the browser.
-    let asked = desk.messages.try_recv().unwrap();
-    assert!(matches!(asked, Message::OpenLink(link) if link == address));
-    assert!(desk.control(&messages::version_line()).is_valid());
 }
 
 #[test]
-fn a_list_that_fails_is_loaded_again_by_retry() {
+fn a_first_start_without_the_versions_is_tried_again_by_retry() {
     let mut desk = Desk::new();
     desk.open();
     let words = desk.view(|view| view.get_problem());
-    assert!(words.starts_with("Couldn't load the list of versions.\n"));
-    assert_eq!(desk.view(|view| view.get_picker_text()), "No versions");
+    let start = "No installations yet.\nCouldn't load the list of versions.\n";
+    assert!(words.starts_with(start), "{words}");
+    assert_eq!(desk.view(|view| view.get_picker_text()), "No installations");
     desk.screen.picture("no-list");
     desk.click("Details");
     desk.screen.picture("no-list-details");
@@ -428,23 +508,265 @@ fn a_list_that_fails_is_loaded_again_by_retry() {
     assert!(details.contains("404"), "{details}");
     assert!(details.contains("\nLog: "), "{details}");
 
+    // By hand, on the other page, there is nothing to pick from either.
+    desk.do_click("New installation");
+    assert!(desk.form(|form| form.get_form_open() && !form.get_can_save()));
+    desk.screen.picture("form-no-list");
+    desk.do_click("Cancel");
+    desk.click("Play");
+
     desk.serve_versions();
     desk.click("Retry");
-    desk.receive_until(|event| matches!(event, Event::Listed(Ok(_))));
+    desk.wait_until(|app| app.screen.borrow().can_play());
     assert_eq!(desk.view(|view| view.get_problem()), "");
-    assert!(desk.view(|view| view.get_can_play()));
+    assert_eq!(desk.view(|view| view.get_picker_text()), "Minecraft 26.4.1");
+}
+
+/// From the page's button to the file, and the new one is picked on Play.
+#[test]
+fn an_installation_is_made_with_clicks_and_keys() {
+    let mut desk = Desk::ready();
+    desk.click("Installations");
+    let picture = desk.screen.picture("installations");
+    assert_eq!(picture.at(4, 300), [0x1b, 0x1f, 0x26]);
+    desk.do_click("New installation");
+    assert_eq!(desk.form(|form| form.get_name()), "26.4.1");
+    desk.click("Name");
+    desk.press(Key::End);
+    for letter in ["w", "o", "r", "l", "d"] {
+        desk.press(letter);
+    }
+    desk.catch_up();
+    assert_eq!(desk.form(|form| form.get_name()), "26.4.1world");
+
+    desk.click("Memory");
+    for _ in 0..7 {
+        desk.press(Key::DownArrow);
+    }
+    desk.screen.picture("form-memory");
+    desk.press(Key::Return);
+    desk.catch_up();
+    assert_eq!(desk.form(|form| form.get_memory_text()), "7 GB");
+    assert_eq!(
+        desk.form(|form| form.get_memory_warning()),
+        messages::LITTLE_LEFT
+    );
+    desk.screen.picture("form-new");
+
+    desk.click("Save");
+    desk.wait_until(|app| app.installations.borrow().rows().len() == 3);
+    desk.wait_until(|app| app.installations.borrow().form().is_none());
+    let store = InstallationStore::new(&desk.app.paths);
+    let entries = desk.runtime.block_on(store.list()).unwrap();
+    let Entry::Ready(made) = &entries[0] else {
+        panic!("{entries:?}");
+    };
+    assert_eq!((&*made.name, made.minecraft()), ("26.4.1world", "26.4.1"));
+    assert_eq!(made.memory_mb, Some(7168));
+    assert_eq!(desk.view(|view| view.get_picker_text()), "26.4.1world");
+}
+
+#[test]
+fn an_installation_is_edited_with_a_warning_for_an_older_version() {
+    let mut desk = Desk::ready();
+    desk.click("Installations");
+    desk.do_click("Edit");
+    assert_eq!(desk.form(|form| form.get_name()), "Old world");
+    assert_eq!(desk.form(|form| form.get_memory_text()), "3 GB");
+    let pick = installations::Event::PickVersion("1.16.5".to_owned());
+    desk.app.receive(Message::Installations(pick));
+    desk.click("Name");
+    desk.press(Key::End);
+    for _ in 0.."Old world".len() {
+        desk.press(Key::Backspace);
+    }
+    desk.catch_up();
+    desk.do_click("Save");
+    desk.screen.picture("form-edit");
+    assert_eq!(desk.form(|form| form.get_name_problem()), messages::NO_NAME);
+    assert_eq!(
+        desk.form(|form| form.get_version_warning()),
+        messages::OLDER_VERSION
+    );
+
+    desk.press("X");
+    desk.catch_up();
+    desk.click("Save");
+    desk.wait_until(|app| app.installations.borrow().form().is_none());
+    let store = InstallationStore::new(&desk.app.paths);
+    let saved = desk.runtime.block_on(store.get("00000001")).unwrap();
+    assert_eq!((&*saved.name, saved.minecraft()), ("X", "1.16.5"));
+    assert_eq!(saved.memory_mb, Some(3072));
+}
+
+#[test]
+fn a_delete_is_asked_and_keep_has_the_keyboard() {
+    let mut desk = Desk::ready();
+    let world = desk.app.store.game_folder("00000001").join("saves");
+    std::fs::create_dir_all(&world).unwrap();
+    desk.click("Installations");
+    for key in [Key::Return, Key::Escape] {
+        desk.do_click("Delete");
+        let picture = desk.screen.picture("question");
+        let delete = desk.last_control("Delete").absolute_position();
+        assert_eq!(picture.at(delete.x as u32 + 8, delete.y as u32 + 8), RED);
+        desk.press(key);
+        desk.catch_up();
+        assert_eq!(desk.form(|form| form.get_question()), "");
+        assert!(world.exists());
+    }
+
+    desk.do_click("Delete");
+    let delete = desk.last_control("Delete");
+    desk.click_on(&delete);
+    desk.catch_up();
+    desk.wait_until(|app| app.installations.borrow().can_change());
+    assert!(!desk.app.store.folder("00000001").exists());
+    assert_eq!(desk.form(|form| form.get_rows().row_count()), 1);
+    assert_eq!(desk.view(|view| view.get_picker_text()), "Survival");
+}
+
+#[test]
+fn what_cant_be_played_can_be_opened_or_deleted() {
+    let desk = Desk::ready_with(960, 600, &[TWO[0], ("0000000d", "", "")]);
+    let newer = desk.app.store.folder("0000000e").join("installation.toml");
+    std::fs::create_dir(newer.parent().unwrap()).unwrap();
+    std::fs::write(newer, "format_version = 2").unwrap();
+    let mut desk = desk;
+    desk.app.load();
+    desk.wait_until(|app| app.installations.borrow().rows().len() == 3);
+    desk.click("Installations");
+    desk.screen.picture("installations-small");
+    let labels = |label| {
+        let window = desk.app.window.borrow();
+        let found = ElementHandle::find_by_accessible_label(window.as_ref().unwrap(), label);
+        found
+            .filter(|one| one.accessible_role() == Some(AccessibleRole::Button))
+            .count()
+    };
+    assert_eq!(
+        ["Play", "Edit", "Open folder", "Delete"].map(labels),
+        [1, 1, 3, 3]
+    );
+}
+
+#[test]
+fn the_last_installation_gone_leaves_the_way_to_a_new_one() {
+    let mut desk = Desk::ready_with(1280, 720, &TWO[..1]);
+    desk.click("Installations");
+    desk.do_click("Delete");
+    let delete = desk.last_control("Delete");
+    desk.click_on(&delete);
+    desk.catch_up();
+    desk.wait_until(|app| app.installations.borrow().can_change());
+    desk.screen.picture("installations-none");
+    let place = desk.form(|form| form.get_in_their_place());
+    assert_eq!(place, "No installations yet.");
+
+    desk.click("Play");
+    desk.screen.picture("play-none");
+    assert_eq!(
+        desk.view(|view| view.get_problem()),
+        "No installations yet."
+    );
+    assert!(!desk.view(|view| view.get_can_play()));
+    desk.do_click("New installation");
+    assert_eq!(desk.form(|form| form.get_form_title()), "New installation");
+    assert!(desk.control("Memory").is_valid(), "on the other page");
+}
+
+#[test]
+fn a_setting_is_saved_as_soon_as_it_is_picked() {
+    let mut desk = Desk::ready();
+    desk.click("Settings");
+    desk.screen.picture("settings");
+    desk.click("Default memory");
+    desk.screen.picture("settings-memory");
+    for _ in 0..7 {
+        desk.press(Key::DownArrow);
+    }
+    desk.press(Key::Return);
+    desk.click("Downloads at the same time");
+    desk.press(Key::End);
+    desk.press(Key::Return);
+    let mut saves = 0;
+    while saves < 2 {
+        let message = desk.receive();
+        saves += usize::from(matches!(
+            message,
+            Message::Settings(settings::Event::Saved(Ok(())))
+        ));
+    }
+    let picture = desk.screen.picture("settings-warning");
+    assert_eq!(picture.at(200, 90 + 5 * 44), GREEN, "the chosen page");
+    let saved = desk.saved_settings();
+    assert_eq!(
+        (saved.default_memory_mb, saved.concurrent_downloads),
+        (Some(7168), 16)
+    );
+    assert_eq!(
+        desk.settings(|view| view.get_memory_warning()),
+        messages::LITTLE_LEFT
+    );
+    assert_eq!(desk.settings(|view| view.get_downloads_text()), "16");
+
+    // Read here, not by the app, which would open the browser and the file manager.
+    desk.click("Prism Launcher's website");
+    let address = "https://prismlauncher.org".to_owned();
+    let asked = desk.messages.try_recv().unwrap();
+    assert!(matches!(asked, Message::OpenLink(link) if link == address));
+    assert!(desk.control(&messages::version_line()).is_valid());
+    desk.click("Open the data folder");
+    assert!(matches!(
+        desk.messages.try_recv().unwrap(),
+        Message::OpenDataFolder
+    ));
+}
+
+#[test]
+fn settings_of_a_newer_version_say_that_they_arent_saved() {
+    let mut desk = Desk::new();
+    desk.serve_versions();
+    std::fs::write(desk.app.paths.settings_file(), "format_version = 2").unwrap();
+    write_installations(&desk.app.paths, &TWO);
+    let newer = Settings::load(&desk.app.paths).unwrap().settings;
+    desk.app.settings.replace(SettingsScreen::new(newer));
+    desk.open();
+    desk.click("Settings");
+    let pick = settings::Event::PickDownloads("3".to_owned());
+    desk.app.receive(Message::Settings(pick));
+    desk.wait_until(|app| app.settings.borrow().problem().is_some());
+    desk.screen.picture("settings-newer");
+    assert_eq!(
+        desk.settings(|view| view.get_problem()),
+        "settings.toml was saved by a newer Prism Rust; changes won't be saved."
+    );
+}
+
+#[test]
+fn the_form_fits_the_smallest_window() {
+    let mut desk = Desk::ready_with(960, 600, &TWO);
+    desk.click("Installations");
+    desk.do_click("Edit");
+    for event in [
+        installations::Event::PickVersion("1.16.5".to_owned()),
+        installations::Event::PickMemory("7168".to_owned()),
+    ] {
+        desk.app.receive(Message::Installations(event));
+    }
+    desk.screen.picture("form-small");
+    let save = desk.control("Save");
+    assert!(save.absolute_position().y + save.size().height <= 600.0);
 }
 
 #[test]
 fn the_smallest_window_holds_everything() {
-    let mut desk = Desk::sized(960, 600);
-    desk.serve_versions();
-    desk.open();
+    let desk = Desk::ready_with(960, 600, &TWO);
     desk.screen.picture("small");
     let play = desk.control_of("Play", AccessibleRole::Button);
     let right = play.absolute_position().x + play.size().width;
     assert_eq!((right, play.size().width), (960.0 - 24.0, 240.0));
-    let mut left_of_play = vec![desk.control("Version")];
+    let mut left_of_play = vec![desk.control("Installation")];
     if DEV {
         left_of_play.push(desk.control("Player name"));
     }
@@ -500,7 +822,7 @@ mod dev_offline {
     fn play_remembers_the_choice_and_shows_why_it_failed() {
         let mut desk = Desk::ready();
         desk.app
-            .receive(Message::Play(Event::Choose("1.16.5".to_owned())));
+            .receive(Message::Play(Event::Choose("00000002".to_owned())));
         desk.app
             .receive(Message::Play(Event::Rename("Alex_01".to_owned())));
         desk.click_play();
@@ -517,7 +839,8 @@ mod dev_offline {
         // This waits for the workers.
         drop(desk.runtime);
         let settings = Settings::load(&paths).unwrap().settings;
-        assert_eq!(settings.last_version.as_deref(), Some("1.16.5"));
+        let selected = settings.selected_installation;
+        assert_eq!(selected.as_deref(), Some("00000002"));
         assert_eq!(settings.offline_name, "Alex_01");
     }
 
@@ -580,7 +903,8 @@ mod dev_offline {
     #[test]
     fn the_window_is_dropped_while_the_game_runs_and_a_new_one_opens() {
         let mut desk = Desk::ready();
-        desk.click("Settings");
+        desk.click("Installations");
+        desk.do_click("Edit");
         desk.app.screen.borrow_mut().handle(Event::Play);
         desk.app.receive(Message::Play(Event::Started));
         assert!(desk.app.window.borrow().is_none());
@@ -602,9 +926,10 @@ mod dev_offline {
         );
         // On the Play screen, with everything as it was.
         assert!(desk.control_of("Play", AccessibleRole::Button).is_valid());
-        assert_eq!(desk.view(|view| view.get_picker_text()), "26.4.1");
+        assert_eq!(desk.view(|view| view.get_picker_text()), "Old world");
         assert_eq!(desk.view(|view| view.get_player()), "Player");
         assert!(desk.view(|view| view.get_can_play()));
+        assert_eq!(desk.form(|form| form.get_name()), "Old world");
     }
 
     #[test]
@@ -617,5 +942,38 @@ mod dev_offline {
         assert_eq!(desk.view(|view| view.get_player()), "Players");
         assert_eq!(desk.app.screen.borrow().name(), "Players");
         assert_eq!(desk.view(|view| view.get_account()), "Offline");
+    }
+
+    /// The server knows no version's own file, so the start ends in an error. Until then nothing of the
+    /// installations may change.
+    #[test]
+    fn play_in_the_list_starts_that_one_on_the_play_page() {
+        let mut desk = Desk::ready();
+        desk.click("Installations");
+        let window = desk.app.window.borrow();
+        let play = ElementHandle::find_by_accessible_label(window.as_ref().unwrap(), "Play");
+        let play = play.last().unwrap();
+        drop(window);
+        desk.click_on(&play);
+        while !matches!(desk.receive(), Message::PlayThis(id) if id == "00000002") {}
+        assert!(desk.view(|view| view.get_working()));
+        assert_eq!(desk.view(|view| view.get_picker_text()), "Survival");
+        assert!(desk.control("Cancel").is_valid(), "on the Play page");
+        assert!(!desk.form(|form| form.get_can_change()));
+        desk.wait_until(|app| app.screen.borrow().can_play());
+        assert!(desk.form(|form| form.get_can_change()));
+    }
+
+    #[test]
+    fn cancel_works_before_there_is_a_job() {
+        let mut desk = Desk::ready();
+        desk.click_play();
+        desk.click("Settings");
+        desk.receive_until(|event| *event == Event::Play);
+        desk.app.receive(Message::Play(Event::Cancel));
+        desk.wait_until(|app| app.screen.borrow().can_play());
+        let stopped = desk.view(|view| view.get_status());
+        let failed = desk.view(|view| view.get_problem());
+        assert!(stopped == "Stopped." || !failed.is_empty());
     }
 }

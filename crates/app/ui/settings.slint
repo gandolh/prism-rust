@@ -1,0 +1,140 @@
+import { ScrollView } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Choice, Picker, TextButton, Trouble } from "controls.slint";
+import { About } from "pages.slint";
+
+export global SettingsView {
+    in property <string> memory-text;
+    in property <[Choice]> memories;
+    in property <int> memory-chosen;
+    in property <string> memory-warning;
+    in property <string> downloads-text;
+    in property <[Choice]> downloads;
+    in property <int> downloads-chosen;
+    in property <string> problem;
+    in property <string> details;
+
+    callback pick-memory(string);
+    callback pick-downloads(string);
+    callback open-data-folder();
+}
+
+component Setting inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> note;
+    in property <string> text;
+    in property <[Choice]> choices;
+    in property <int> chosen;
+    callback picked(string);
+
+    spacing: 20px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+
+        Text {
+            text: root.name;
+            font-size: 15px;
+            color: Look.text;
+            accessible-role: none;
+        }
+
+        Text {
+            text: root.note;
+            font-size: 13px;
+            color: Look.quiet;
+            wrap: word-wrap;
+        }
+    }
+
+    VerticalLayout {
+        width: 200px;
+        alignment: center;
+
+        Picker {
+            label: root.name;
+            down: true;
+            text: root.text;
+            choices: root.choices;
+            chosen: root.chosen;
+            picked(id) => {
+                root.picked(id);
+            }
+        }
+    }
+}
+
+// Each change is saved at once. About is at its foot.
+export component SettingsPage {
+    ScrollView {
+        VerticalLayout {
+            padding: 32px;
+            spacing: 18px;
+            alignment: start;
+
+            Text {
+                text: "Settings";
+                font-size: 28px;
+                color: Look.text;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+
+                VerticalLayout {
+                    width: min(640px, root.width - 76px);
+                    spacing: 18px;
+
+                    Setting {
+                        name: "Default memory";
+                        note: "For installations without a size of their own.";
+                        text: SettingsView.memory-text;
+                        choices: SettingsView.memories;
+                        chosen: SettingsView.memory-chosen;
+                        picked(size) => {
+                            SettingsView.pick-memory(size);
+                        }
+                    }
+
+                    if SettingsView.memory-warning != "": Text {
+                        text: SettingsView.memory-warning;
+                        font-size: 13px;
+                        color: Look.warning;
+                        wrap: word-wrap;
+                    }
+
+                    Setting {
+                        name: "Downloads at the same time";
+                        note: "More can be faster, fewer spare a slow connection.";
+                        text: SettingsView.downloads-text;
+                        choices: SettingsView.downloads;
+                        chosen: SettingsView.downloads-chosen;
+                        picked(count) => {
+                            SettingsView.pick-downloads(count);
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+
+                        TextButton {
+                            text: "Open the data folder";
+                            clicked => {
+                                SettingsView.open-data-folder();
+                            }
+                        }
+                    }
+
+                    if SettingsView.problem != "": Trouble {
+                        words: SettingsView.problem;
+                        details: SettingsView.details;
+                    }
+
+                    About { }
+                }
+            }
+        }
+    }
+}

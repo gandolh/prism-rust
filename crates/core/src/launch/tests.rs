@@ -7,7 +7,7 @@ use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::args::{Launch, LaunchCommand, build};
-use super::{LaunchProfile, PlayRequest, offline, play};
+use super::{LaunchProfile, PlayRequest, Source, offline, play};
 use crate::build_info::{BuildInfo, user_agent};
 use crate::endpoints::Endpoints;
 use crate::error::{Error, ErrorKind};
@@ -92,6 +92,7 @@ fn command(
         java: &java_executable(&paths.root.join("java"), computer.rule_ctx.platform.os),
         player: &offline::player("Steve").unwrap(),
         memory_mb,
+        automatic_mb: 4096,
         classpath: &plan.classpath,
         log_argument: plan.log_argument.as_deref(),
     })
@@ -192,10 +193,10 @@ fn versions_without_java_arguments_get_the_ones_of_1_13() {
         computer.rule_ctx.platform.arch = Arch::X86;
         computer
     };
-    /// Between the memory and the logging config, without what is the version's own.
+    /// Up to the classpath, which is the version's own.
     fn java_arguments(command: &LaunchCommand) -> &[String] {
         let end = command.args.iter().position(|arg| arg == "-cp").unwrap();
-        &command.args[1..=end]
+        &command.args[..=end]
     }
     for (computer, count) in [
         (linux(), 4),
@@ -211,7 +212,7 @@ fn versions_without_java_arguments_get_the_ones_of_1_13() {
         }
     }
     let newer = command(V1_13, &mac(), None).unwrap();
-    assert_eq!(newer.args[1], "-XstartOnFirstThread");
+    assert_eq!(newer.args[0], "-XstartOnFirstThread");
     let old = command(V1_12_2, &mac(), None).unwrap();
     assert_eq!(java_arguments(&old), &java_arguments(&newer)[1..]);
 }
@@ -223,8 +224,7 @@ fn an_old_versions_values_with_spaces_stay_one_argument() {
         (V1_12_2, ["--versionType", "release"]),
     ] {
         let command = command(version, &windows(), Some(3000)).unwrap();
-        assert_eq!(command.args[0], "-Xmx3000M");
-        assert!(!has(&command, "-Xmx2G"));
+        assert_eq!(sizes(&command), ["-Xmx3000M"]);
         let game_dir = PathBuf::from("C:/Data").join("My Games");
         assert_eq!(after(&command, "--gameDir"), game_dir.to_str());
         assert_eq!(after(&command, "--username"), Some("Steve"));
@@ -235,17 +235,40 @@ fn an_old_versions_values_with_spaces_stay_one_argument() {
     assert_eq!(after(&oldest, "--userProperties"), Some("{}"));
 }
 
+fn sizes(command: &LaunchCommand) -> Vec<&str> {
+    let args = command.args.iter().map(String::as_str);
+    args.filter(|arg| arg.starts_with("-Xm")).collect()
+}
+
 #[test]
-fn memory_is_what_was_asked_or_the_versions_own_or_2_gib() {
-    let first = |version, memory| {
-        let command = command(version, &linux(), memory).unwrap();
-        (command.args[0].clone(), has(&command, "-XX:+UseZGC"))
-    };
-    let own = "-XX:ErgoHeapSizeLimit=4G".to_owned();
-    assert_eq!(first(V26_4_1, None), (own, true));
-    assert_eq!(first(V26_4_1, Some(3000)), ("-Xmx3000M".to_owned(), false));
-    assert_eq!(first(V1_16_5, None), ("-Xmx2G".to_owned(), false));
-    assert_eq!(first(V1_16_5, Some(64)), ("-Xmx64M".to_owned(), false));
+fn memory_is_what_was_asked_or_the_versions_own_or_the_automatic_size() {
+    for (version, asked, size, own_default) in [
+        (V26_4_1, None, None, true),
+        (V26_4_1, Some(3000), Some("-Xmx3000M"), true),
+        (V1_16_5, None, Some("-Xmx4096M"), false),
+        (V1_16_5, Some(64), Some("-Xmx64M"), false),
+        (V1_7_10, None, Some("-Xmx4096M"), false),
+    ] {
+        let command = command(version, &linux(), asked).unwrap();
+        assert_eq!(sizes(&command), size.into_iter().collect::<Vec<_>>());
+        assert_eq!(has(&command, "-XX:ErgoHeapSizeLimit=4G"), own_default);
+        assert_eq!(has(&command, "-XX:+UseZGC"), own_default);
+    }
+}
+
+/// Everything before the main class, for "Use the default" and for a set size.
+#[test]
+fn snapshot_java_arguments_by_memory() {
+    let mut listed = String::new();
+    for (name, version) in [("26.4.1", V26_4_1), ("1.16.5", V1_16_5)] {
+        for (memory, asked) in [("the default", None), ("3072 MB", Some(3072))] {
+            let mut command = command(version, &linux(), asked).unwrap();
+            let main = command.args.iter().position(|arg| arg.contains(".main."));
+            command.args.truncate(main.unwrap());
+            listed += &format!("# {name}, {memory}\n{}\n\n", listing(&command, ':'));
+        }
+    }
+    insta::assert_snapshot!(listed);
 }
 
 #[test]
@@ -317,7 +340,7 @@ async fn refused(version_id: &str, name: &str, sentence: &str) -> Vec<String> {
     }
 
     let request = PlayRequest {
-        version_id: version_id.to_owned(),
+        source: Source::Version(version_id.to_owned()),
         game_dir: folder.path().join("game"),
         profile: LaunchProfile::Offline {
             name: name.to_owned(),

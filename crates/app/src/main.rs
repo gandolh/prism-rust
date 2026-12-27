@@ -39,7 +39,8 @@ enum Renderer {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Options {
     renderer: Renderer,
-    /// The version to start as soon as the list is there. Development builds only.
+    /// The name or the id of an installation to start as soon as they are read. Development builds
+    /// only.
     autoplay: Option<String>,
 }
 
@@ -58,8 +59,8 @@ impl Options {
                 }
                 #[cfg(feature = "dev-offline")]
                 "--autoplay" => {
-                    let version = args.next().ok_or("--autoplay needs a version")?;
-                    options.autoplay = Some(version);
+                    let asked = args.next();
+                    options.autoplay = Some(asked.ok_or("--autoplay needs an installation")?);
                 }
                 _ => return Err(format!("unknown argument: {arg}")),
             }
@@ -73,8 +74,8 @@ impl Options {
             return None;
         }
         let mut args = vec!["--renderer".to_owned(), "software".to_owned()];
-        if let Some(version) = waiting_autoplay {
-            args.extend(["--autoplay".to_owned(), version]);
+        if let Some(asked) = waiting_autoplay {
+            args.extend(["--autoplay".to_owned(), asked]);
         }
         Some(args)
     }
@@ -259,9 +260,9 @@ mod tests {
 
     #[test]
     fn autoplay_is_known_in_a_dev_build_alone() {
-        let parsed = parse("--autoplay 26.4.1");
+        let parsed = parse("--autoplay Survival");
         if cfg!(feature = "dev-offline") {
-            assert_eq!(parsed.unwrap().autoplay.as_deref(), Some("26.4.1"));
+            assert_eq!(parsed.unwrap().autoplay.as_deref(), Some("Survival"));
             assert!(parse("--autoplay").is_err());
         } else {
             assert_eq!(parsed.unwrap_err(), "unknown argument: --autoplay");
@@ -271,8 +272,8 @@ mod tests {
     #[test]
     fn a_second_start_happens_once_and_plays_only_what_still_waits() {
         let gpu = Options::default();
-        let again = gpu.on_the_cpu(Some("26.4.1".to_owned())).unwrap();
-        assert_eq!(again, ["--renderer", "software", "--autoplay", "26.4.1"]);
+        let again = gpu.on_the_cpu(Some("Old world".to_owned())).unwrap();
+        assert_eq!(again, ["--renderer", "software", "--autoplay", "Old world"]);
         assert_eq!(gpu.on_the_cpu(None).unwrap(), ["--renderer", "software"]);
         let second = parse("--renderer software").unwrap();
         assert_eq!(second.on_the_cpu(None), None);

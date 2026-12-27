@@ -1,0 +1,424 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Choice, Picker, TextButton, Toggle, Trouble } from "controls.slint";
+
+export struct InstallationRow {
+    id: string,
+    name: string,
+    note: string,
+    // Otherwise it can be opened or deleted only.
+    usable: bool,
+}
+
+// What the Installations screen shows. The state behind it is Rust's: a callback only says what was
+// asked.
+export global InstallationsView {
+    in property <[InstallationRow]> rows;
+    // Where the rows would be, when there are none.
+    in property <string> in-their-place;
+    in property <bool> can-change;
+    in property <string> problem;
+    in property <string> details;
+    // Empty when nothing is asked.
+    in property <string> question;
+
+    in property <bool> form-open;
+    in property <string> form-title;
+    in-out property <string> name;
+    in property <string> name-problem;
+    in property <string> version-text;
+    in property <[Choice]> versions;
+    in property <int> version-chosen: -1;
+    in property <bool> can-pick-version;
+    in property <bool> snapshots;
+    in property <string> version-warning;
+    in property <string> list-problem;
+    in property <string> memory-text;
+    in property <[Choice]> memories;
+    in property <int> memory-chosen;
+    in property <string> memory-warning;
+    in property <bool> can-save;
+
+    callback add();
+    callback play(string);
+    callback edit(string);
+    callback open-folder(string);
+    callback ask-delete(string);
+    callback delete();
+    callback keep();
+    callback rename(string);
+    callback pick-version(string);
+    callback show-snapshots(bool);
+    callback pick-memory(string);
+    callback retry();
+    callback save();
+    callback leave();
+}
+
+component Row inherits Rectangle {
+    in property <InstallationRow> entry;
+
+    border-radius: 8px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+    accessible-role: list-item;
+    accessible-label: root.entry.name;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        spacing: 8px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.entry.name;
+                font-size: 16px;
+                color: Look.text;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.entry.note;
+                font-size: 13px;
+                color: Look.quiet;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                if root.entry.usable: TextButton {
+                    text: "Play";
+                    primary: true;
+                    enabled: InstallationsView.can-change;
+                    clicked => {
+                        InstallationsView.play(root.entry.id);
+                    }
+                }
+
+                if root.entry.usable: TextButton {
+                    text: "Edit";
+                    enabled: InstallationsView.can-change;
+                    clicked => {
+                        InstallationsView.edit(root.entry.id);
+                    }
+                }
+
+                TextButton {
+                    text: "Open folder";
+                    enabled: InstallationsView.question == "";
+                    clicked => {
+                        InstallationsView.open-folder(root.entry.id);
+                    }
+                }
+
+                TextButton {
+                    text: "Delete";
+                    enabled: InstallationsView.can-change;
+                    clicked => {
+                        InstallationsView.ask-delete(root.entry.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component List inherits VerticalLayout {
+    padding: 32px;
+    spacing: 18px;
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        // As wide as the rows, which leave room for the scroll bar.
+        padding-right: 12px;
+        spacing: 16px;
+
+        Text {
+            horizontal-stretch: 1;
+            text: "Installations";
+            font-size: 28px;
+            color: Look.text;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                text: "New installation";
+                primary: true;
+                enabled: InstallationsView.can-change;
+                clicked => {
+                    InstallationsView.add();
+                }
+            }
+        }
+    }
+
+    if InstallationsView.problem != "": Trouble {
+        vertical-stretch: 0;
+        words: InstallationsView.problem;
+        details: InstallationsView.details;
+    }
+
+    if InstallationsView.in-their-place != "": Text {
+        text: InstallationsView.in-their-place;
+        font-size: 15px;
+        color: Look.quiet;
+    }
+
+    ListView {
+        vertical-stretch: 1;
+
+        for entry in InstallationsView.rows: Rectangle {
+            height: 80px;
+
+            Row {
+                y: 0;
+                width: parent.width - 12px;
+                x: 0;
+                height: 70px;
+                entry: entry;
+            }
+        }
+    }
+}
+
+component Warning inherits Text {
+    font-size: 13px;
+    color: Look.warning;
+    wrap: word-wrap;
+}
+
+component Form inherits VerticalLayout {
+    padding: 32px;
+    spacing: 16px;
+    alignment: start;
+
+    Text {
+        text: InstallationsView.form-title;
+        font-size: 28px;
+        color: Look.text;
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
+        Text {
+            text: "Name";
+            font-size: 13px;
+            color: Look.quiet;
+            accessible-role: none;
+        }
+
+        LineEdit {
+            height: 38px;
+            font-size: 15px;
+            text <=> InstallationsView.name;
+            accessible-label: "Name";
+            edited(name) => {
+                InstallationsView.rename(name);
+            }
+        }
+
+        if InstallationsView.name-problem != "": Warning {
+            text: InstallationsView.name-problem;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
+        Text {
+            text: "Version";
+            font-size: 13px;
+            color: Look.quiet;
+            accessible-role: none;
+        }
+
+        Picker {
+            label: "Version";
+            down: true;
+            text: InstallationsView.version-text;
+            choices: InstallationsView.versions;
+            chosen: InstallationsView.version-chosen;
+            enabled: InstallationsView.can-pick-version;
+            picked(version) => {
+                InstallationsView.pick-version(version);
+            }
+        }
+
+        Rectangle {
+            height: 2px;
+        }
+
+        Toggle {
+            text: "Show snapshots";
+            on: InstallationsView.snapshots;
+            enabled: InstallationsView.can-pick-version;
+            toggled(on) => {
+                InstallationsView.show-snapshots(on);
+            }
+        }
+
+        if InstallationsView.version-warning != "": Warning {
+            text: InstallationsView.version-warning;
+        }
+
+        if InstallationsView.list-problem != "": Warning {
+            text: InstallationsView.list-problem;
+        }
+
+        if InstallationsView.list-problem != "": HorizontalLayout {
+            alignment: start;
+
+            TextButton {
+                text: "Retry";
+                clicked => {
+                    InstallationsView.retry();
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
+        Text {
+            text: "Memory";
+            font-size: 13px;
+            color: Look.quiet;
+            accessible-role: none;
+        }
+
+        // Upwards: under it there is no room in a small window.
+        Picker {
+            label: "Memory";
+            text: InstallationsView.memory-text;
+            choices: InstallationsView.memories;
+            chosen: InstallationsView.memory-chosen;
+            picked(size) => {
+                InstallationsView.pick-memory(size);
+            }
+        }
+
+        if InstallationsView.memory-warning != "": Warning {
+            text: InstallationsView.memory-warning;
+        }
+    }
+
+    if InstallationsView.problem != "": Trouble {
+        words: InstallationsView.problem;
+        details: InstallationsView.details;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+
+        TextButton {
+            text: "Save";
+            primary: true;
+            enabled: InstallationsView.can-save;
+            clicked => {
+                InstallationsView.save();
+            }
+        }
+
+        TextButton {
+            text: "Cancel";
+            clicked => {
+                InstallationsView.leave();
+            }
+        }
+    }
+}
+
+// Over the page until it is answered. Keep has the keyboard, and Escape is Keep.
+component Question inherits Rectangle {
+    background: Look.back.with-alpha(0.75);
+
+    init => {
+        keep.focus();
+    }
+
+    TouchArea { }
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                InstallationsView.keep();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            width: min(460px, root.width - 48px);
+            height: content.preferred-height;
+            border-radius: 10px;
+            background: Look.card;
+            border-width: 1px;
+            border-color: Look.quiet;
+
+            content := VerticalLayout {
+                padding: 20px;
+                spacing: 18px;
+
+                Text {
+                    text: InstallationsView.question;
+                    font-size: 15px;
+                    color: Look.text;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+
+                    TextButton {
+                        text: "Delete";
+                        danger: true;
+                        clicked => {
+                            InstallationsView.delete();
+                        }
+                    }
+
+                    keep := TextButton {
+                        text: "Keep";
+                        clicked => {
+                            InstallationsView.keep();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component InstallationsPage {
+    if !InstallationsView.form-open: List {
+        width: 100%;
+        height: 100%;
+    }
+
+    if InstallationsView.form-open: Form {
+        x: 0;
+        y: 0;
+        width: min(544px, root.width);
+    }
+
+    if InstallationsView.question != "": Question {
+        width: 100%;
+        height: 100%;
+    }
+}

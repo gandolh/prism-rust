@@ -3,7 +3,6 @@ source: crates/core/src/launch/tests.rs
 expression: "listing(& command, ':')"
 ---
 /data/java/bin/java
--Xmx2G
 -Djava.library.path=/data/My Games/natives
 -Dminecraft.launcher.brand=PrismRust
 -Dminecraft.launcher.version=<version>
@@ -41,6 +40,7 @@ expression: "listing(& command, ':')"
   /data/libraries/org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/lwjgl-platform-2.9.4-nightly-20150209.jar:
   /data/libraries/com/mojang/text2speech/1.10.3/text2speech-1.10.3.jar:
   /data/versions/1.12.2/1.12.2.jar
+-Xmx4096M
 -Dlog4j.configurationFile=/data/assets/log_configs/client-1.12.xml
 net.minecraft.client.main.Main
 --username

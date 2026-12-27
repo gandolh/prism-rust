@@ -1,0 +1,17 @@
+# Hand-written: an installation as the launcher writes it, with keys of a version still to come.
+format_version = 1
+name = "Survival: with friends?"
+memory_mb = 3072
+icon = "grass"
+
+[[components]]
+uid = "net.minecraft"
+version = "1.21.4"
+pinned = true
+
+[[components]]
+uid = "net.fabricmc.fabric-loader"
+version = "0.16.10"
+
+[notes]
+seed = "404"

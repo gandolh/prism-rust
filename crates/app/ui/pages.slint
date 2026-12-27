@@ -14,7 +14,7 @@ export global AboutView {
     callback open-link(string);
 }
 
-component About inherits VerticalLayout {
+export component About inherits VerticalLayout {
     alignment: start;
     spacing: 14px;
 
@@ -53,40 +53,25 @@ component About inherits VerticalLayout {
     }
 }
 
-// A screen that isn't built yet: its name and what comes. Settings ends with About.
-export component PlainPage {
+// A screen that isn't built yet: its name and what comes.
+export component PlainPage inherits VerticalLayout {
     in property <string> title;
     in property <string> note;
-    in property <bool> about;
 
-    VerticalLayout {
-        padding: 32px;
-        spacing: 14px;
+    padding: 32px;
+    spacing: 14px;
+    alignment: start;
 
-        Text {
-            text: root.title;
-            font-size: 28px;
-            color: Look.text;
-        }
+    Text {
+        text: root.title;
+        font-size: 28px;
+        color: Look.text;
+    }
 
-        Text {
-            text: root.note;
-            font-size: 15px;
-            color: Look.quiet;
-            wrap: word-wrap;
-        }
-
-        Rectangle {
-            vertical-stretch: 1;
-        }
-
-        if root.about: HorizontalLayout {
-            vertical-stretch: 0;
-            alignment: start;
-
-            About {
-                width: min(640px, root.width - 64px);
-            }
-        }
+    Text {
+        text: root.note;
+        font-size: 15px;
+        color: Look.quiet;
+        wrap: word-wrap;
     }
 }
