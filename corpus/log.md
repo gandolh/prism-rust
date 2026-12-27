@@ -162,3 +162,9 @@ we can"), so the rule that was meant to pick never ran. The controller picked Sl
 that make only their visible rows, a CPU renderer with partial redraw, and AccessKit ([decisions.md](wiki/decisions.md)).
 The iced sketch is gone; Slint's stays until brief 09 has moved it into the app. `cargo xtask check` passes. Next: brief 12's
 close, then brief 09.
+
+## [2026-12-27] done | Brief 12 closes without a launch: versions 1.7.10 to 1.12.2
+
+Core installs these versions and builds their command line since 2026-12-23. The owner dropped the runs that would have
+started them, so eight snapshots and two real installs are what vouches for the command lines, and the first real launch is
+the owner's own play. [launching.md](wiki/launching.md) says so. `cargo xtask check` passes. Next: brief 09.
