@@ -18,8 +18,6 @@ Commands:
   win [--release] [--build-only] [--features <list>] <args>
              build for Windows from WSL and run the dev CLI there with these arguments; the
              features, separated by commas, are the app's
-  win [--release] --manifest-path <Cargo.toml>
-             build a crate outside the workspace for Windows and copy it beside the dev CLI
   win test [-p <package>] [<name>] [-- <test options>]
              run tests on Windows, the core's when no package is named";
 

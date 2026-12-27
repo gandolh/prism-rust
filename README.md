@@ -3,9 +3,10 @@
 A launcher for Minecraft: Java Edition, written from zero in Rust. It's for a casual player who wants to press Play, add
 a few mods, and run a small server for friends, on any computer that runs the game, old laptops included.
 
-**Status:** Early. There is no window yet, only a command-line tool for development. It downloads and starts vanilla
-Minecraft 1.13 and newer on Linux and Windows. The [status page](corpus/wiki/status.md) says what is built and what
-comes next.
+**Status:** Early. There is a window with a Play button, and a command-line tool for development. Both download and start
+vanilla Minecraft 1.7.10 and newer on Linux and Windows; nobody has started 1.7.10 to 1.12.2 with it yet. No account can
+sign in, so only a development build of the window plays. The [status page](corpus/wiki/status.md) says what is built and
+what comes next.
 
 ```console
 $ prism-rust-cli --help
@@ -31,9 +32,8 @@ Today, from the command line:
 - Fetches the Java that the version needs, so you don't install one.
 - Starts the game with a memory limit of your choice.
 
-Planned, in this order: a window with a Play button, sign-in with a Microsoft account, mods and modpacks, and a server on
-your own computer with a list of who may join. [The overview](corpus/wiki/overview.md) describes the finished launcher,
-and what it leaves out on purpose.
+Planned, in this order: sign-in with a Microsoft account, mods and modpacks, and a server on your own computer with a list
+of who may join. [The overview](corpus/wiki/overview.md) describes the finished launcher, and what it leaves out on purpose.
 
 It wants to cost little: one download of each file, and no window while you play.
 
@@ -60,7 +60,7 @@ The checks are `cargo xtask check`. They need cargo-deny once: `cargo install --
 |---|---|
 | `crates/core` | Everything but the screens: versions, downloads, Java, sign-in, starting the game |
 | `crates/cli` | The command-line tool |
-| `crates/app` | The window, still empty |
+| `crates/app` | The window, drawn with Slint |
 | `xtask` | The checks, and the Windows builds |
 | `corpus/` | The project's wiki: decisions, research and the work briefs |
 

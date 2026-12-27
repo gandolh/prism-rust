@@ -6,7 +6,7 @@ How Prism Rust fits together today, on one screen. The module map, with the modu
 ```mermaid
 flowchart TD
   cli["Dev CLI<br/>crates/cli"] --> core["Core<br/>crates/core"]
-  app["The window, not built yet<br/>crates/app"] -.-> core
+  app["The window<br/>crates/app"] --> core
   core --> meta["Versions<br/>Mojang's list, version files, rules"]
   core --> install["Game files<br/>client, libraries, natives, assets"]
   core --> java["Java<br/>Mojang's runtimes"]
@@ -16,8 +16,8 @@ flowchart TD
   net --> mojang["Mojang's and<br/>Microsoft's servers"]
 ```
 
-The core holds every launcher rule. It has no window and prints nothing, so the tests, the dev CLI and the future window
-all drive the same code, and the UI toolkit can change without touching it.
+The core holds every launcher rule. It has no window and prints nothing, so the tests, the dev CLI and the window all
+drive the same code, and the UI toolkit can change without touching it.
 
 ## From `launch` to a running game
 

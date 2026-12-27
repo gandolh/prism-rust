@@ -1,7 +1,7 @@
 # Getting started
 
-The [main README](../README.md#run-it-locally) has the short version. There is no window yet, so everything here goes
-through the dev CLI.
+The [main README](../README.md#run-it-locally) has the short version. `cargo run -p prism-rust --features dev-offline` opens
+the window, as a development build that plays without an account; everything else here goes through the dev CLI.
 
 ## Prerequisites
 
