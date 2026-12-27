@@ -153,4 +153,12 @@ passes with 200 tests. A real sign-in waits for Mojang's approval (brief 15). Ne
 The estate's dependency audit read the two sketches' lockfiles: three advisories under iced, one of them a real fault
 in `lru`, and seven unmaintained crates under Slint. `deny.toml` ignores none, so the winner's list reaches the gate
 when brief 09 moves it into the workspace. Brief 08's outcome now lists them and brief 09 settles each one
-([brief 08](briefs/todo/08-ui-toolkit-spike-slint-or-iced.md)). The toolkit rule is unchanged.
+([brief 08](briefs/done/08-ui-toolkit-spike-slint-or-iced.md)). The toolkit rule is unchanged.
+
+## [2026-12-27] decision | Brief 08 closes: Slint 1.19.1, picked without the measuring
+
+The owner dropped the measuring ("just skip the measuring, assume that it's decent and that we should optimize as much as
+we can"), so the rule that was meant to pick never ran. The controller picked Slint from the facts page: a stable API, lists
+that make only their visible rows, a CPU renderer with partial redraw, and AccessKit ([decisions.md](wiki/decisions.md)).
+The iced sketch is gone; Slint's stays until brief 09 has moved it into the app. `cargo xtask check` passes. Next: brief 12's
+close, then brief 09.

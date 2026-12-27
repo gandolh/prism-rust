@@ -1,6 +1,6 @@
 ---
 summary: How Prism Rust is put together, as planned on 2026-12-21 before any code - the Cargo workspace (prism-rust-core, prism-rust-cli, prism-rust, xtask) and why the core never links a UI toolkit; the module map with the brief that creates each module; the job model (commands in, a progress watch and an event channel out, a cancel token); the installation and server files; build-time secrets, endpoints and the User-Agent; the check commands. Every brief's Files-you-OWN list comes from this page. Read before adding a module, a file format, a job or a command.
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 # Architecture
@@ -72,7 +72,7 @@ A brief may add the `mod` line for each module it creates to the parent module (
 `crates/app/src/` holds `main.rs` (one Tokio runtime with two worker threads, then the toolkit's event
 loop), `messages.rs` (the app's own sentences; error-kind words come from core's `Error::sentence()`,
 and core's warnings arrive as text), one file per screen under `screens/` (play, installations, mods,
-servers, accounts, settings, about) and the toolkit glue that brief 08 picks. The Accounts screen is
+servers, accounts, settings, about) and the Slint glue. The Accounts screen is
 brief 35's. The app never decides a Minecraft rule; it calls core and shows what core reports.
 
 ## Jobs

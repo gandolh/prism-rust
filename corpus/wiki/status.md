@@ -1,11 +1,11 @@
 ---
-summary: Where Prism Rust stands and the order to build it in, as of 2026-12-22. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); 27 to go; 35 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
-updated: 2026-12-22
+summary: Where Prism Rust stands and the order to build it in, as of 2026-12-27. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked; 26 to go; 35 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
+updated: 2026-12-27
 ---
 
 # Status
 
-**2026-12-22:** briefs 01 to 07 are built, and milestone 1 with them, and brief 13. 01: the Cargo workspace, its gate, the core's base (data
+**2026-12-27:** briefs 01 to 08 and 13 are done, and milestone 1 with them. 01: the Cargo workspace, its gate, the core's base (data
 folder, settings, errors, safe writes, lock, logs) and the dev CLI's `paths`. 02: jobs, the HTTP client,
 the endpoints and the download engine. 03: Mojang's version list and version files, the rules, the
 `inheritsFrom` merge, the saved copies, the recorded test files and the dev CLI's `versions`. 04: Windows
@@ -13,7 +13,8 @@ builds from WSL with llvm-mingw, and the dev CLI and the core's tests run on Win
 05: the game files of 1.13 and newer (client jar, libraries, natives, assets, logging config) and the dev
 CLI's `install`. 06: Mojang's Java runtimes and the dev CLI's `java`. 07: the command line, the offline profile, the running
 game and its output, and the dev CLI's `launch`; the owner hasn't played yet. 13: the sign-in chain and its refresh,
-proven against a fake, and the dev CLI's `sign-in`; no real account has signed in.
+proven against a fake, and the dev CLI's `sign-in`; no real account has signed in. 08: the window will be Slint's
+([decisions.md](decisions.md)); nothing was measured.
 Every other brief below is filed and not built. A brief starts only when everything in its "Needs"
 column is in `done/`. Builders run one at a time in this repo: they share one checkout on main, and
 several briefs own the same status, log and wiki pages.
@@ -44,7 +45,7 @@ vanilla version.
 
 | # | Brief | Scope | Needs |
 |---|---|---|---|
-| 08 | UI toolkit spike: Slint or iced | The same screen in both, measured; the rule in ui-toolkit.md picks; the loser is deleted | 01, 04 |
+| 08 | UI toolkit spike: Slint or iced | The same screen in both; Slint 1.19.1 picked without the measuring, which the owner dropped. **Closed 2026-12-27** | 01, 04 |
 | 09 | The app shell and the Play screen | Sidebar, version picker, Play, progress, plain-words errors, window gone while the game runs, About; the `dev-offline` feature | 07, 08 |
 | 10 | Installations and Settings | Create, edit, delete; own game folder and memory; the Installations and Settings screens | 09 |
 | 11 | When the game crashes | Detect a crash, say why in plain words, open the crash report and the output file | 09 |

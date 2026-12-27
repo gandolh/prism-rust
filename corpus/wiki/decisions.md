@@ -1,6 +1,6 @@
 ---
-summary: Locked calls for Prism Rust, made 2026-12-21 and 2026-12-22 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; the UI toolkit picked by a measured Slint-or-iced spike; official-launcher screens; offline profiles only in dev builds and the dev CLI; Modrinth first and CurseForge behind its key; no CI; Windows builds with llvm-mingw, never with Microsoft's CRT and SDK. Read before proposing another language, a fork, a dependency on someone's server, a different UI stack or an MSVC build.
-updated: 2026-12-22
+summary: Locked calls for Prism Rust, made 2026-12-21, 2026-12-22 and 2026-12-27 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; Slint 1.19.1 as the UI toolkit, picked without the measuring; official-launcher screens; offline profiles only in dev builds and the dev CLI; Modrinth first and CurseForge behind its key; no CI; Windows builds with llvm-mingw, never with Microsoft's CRT and SDK. Read before proposing another language, a fork, a dependency on someone's server, a different UI stack or an MSVC build.
+updated: 2026-12-27
 ---
 
 # Decisions
@@ -58,13 +58,22 @@ Mojang's runtime manifest ([launching.md](launching.md)).
 - Rejected **detecting a Java already installed**: wrong versions, broken installs and support
   questions a casual player can't answer.
 
-## The UI toolkit is Slint or iced, picked by a measured spike (2026-12-21)
+## The UI toolkit is Slint 1.19.1 (2026-12-21, picked 2026-12-27)
 
-Both draw natively and both can fall back to a CPU renderer, which old GPUs, virtual machines and
-broken drivers need. Brief 08 builds the same screen in each, measures it on Windows and Linux and
-picks by the four-step rule in [ui-toolkit.md](ui-toolkit.md) (a gate, then Windows idle memory on the
-GPU, then on the CPU renderer, then exe size); the owner is told, not asked.
+The controller picked Slint over iced 0.14.0 from the facts in [ui-toolkit.md](ui-toolkit.md):
 
+- a stable 1.x API, while each iced release breaks its own;
+- `ListView` makes only the rows on screen, which the version and mod lists need; iced 0.14 builds every
+  row;
+- a CPU renderer that redraws only what changed, for old GPUs, virtual machines and broken drivers;
+- AccessKit is built in, for the day screen readers are wanted.
+
+A rule written before anyone measured was meant to pick: a gate, then idle memory on Windows, then the
+size of the exe. It was never run. The owner dropped the measuring on 2026-12-27 ("just skip the
+measuring, assume that it's decent and that we should optimize as much as we can"), so no number says
+that Slint uses less memory than iced. The core links no toolkit, so the choice can still be undone.
+
+- Rejected **iced**: the four points above. Its sketch built for both systems and drew the whole screen.
 - Rejected **egui**: no built-in CPU renderer.
 - Rejected **Tauri and Electron**: each runs a browser engine beside the launcher.
 - Rejected **Qt**: C++, and the reason not to fork Prism.

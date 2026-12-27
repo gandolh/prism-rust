@@ -1,6 +1,6 @@
 ---
-summary: Questions still open for Prism Rust as of 2026-12-21, and what each waits on. How friends outside the home network reach a local server (left for later by the owner); whether Mojang approves the Azure app and when; whether CurseForge grants a key; which toolkit the spike picks; how macOS gets tested; whether Windows builds get signed. Read before planning past milestone 5 or answering "when can it sign in".
-updated: 2026-12-21
+summary: Questions still open for Prism Rust as of 2026-12-27, and what each waits on. How friends outside the home network reach a local server (left for later by the owner); whether Mojang approves the Azure app and when; whether CurseForge grants a key; how macOS gets tested; whether Windows builds get signed. Read before planning past milestone 5 or answering "when can it sign in".
+updated: 2026-12-27
 ---
 
 # Open questions
@@ -23,11 +23,6 @@ never comes, the launcher can't offer online play, and the offline-profile rule
 
 CurseForge approves keys for third-party launchers under its own terms. Briefs 24 and 25 wait on it.
 Without it, CurseForge packs stay out and Modrinth carries the mods.
-
-## The toolkit
-
-Slint or iced: brief 08 decides by its stated rule. Later UI briefs describe screens by behaviour so
-they hold for either.
 
 ## macOS
 

@@ -1,6 +1,6 @@
 ---
-summary: The facts brief 08 needs to pick Slint or iced, checked 2026-12-21 against the released Slint 1.19.1 and iced 0.14.0, with what each master branch changes. Cadence, license under GPL-3.0-only, GPU renderers and the CPU fallback, platforms, HiDPI, accessibility, async, theming, images, long lists, published size and memory numbers, production users. Then the spike, trimmed to what runs on the development machine: the screen both sketches build, how to measure on Windows (deciding) and WSLg (recorded), and the four-step rule that picks. Read before writing or running the spike, or when a UI brief leans on a toolkit capability.
-updated: 2026-12-23
+summary: The facts behind the pick of Slint 1.19.1 over iced (2026-12-27), checked 2026-12-21 against the released Slint 1.19.1 and iced 0.14.0, with what each master branch changes. Cadence, license under GPL-3.0-only, GPU renderers and the CPU fallback, platforms, HiDPI, accessibility, async, theming, images, long lists, published size and memory numbers, production users. Then the spike, trimmed to what runs on the development machine: the screen both sketches build, how to measure on Windows (deciding) and WSLg (recorded), and the four-step rule that was meant to pick and never ran. Read when a UI brief leans on a toolkit capability, or the pick is questioned.
+updated: 2026-12-27
 ---
 
 # UI toolkit facts for the Slint or iced spike
@@ -94,6 +94,8 @@ not from the WSL share.
 
 ## The rule that picks
 
+Never run: the owner dropped the measuring on 2026-12-27, and Slint was picked on the facts above ([decisions.md](decisions.md)).
+
 1. **Gate.** A toolkit must build for Windows and Linux, start with the CPU renderer forced on both, draw
    the whole screen, and stay under 1 CPU-second over 10 idle minutes. One that fails loses; if both
    fail, the controller stops and reports.
@@ -108,8 +110,8 @@ the owner is told, not asked.
 
 ## What building the sketches showed (2026-12-23)
 
-Both sketches are in `spikes/`, built but not measured yet. No window was opened: the pictures came from
-each toolkit's own way to draw into memory, which their tests use.
+Both sketches were built and never measured; iced's is gone. No window was opened: the pictures came from
+each toolkit's own way to draw into memory, which their tests used.
 
 - **Linux without `-dev` packages:** iced builds as it is. Slint asks for `libfontconfig-dev`, through
   fontique, unless fontique's `fontconfig-dlopen` feature is on. Slint has no feature that reaches it, so

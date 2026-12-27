@@ -120,3 +120,41 @@ Prism has nothing to read here: its UI is Qt.
 - Only if the Linux build stopped: install the package the outcome names, then tell the controller.
 - Only if a toolkit can't take its own screenshot: capture the sketches the outcome names on the
   Windows PC.
+
+## Outcome (2026-12-27)
+
+**Slint 1.19.1, picked without the measuring.** Part 1, on 2026-12-23, built both sketches for Linux and for Windows and
+drew their screen in memory ("UI spike: a Slint and an iced sketch of the same screen (brief 08, part 1)"). On 2026-12-27
+the owner dropped part 2: "just skip the measuring, assume that it's decent and that we should optimize as much as we
+can". The controller then picked Slint from the facts in [ui-toolkit.md](../../wiki/ui-toolkit.md); the reasons are in
+[decisions.md](../../wiki/decisions.md). The rule that picks was never run.
+
+**Measurements that were never taken,** for either sketch:
+
+- on Windows: idle Private Bytes with the GPU renderer and with the CPU renderer, the time to the first frame, CPU time
+  over ten idle minutes, and memory with the window closed;
+- under WSLg: `Pss` with each renderer, the time to the first frame, and CPU time over ten idle minutes;
+- the sizes of the exes, side by side.
+
+**Also not run:** no sketch opened a window. So there is no screenshot of either with the GPU renderer, on Windows or
+under WSLg, and no second first-frame line after `--close-window-after` on Windows. The window going away and coming back
+was only seen in Slint's test, in memory.
+
+| Acceptance | |
+|---|---|
+| Both build on Linux with no `-dev` packages | yes, part 1 (Slint with fontique's `fontconfig-dlopen`) |
+| Both build for Windows through `cargo xtask win` | yes, part 1 |
+| Screenshots with each renderer on both systems | not run; pictures drawn in memory by the CPU renderer only |
+| decisions.md holds the medians, the gate and the winner | the winner and why there are no medians |
+| The winner's window reopened on Windows | not run |
+| `spikes/` holds only the winner and the assets | yes; `corpus/.planned-roots` dropped `spikes` in part 1 |
+| `cargo xtask check` and the corpus lint pass | yes |
+
+**Slint's advisories today:** `cargo deny check advisories` on the sketch's lockfile, with the repo's `deny.toml`, finds
+none. The seven unmaintained crates of 2026-12-24 come from an audit that reads the whole lockfile; cargo-deny doesn't
+report them. `deny.toml` ignored nothing for iced, so nothing leaves it. Brief 09 has to allow one more license,
+BSL-1.0, for `clipboard-win` and `error-code` (Slint's clipboard on Windows).
+
+**For brief 09:** `spikes/slint/` has the renderer switch, the first-frame notice for each renderer, the window that is
+dropped and opened again, and the tests that draw in memory. The traps both sketches showed are in
+[ui-toolkit.md](../../wiki/ui-toolkit.md), "What building the sketches showed".

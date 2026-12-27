@@ -1,6 +1,6 @@
 ---
 summary: What Prism Rust is and who it is for, as settled with the owner on 2026-12-21. A Minecraft Java Edition launcher in Rust for a casual player - play vanilla, sign in, add mods and modpacks, run a local server with mods and manage its players - with screens in the style of the official launcher, Prism Launcher as the reference for concepts, and resource use as a feature. Lists the screens, the platforms, what is left out and why, and the two approvals only the owner can get. Read before proposing a feature or a screen.
-updated: 2026-12-21
+updated: 2026-12-27
 ---
 
 # Overview
@@ -63,7 +63,7 @@ best-effort.
 | The launcher updating itself, a store, analytics | Not needed; the player downloads a new build |
 | Hosting in the cloud, a server panel for remote machines | The server runs on the player's own computer |
 | Other languages than English | Later, if ever |
-| Screen reader support | Not yet, by the owner on 2026-12-22; it doesn't count in brief 08's toolkit choice |
+| Screen reader support | Not yet, by the owner on 2026-12-22; Slint has AccessKit for the day it is |
 
 ## What only the owner can do
 

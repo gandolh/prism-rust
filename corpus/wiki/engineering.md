@@ -1,6 +1,6 @@
 ---
 summary: How to build Prism Rust well in Rust, checked 2026-12-21. The workspace layout (UI-free core, app, dev CLI, xtask); the crate for each job with version, license and the rejected alternative; patterns for keeping the UI thread free, the download engine, the data folder, saved state, player-facing errors and tests; quality gates, release profile and packaging without CI; and a table of traps with what to do about each. Read before a brief that adds a crate or touches downloads, files, processes, errors, tests or packaging.
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 # Engineering Prism Rust
@@ -13,7 +13,7 @@ Versions come from crates.io on 2026-12-21; stable Rust is 1.100.1. "Unverified"
 Cargo.toml            workspace: edition 2024, resolver 3, [workspace.dependencies], [workspace.lints]
 rust-toolchain.toml   pins the toolchain (channel = "1.100.1")
 crates/core/          library, no UI: all launcher logic; async commands in, events out
-crates/app/           GUI binary; the only crate that links Slint or iced; thin view layer
+crates/app/           GUI binary; the only crate that links Slint; thin view layer
 crates/cli/           dev CLI over core (install, launch, verify, sign-in); console subsystem
 xtask/                cargo xtask check | fast | fixtures | win | dist
 ```
@@ -28,6 +28,8 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 
 | Job | Pick (version, license) | Why | Rejected |
 |---|---|---|---|
+| The window | `slint` 1.19.1 and `slint-build` 1.19.1, GPL-3.0-only of their three licenses, `default-features = false`, `features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software"]` | a stable API, lists that make only the visible rows, a CPU renderer ([decisions.md](decisions.md)) | `iced` 0.14.0 (every release breaks its API); Slint's Skia renderer and Qt style |
+| Fonts on Linux | `fontique` 0.12.0, MIT/Apache, `default-features = false`, `features = ["fontconfig-dlopen"]`, on Linux only | Slint has it in its tree; the feature loads fontconfig when the program runs, so a build needs no `libfontconfig-dev` | asking every builder for the `-dev` package |
 | Async runtime | `tokio` 1.55.0, MIT | reqwest needs it; `JoinSet`, `Semaphore`, `process`, `time`; 2 worker threads | `smol` (no reqwest); plain threads (timeouts and cancel by hand) |
 | Cancel | `tokio-util` 0.7.20, MIT | `CancellationToken` | ad hoc `AtomicBool` |
 | HTTP | `reqwest` 0.13.5, MIT/Apache, with `form` for the sign-in's posts | HTTP/2, timeouts, streamed bodies, `system-proxy` on by default | `ureq` 3.6.0: blocking, HTTP/1.1, bundled roots by default |
@@ -62,10 +64,9 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 ## Keeping the UI thread free
 
 - `main` builds one runtime: `Builder::new_multi_thread().worker_threads(2).enable_all()`. Slint's docs advise against `#[tokio::main]`.
-- Core's API is the same for either toolkit. Commands go in (`install`, `launch`, `cancel(job)`); each job returns a `JobId`, takes a `CancellationToken` and reports on two channels: a `watch` with the latest snapshot (stage, files and bytes done and total) and a bounded `mpsc` for events (log lines, warnings, finished, failed): log lines and warnings are dropped and counted when it is full, finished and failed always arrive.
+- Core's API knows no toolkit. Commands go in (`install`, `launch`, `cancel(job)`); each job returns a `JobId`, takes a `CancellationToken` and reports on two channels: a `watch` with the latest snapshot (stage, files and bytes done and total) and a bounded `mpsc` for events (log lines, warnings, finished, failed): log lines and warnings are dropped and counted when it is full, finished and failed always arrive.
 - The UI reads the `watch` 10 to 15 times a second while a job runs, so 4,000 small asset files cause 15 redraws a second, not 4,000.
 - Slint: callbacks call `handle.spawn(...)`; results come back through `Weak::upgrade_in_event_loop` or `slint::invoke_from_event_loop`; a `slint::Timer` polls progress. Decode images on a worker into a `SharedPixelBuffer`, because `Image` isn't `Send` in 1.19.1.
-- iced: turn on its `tokio` feature; feed the event stream to `Task::run` or `Task::sip`; `Task::abortable()` stops it, and the app also fires the token so core deletes partial files.
 - Hashing big files, zip extraction, folder scans and keyring calls block: run them in `spawn_blocking`, one call per step, not one per file.
 
 ## Download engine
@@ -114,7 +115,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 - `insta` snapshots of launch command lines for each `Platform`, with tokens and paths redacted.
 - Live tests carry `#[ignore]` and run before a release (`cargo test -- --ignored`): install vanilla into a temp folder and verify every hash.
 - Waits run on Tokio's paused clock. Paused, the clock jumps to the next timer whenever the runtime is idle, the HTTP client's timeouts included, so a test that also talks to `wiremock` pauses it only while the code sleeps (`skipping_waits` in `crates/core/tests/auth_chain.rs`).
-- Few UI tests, since the UI is thin: Slint has a testing backend, iced 0.14 a headless test mode.
+- Few UI tests, since the UI is thin. Slint's software renderer draws a screen into memory, so they need no window.
 
 ## Quality gates
 
@@ -126,7 +127,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 - `cargo test --workspace`.
 - Clippy and the tests again with `-p prism-rust --features dev-offline`, so the dev-only code that release builds leave out still compiles and lints.
 - `cargo deny check` (cargo-deny 0.22.3, needs Rust 1.95): advisories, licenses, bans (duplicates warn), sources (crates.io only). It covers cargo-audit 0.23.0's job, so skip that. Allow MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, ISC, BSD-2-Clause, BSD-3-Clause, Zlib, Unicode-3.0, MPL-2.0, CC0-1.0, MIT-0, Unlicense, CDLA-Permissive-2.0 and GPL-3.0-only (one of Slint's options).
-- MSRV: `rust-toolchain.toml` and the workspace `rust-version` say the same release; bump on purpose when a dependency needs it. Slint 1.19.1 needs 1.95, iced 0.14.0 needs 1.88.
+- MSRV: `rust-toolchain.toml` and the workspace `rust-version` say the same release; bump on purpose when a dependency needs it. Slint 1.19.1 needs 1.95.
 
 ## Release profile
 
@@ -191,7 +192,7 @@ On their own page: [windows-builds.md](windows-builds.md).
 - aws-lc-rs build requirements https://github.com/aws/aws-lc-rs/blob/main/book/src/requirements/windows.md
 - zip 9.10.0, uuid 1.29.3 and windows-native-keyring-store 1.1.0 crate sources from crates.io; keyring-rs README https://github.com/open-source-cooperative/keyring-rs
 - dirs README https://codeberg.org/dirs/dirs-rs ; Rust std long paths https://github.com/rust-lang/rust/blob/master/library/std/src/sys/path/windows.rs
-- Slint `spawn_local` and Tokio notes https://docs.rs/slint/latest/slint/fn.spawn_local.html ; iced 0.14 `Task` https://docs.rs/iced/0.14.0/iced/struct.Task.html
+- Slint `spawn_local` and Tokio notes https://docs.rs/slint/latest/slint/fn.spawn_local.html
 - Prism Launcher source https://github.com/PrismLauncher/PrismLauncher (launcher/Application.cpp, launcher/FileSystem.cpp, launcher/java/JavaUtils.cpp, launcher/java/download/ManifestDownloadTask.cpp, program_info/prismlauncher.manifest.in, CMakeLists.txt)
 - Slint Skia build notes https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/
 - llvm-mingw releases https://github.com/mstorsjo/llvm-mingw/releases ; the target's page https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html ; cargo-zigbuild README https://github.com/rust-cross/cargo-zigbuild ; cargo-packager README https://github.com/crabnebula-dev/cargo-packager
