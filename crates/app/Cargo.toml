@@ -24,6 +24,7 @@ tracing-subscriber.workspace = true
 fontique.workspace = true
 
 [build-dependencies]
+embed-resource.workspace = true
 slint-build.workspace = true
 
 [dev-dependencies]

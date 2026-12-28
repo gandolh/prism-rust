@@ -1,12 +1,16 @@
 //! The repo's own commands, run as `cargo xtask <command>`.
 
+mod dist;
 mod fixtures;
+mod icon;
 mod win;
 
 use std::env;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus, Stdio};
+
+use anyhow::Context as _;
 
 const USAGE: &str = "\
 Usage: cargo xtask <command>
@@ -14,7 +18,10 @@ Usage: cargo xtask <command>
 Commands:
   check      format, clippy, tests and cargo-deny: the gate before a commit that ends a brief
   fast       format and clippy only
+  dist [--windows] [--linux]
+             build what a player downloads into dist/, for both systems unless one is named
   fixtures   record the metadata the tests read again, from the real servers
+  icon       draw the app's icon again
   win [--release] [--build-only] [--features <list>] <args>
              build for Windows from WSL and run the dev CLI there with these arguments; the
              features, separated by commas, are the app's
@@ -52,7 +59,9 @@ fn main() -> ExitCode {
     let result = match args.first().and_then(|command| command.to_str()) {
         Some("check") => run_all(&[FMT, CLIPPY, CLIPPY_DEV, TEST, TEST_DEV, DENY]),
         Some("fast") => run_all(&[FMT, CLIPPY]),
+        Some("dist") => dist::run(rest).map_err(report),
         Some("fixtures") => fixtures::record().map_err(report),
+        Some("icon") => icon::write().map_err(report),
         Some("win") => return win::run(rest).unwrap_or_else(report),
         Some("win-run") => return win::run_test_exe(rest).unwrap_or_else(report),
         _ => {
@@ -104,6 +113,15 @@ fn has_cargo_deny() -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
+}
+
+/// The repo's folder.
+fn root() -> anyhow::Result<PathBuf> {
+    let xtask = Path::new(env!("CARGO_MANIFEST_DIR"));
+    Ok(xtask
+        .parent()
+        .context("xtask has no folder above it")?
+        .to_owned())
 }
 
 /// The cargo that started this xtask, so every step uses the pinned toolchain, in the repo's root,

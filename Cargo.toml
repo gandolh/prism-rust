@@ -20,6 +20,8 @@ base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 dunce = "1.0.5"
+embed-resource = "3.0.12"
+flate2 = "1.1.11"
 # In Slint's tree already. With this feature it loads fontconfig when the program runs, so a build needs
 # no libfontconfig-dev.
 fontique = { version = "=0.12.0", default-features = false, features = ["fontconfig-dlopen"] }
@@ -55,6 +57,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
 slint-build = "=1.19.1"
 # Without its default features: the memory of the computer is all that is asked.
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+tar = { version = "0.4.47", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = "1.55.0"

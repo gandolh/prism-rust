@@ -59,3 +59,41 @@ Core logic, other screens, `deny.toml` (read it; if a licence is missing, stop a
 ## Owner steps
 
 Export the approved client ID (and the CurseForge key if you have it) and `PRISM_RUST_UA_CONTACT`, run `cargo xtask dist` as `docs/release.md` says, unzip the Windows build on the Windows PC, start it, and check the icon and what Windows says: SmartScreen's message or Smart App Control's. Decide later whether signing and an installer are worth it.
+
+## Outcome (2026-12-28)
+
+**One command makes the two downloads.** Both were built with a made-up client ID, both programs print their version, and nothing
+was uploaded. No window was opened from either: that is the owner's step below.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes: 7 tests in `xtask/src/dist.rs`, 1 in `xtask/src/icon.rs` |
+| Without the client ID | the sentence, exit code 1, 0.5 s with xtask built, nothing compiled and no `dist/` made |
+| Both archives with a made-up ID | the zip holds `prism-rust.exe`, `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `README.txt`; the `tar.gz` the same with `prism-rust`, plus `prism-rust.desktop` and `prism-rust.png`, all in `prism-rust-0.1.0/` |
+| The Windows README and the notices | the README has the words on Smart App Control; the notices name `tokio` 1.55.0, `reqwest` 0.13.5 and `slint` 1.19.1 |
+| The offline scan | passes on both release programs; the same Linux build made by hand with `--features dev-offline` holds the marker and says "(dev build)" |
+| The Windows program on Windows | from a folder under `%LOCALAPPDATA%`: "Prism Rust 0.1.0", exit code 0. `VersionInfo` has the name, 0.1.0 twice, the licence sentence and no company |
+| Sizes and glibc | zip 10,838,773 bytes (program 20,726,784), `tar.gz` 12,214,376 (program 25,871,368); the highest symbol is `GLIBC_2.35`, for `hypotf` alone, and the rest need 2.34 |
+| The corpus lint passes | yes |
+
+**The icon** is a cream play sign on a rust-red tile with round corners. Beside Prism's logo at 256 and at 32 pixels the two share
+nothing: Prism's is a hexagon seen as a cube, in nine colours with a white middle, and ours is a square in two. Its picture is
+`crates/app/assets/prism-rust.png`; Prism's isn't copied into this repo.
+
+**Added to the brief: no program leaves with the builder's home folder in it.** A panic names its source file, so a plain release
+build of the dev CLI held that folder's path 654 times on Windows and 658 on Linux, user name included. `dist` builds with
+`--remap-path-prefix`, which writes `~` there, and refuses a program that still has the path. Both have none.
+
+**Different from the brief:**
+
+- `cargo install --locked cargo-about` fails with 0.9.3: it needs `--features cli`. `dist` and `docs/release.md` say so.
+- `about.toml` leaves out build scripts and tests, which aren't in the program. The font's licence is added after the crates',
+  because it is compiled in and cargo doesn't know it. A test keeps the list of licences equal to `deny.toml`'s.
+- `cargo xtask icon` is a command, so that the drawing can be made again.
+- `crates/app/build.rs` was there already, for Slint. It fails a Windows build when `windres` is missing.
+- [engineering.md](../../wiki/engineering.md) was at the lint's 200 lines. Its release profile, packaging and SmartScreen parts moved
+  to [releasing.md](../../wiki/releasing.md), and [windows-builds.md](../../wiki/windows-builds.md) points there for the manifest.
+  `docs/README.md` lists the new page.
+
+**Not covered:** the notices list crates. Rust's own standard library and llvm-mingw's runtime are in the programs too, under
+permissive licences, and aren't named.

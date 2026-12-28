@@ -6,6 +6,7 @@ Start with the [main README](../README.md). This folder holds what it links to.
 |---|---|
 | [getting-started.md](getting-started.md) | The commands of the dev CLI, where files go, the checks, Windows builds |
 | [architecture.md](architecture.md) | The crates and what happens from `launch` to a running game, on one screen |
+| [release.md](release.md) | How to build the two archives a player downloads |
 
 There are no screenshots yet: the window hasn't been captured on a real screen.
 

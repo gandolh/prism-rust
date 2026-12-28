@@ -214,3 +214,13 @@ services can't be reached. In a release build an offline profile needs an accoun
 each launch. The access token, the session and the profile id are words in the launcher's log and the game's output. The dev
 CLI has `accounts`. The store was tried on Windows and works; on WSL there is none, and the player is told so. All of it ran
 on made-up tokens. `keyring` brings `zbus` 5.19.1, which has the fix for RUSTSEC-2026-0724. Next: brief 35.
+
+## [2026-12-28] done | Brief 30: the two archives a player downloads
+
+`cargo xtask dist` builds the app alone for Windows and Linux and writes a zip, a `tar.gz` and their SHA-256 sums into `dist/`,
+each archive with the licence, the third-party notices and a README of its own. It stops before compiling when the client ID
+isn't set, never shows a value, and refuses a development build. It also refuses a program that names the builder's home
+folder, which a plain release build did over 650 times. The Windows program has an icon, a version and a manifest. Both were
+built with a made-up client ID: 10.8 MB for Windows and 12.2 MB for Linux, which needs glibc 2.35. The release part of
+[engineering.md](wiki/engineering.md) is now [releasing.md](wiki/releasing.md), and [docs/release.md](../docs/release.md) has
+the steps. Next: brief 35.

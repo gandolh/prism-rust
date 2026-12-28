@@ -29,6 +29,11 @@ use app::{App, Setup, listen, show_notice};
 /// How long the last file work may take once the window is closed.
 const LAST_WORK: Duration = Duration::from_secs(3);
 
+/// `cargo xtask dist` looks for these words in a program it is about to pack, and refuses one that has
+/// them.
+#[cfg(feature = "dev-offline")]
+const DEV_OFFLINE_MARKER: &str = "prism-rust-dev-offline-profile";
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Renderer {
     #[default]
@@ -111,6 +116,8 @@ fn main() -> ExitCode {
     };
     let _log = logs::init(&paths, LevelFilter::WARN);
     tracing::info!("{} started", messages::version_line());
+    #[cfg(feature = "dev-offline")]
+    tracing::info!("{DEV_OFFLINE_MARKER}");
     let lock = match DataLock::acquire(&paths) {
         Ok(lock) => lock,
         Err(err) => return refuse(&err),

@@ -10,11 +10,11 @@ use std::time::SystemTime;
 
 use anyhow::{Context, ensure};
 
-const TARGET: &str = "x86_64-pc-windows-gnullvm";
+pub const TARGET: &str = "x86_64-pc-windows-gnullvm";
 const RUNNER: &str = "CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUNNER";
 const LLVM_MINGW: &str = "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64";
 const CLI: &str = "prism-rust-cli.exe";
-const APP: &str = "prism-rust.exe";
+pub const APP: &str = "prism-rust.exe";
 
 pub fn run(args: &[OsString]) -> anyhow::Result<ExitCode> {
     match args.split_first() {
@@ -168,7 +168,7 @@ fn start(exe: &Path, args: &[OsString]) -> anyhow::Result<ExitCode> {
 }
 
 /// cargo with llvm-mingw's programs on its `PATH`.
-fn cargo_for_windows() -> anyhow::Result<Command> {
+pub fn cargo_for_windows() -> anyhow::Result<Command> {
     let folder = match env::var_os("PRISM_RUST_LLVM_MINGW") {
         Some(folder) => PathBuf::from(folder),
         None => env::home_dir()
@@ -191,7 +191,7 @@ fn cargo_for_windows() -> anyhow::Result<Command> {
 }
 
 /// cargo's `target` folder: this program is in its `debug`.
-fn target_folder() -> anyhow::Result<PathBuf> {
+pub fn target_folder() -> anyhow::Result<PathBuf> {
     let exe = env::current_exe()?;
     let folder = exe.parent().and_then(Path::parent);
     Ok(folder.context("no target folder")?.to_owned())

@@ -1,5 +1,5 @@
 ---
-summary: How to build Prism Rust well in Rust, checked 2026-12-21. The workspace layout (UI-free core, app, dev CLI, xtask); the crate for each job with version, license and the rejected alternative; patterns for keeping the UI thread free, the download engine, the data folder, saved state, player-facing errors and tests; quality gates, release profile and packaging without CI; and a table of traps with what to do about each. Read before a brief that adds a crate or touches downloads, files, processes, errors, tests or packaging.
+summary: How to build Prism Rust well in Rust, checked 2026-12-21. The workspace layout (UI-free core, app, dev CLI, xtask); the crate for each job with version, license and the rejected alternative; patterns for keeping the UI thread free, the download engine, the data folder, saved state, player-facing errors and tests; quality gates; and a table of traps with what to do about each. Read before a brief that adds a crate or touches downloads, files, processes, errors or tests.
 updated: 2026-12-28
 ---
 
@@ -32,7 +32,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Fonts on Linux | `fontique` 0.12.0, MIT/Apache, `default-features = false`, `features = ["fontconfig-dlopen"]`, on Linux only | Slint has it in its tree; the feature loads fontconfig when the program runs, so a build needs no `libfontconfig-dev` | asking every builder for the `-dev` package |
 | Pictures | `image` 0.25.10, MIT/Apache, `default-features = false`, `features = ["jpeg"]` | decodes the Play screen's picture on a worker; Slint has it in its tree | Slint's `@image-url`, which decodes on the UI thread |
 | Opening links, folders and files | `open` 5.4.5, MIT | the system's own browser or file manager, on every system | Slint's own `open_url` (web pages only) |
-| Tests of the window | `i-slint-backend-testing` 1.19.1, licensed as Slint, and `png` 0.18.1, MIT/Apache; tests only | finds and clicks a control by its name; saves what was drawn | pixel positions alone |
+| Tests of the window | `i-slint-backend-testing` 1.19.1, licensed as Slint, and `png` 0.18.1, MIT/Apache; tests only, and `png` in xtask too, which draws the app's icon | finds and clicks a control by its name; saves what was drawn | pixel positions alone |
 | Slint's window backend | our copy of `i-slint-backend-winit` 1.19.1, GPL-3.0-only, in `vendor/`, without `zbus` | zbus 5 has RUSTSEC-2026-0724 and Slint can't leave it out ([decisions.md](decisions.md)); `exclude = ["vendor"]` keeps rustfmt, clippy and our tests out of it | the published crate |
 | Async runtime | `tokio` 1.55.0, MIT | reqwest needs it; `JoinSet`, `Semaphore`, `process`, `time`; 2 worker threads | `smol` (no reqwest); plain threads (timeouts and cancel by hand) |
 | Cancel | `tokio-util` 0.7.20, MIT | `CancellationToken` | ad hoc `AtomicBool` |
@@ -64,6 +64,9 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | One launcher at a time | `fs4` 1.1.1, MIT/Apache | lock file in the data folder | `fs2` (2018) |
 | How much memory the computer has | `sysinfo` 0.40.5, MIT, `default-features = false`, `features = ["system"]` | the automatic memory and the sizes a player can pick; core forbids the `unsafe` a Windows call needs | reading `/proc/meminfo` and a Windows call of our own |
 | Paths for Java | `dunce` 1.0.5, CC0/MIT-0/Apache | canonical paths without the `\\?\` prefix | `std::fs::canonicalize` |
+| What Windows shows of the app | `embed-resource` 3.0.12, MIT, in the app's build script | compiles the icon, the manifest and the version with llvm-mingw's `windres` | `winresource` (writes its own `.rc`; ours is a file to read) |
+| Release archives | `tar` 0.4.47 without its `xattr` feature and `flate2` 1.1.11, MIT/Apache; xtask only | the Linux `tar.gz`, with the program's mode set | the system's `tar` (writes the builder's user name) |
+| Third-party notices | `cargo-about` 0.9.3, MIT/Apache; a program, not in our tree | lists each licence's text with the crates under it, per target | `cargo-deny list` (names, no texts) |
 | UPnP, later | `igd-next` 0.18.0, MIT | add and remove a port mapping, external IP | `portmapper` 0.20.3 (adds NAT-PMP and PCP, heavier), `igd` 0.12.1 (2023) |
 
 ## Keeping the UI thread free
@@ -134,32 +137,9 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 - `cargo deny check` (cargo-deny 0.22.3, needs Rust 1.95): advisories, licenses, bans (duplicates warn), sources (crates.io only). It covers cargo-audit 0.23.0's job, so skip that. Allow MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, ISC, BSD-2-Clause, BSD-3-Clause, Zlib, BSL-1.0, Unicode-3.0, MPL-2.0, CC0-1.0, MIT-0, Unlicense, CDLA-Permissive-2.0 and GPL-3.0-only (one of Slint's options).
 - MSRV: `rust-toolchain.toml` and the workspace `rust-version` say the same release; bump on purpose when a dependency needs it. Slint 1.19.1 needs 1.95.
 
-## Release profile
+## Windows builds and releases
 
-```toml
-[profile.release]
-lto = "fat"
-codegen-units = 1
-strip = "symbols"
-panic = "unwind"   # a panicking job fails; the launcher stays up
-[profile.dev.package."*"]
-opt-level = 2      # dependencies optimized: software rendering and hashing stay usable in debug
-```
-
-- Keep `opt-level = 3`, because the software renderer is CPU-bound. Try `"s"` per package only where `cargo bloat --release --crates` shows a large crate that isn't on a hot path.
-- Allocator: start with the system one. glibc's per-thread arenas can hold memory after a big download, so RSS stays high; measure first, then try `malloc_trim(0)` after large jobs or `mimalloc` 0.1.52.
-- Ship third-party license texts generated by `cargo-about` 0.9.3; MIT and Apache require them in binary releases.
-
-## Windows builds from WSL2
-
-On their own page: [windows-builds.md](windows-builds.md).
-
-## Packaging without CI
-
-- Windows: a portable zip (exe, license, third-party notices, readme). No admin rights needed, which school and shared PCs require. An installer can come later with NSIS (`makensis` runs on Linux) or Inno Setup on Windows. cargo-packager lists NSIS and WiX, but not whether it builds them on Linux.
-- Linux: a `tar.gz` with the binary, a `.desktop` file and an icon; `.deb` through `cargo-deb` 3.8.0; AppImage and Flatpak later (their runtime needs on current distros unverified). Build against an old glibc with `cargo zigbuild --target x86_64-unknown-linux-gnu.2.28` (0.25.1), since WSL's Ubuntu glibc is newer than many players'. Whether aws-lc-sys and each toolkit build under zigbuild is unverified. Not musl: winit loads X11 and Wayland libraries with dlopen.
-- macOS, best-effort: build on a borrowed Mac. Players allow the unsigned app under Privacy & Security.
-- `cargo xtask dist` builds, strips, zips, writes SHA-256 sums and prints sizes: one command per release.
+On their own pages: [windows-builds.md](windows-builds.md) and [releasing.md](releasing.md).
 
 ## Traps
 
@@ -186,7 +166,6 @@ On their own page: [windows-builds.md](windows-builds.md).
 | Command-line length | Windows caps a command line at 32,767 characters and modded classpaths get close; [launching.md](launching.md) covers `@argfile`. |
 | Two launchers | Two copies writing one data folder corrupt state. Hold an `fs4` lock; the second copy says so and exits. |
 | `set_var` | Edition 2024 makes `std::env::set_var` unsafe. Set renderer variables only at the top of `main`, before any thread, or relaunch with the variable set. |
-| SmartScreen | Unsigned downloads get "Windows protected your PC", and reputation restarts each release. Microsoft Artifact Signing's Basic tier includes 5,000 signatures a month; its price didn't render on Microsoft's page (third parties say US$9.99), and Microsoft Q&A answers (unverified) say individuals qualify only in the USA and Canada. SignPath's free OSS program promises "a valid, automated build" from the repo, which no-CI likely rules out. For now, document "More info, Run anyway". Windows 11's Smart App Control is stricter: if its cloud check can't vouch for an app and it is unsigned, it is blocked, and "there is currently no way to bypass Smart App Control protection for individual apps" ([Microsoft's FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions), read 2026-12-22). |
 | HiDPI | winit reports per-monitor scale. Software rendering cost grows with physical pixels: a 4K panel has 4 times the pixels of 1080p. Test at 100%, 150% and 200%, and with two monitors at different scales. |
 | Build-time secrets | Prism sets its Microsoft client id and CurseForge key as CMake cache values. Read ours from the environment at build time; never commit them. |
 
@@ -200,5 +179,3 @@ On their own page: [windows-builds.md](windows-builds.md).
 - Slint `spawn_local` and Tokio notes https://docs.rs/slint/latest/slint/fn.spawn_local.html ; Slint Skia build notes https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/
 - Prism Launcher source https://github.com/PrismLauncher/PrismLauncher (launcher/Application.cpp, launcher/FileSystem.cpp, launcher/java/JavaUtils.cpp, launcher/java/download/ManifestDownloadTask.cpp, program_info/prismlauncher.manifest.in, CMakeLists.txt)
 - llvm-mingw releases https://github.com/mstorsjo/llvm-mingw/releases ; the target's page https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html ; cargo-zigbuild README https://github.com/rust-cross/cargo-zigbuild ; cargo-packager README https://github.com/crabnebula-dev/cargo-packager
-- Artifact Signing eligibility https://learn.microsoft.com/en-us/answers/questions/5810735/cant-create-a-new-trusted-signing-individual-ident ; pricing https://azure.microsoft.com/en-us/pricing/details/artifact-signing/
-- SignPath Foundation terms https://signpath.org/terms

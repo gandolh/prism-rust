@@ -1,0 +1,35 @@
+// What Windows shows about the program. build.rs gives VERSION and VERSION_NUMBERS, and the paths are
+// the app's, not this folder's.
+#define QUOTED(words) #words
+#define TEXT(words) QUOTED(words)
+
+1 ICON "assets/prism-rust.ico"
+// 24 is a manifest, and number 1 is the program's own.
+1 24 "windows/prism-rust.manifest"
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        // English, in Unicode.
+        BLOCK "040904b0"
+        BEGIN
+            // Task Manager shows this one.
+            VALUE "FileDescription", "Prism Rust"
+            VALUE "FileVersion", TEXT(VERSION)
+            VALUE "InternalName", "prism-rust"
+            VALUE "LegalCopyright", "Free software under the GPL-3.0-only licence"
+            VALUE "OriginalFilename", "prism-rust.exe"
+            VALUE "ProductName", "Prism Rust"
+            VALUE "ProductVersion", TEXT(VERSION)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

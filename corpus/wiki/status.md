@@ -1,11 +1,11 @@
 ---
-summary: Where Prism Rust stands and the order to build it in, as of 2026-12-28. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; 21 to go; 35 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
+summary: Where Prism Rust stands and the order to build it in, as of 2026-12-28. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; brief 30 the two archives a player downloads, not yet opened by a person; 20 to go; 35 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
 updated: 2026-12-28
 ---
 
 # Status
 
-**2026-12-28:** briefs 01 to 14 are done, and milestones 1 and 2 with them. 01: the Cargo workspace, its gate, the core's base (data
+**2026-12-28:** briefs 01 to 14 and 30 are done, and milestones 1 and 2 with them. 01: the Cargo workspace, its gate, the core's base (data
 folder, settings, errors, safe writes, lock, logs) and the dev CLI's `paths`. 02: jobs, the HTTP client,
 the endpoints and the download engine. 03: Mojang's version list and version files, the rules, the
 `inheritsFrom` merge, the saved copies, the recorded test files and the dev CLI's `versions`. 04: Windows
@@ -20,7 +20,9 @@ the game runs. Its screens were drawn in memory only: the owner opens the first 
 version, worlds and memory, their screen, the Settings screen's first settings, and the dev CLI's `installation`; no game
 was started from one yet. 11: why the game crashed, read from what it left behind, on the Play screen and in the dev CLI;
 no real crash has gone through it. 14: accounts, their refresh tokens in the system's password store (tried on Windows), the
-refresh before a launch, and the dev CLI's `accounts`; the app shows none of it before brief 35.
+refresh before a launch, and the dev CLI's `accounts`; the app shows none of it before brief 35. 30: `cargo xtask dist`, the Windows zip and the
+Linux archive with their licences, the icon and the version in the Windows program ([releasing.md](releasing.md)); built with
+a made-up client ID, so the first real release is still the owner's.
 Every other brief below is filed and not built. A brief starts only when everything in its "Needs"
 column is in `done/`. Builders run one at a time in this repo: they share one checkout on main, and
 several briefs own the same status, log and wiki pages.
