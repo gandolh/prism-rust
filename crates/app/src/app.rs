@@ -489,8 +489,9 @@ impl App {
     }
 
     fn start_game(&self, installation: Installation, profile: LaunchProfile) {
-        let LaunchProfile::Offline { name } = &profile;
-        self.remember(|settings| settings.offline_name.clone_from(name));
+        if let LaunchProfile::Offline { name } = &profile {
+            self.remember(|settings| settings.offline_name.clone_from(name));
+        }
         let settings = self.settings.borrow().settings().clone();
         let request = PlayRequest::from_installation(installation, &self.store, &settings, profile);
         let stop = CancellationToken::new();

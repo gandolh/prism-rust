@@ -24,6 +24,7 @@ The first build compiles every dependency and takes a few minutes; later ones ta
 | `installation list`, `create <name> --version <version>`, `delete <id>` | Lists, makes and deletes installations: a version with worlds and memory of its own |
 | `launch <version> --offline <name>` | Downloads what is missing and starts the game; `--memory <MiB>` and `--game-dir <path>` change how, and `--installation <id>` in place of the version starts an installation |
 | `sign-in` | Signs in with a Microsoft account by a code typed on Microsoft's page. Nothing is saved |
+| `accounts list`, `add-offline <name>`, `use <id>`, `remove <id>`, `keyring-check` | Lists, adds, chooses and removes accounts, and tries out the system's password store |
 
 `-v` prints debug messages, and `--data-dir <path>` keeps everything in one folder of your choice, which is the easy way
 to try things and delete them again.

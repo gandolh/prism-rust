@@ -1,6 +1,6 @@
 ---
 summary: How a third-party launcher signs a player in with a Microsoft account and gets a Minecraft token, exact enough to build and to fake - the Microsoft OAuth flows (authorization code with PKCE on a loopback redirect first, device code as the fallback), the Xbox Live and XSTS calls, the Minecraft login, entitlements and profile, what fills the launch arguments, lifetimes, refresh, keyring storage, several accounts and the errors to map. Also the owner's Azure registration and Mojang's review form, where Prism does each step, and the offline-profile rule. Also what core's redirect listener does with each visitor, and Microsoft's real answer to an unknown client ID. Checked on 2026-12-21 against Microsoft's identity docs, the Minecraft Wiki, Mojang's review form and Prism's source; brief 13 built the chain against a fake, and one live call, to step 1, was made on 2026-12-22.
-updated: 2026-12-22
+updated: 2026-12-28
 ---
 # Signing in with a Microsoft account
 
@@ -140,6 +140,12 @@ Refresh is POST form to `token` with `client_id`, `grant_type=refresh_token`, `r
 - The Minecraft token can stay in memory; one refresh per launcher start is a few HTTPS calls.
 - Non-secret data goes in an accounts file in the data folder: internal id, profile UUID and name, the client ID used, the ownership result and when it was checked (the offline rule needs it without a network), which account is the default.
 - Adding an account whose profile UUID is already there replaces it (Prism's `AccountList::addAccount`). Signing out deletes the keyring entry and the file record.
+
+**As built** (`auth/accounts/`, `auth/secret_store.rs`, 2026-12-28). A refresh token is written in parts of 1,000 characters, `<id>`, `<id>.1`, `<id>.2`, under the service `PrismRust`, on every system. When the list loads, a `probe` entry is written, read and deleted: if that fails, sign-ins live in memory until the launcher closes. `prism-rust-cli accounts keyring-check` does the same with 3,000 characters:
+
+- Windows 11, 2026-12-28: "Keyring: works (3 parts)", and `cmdkey /list` has no `PrismRust` entry afterwards.
+- WSL, which has a message bus and no Secret Service: `The name org.freedesktop.secrets was not provided by any .service files`, so the no-keyring sentence. No Linux desktop and no Mac was tried.
+- A full Credential Manager is known only by the text "Windows error code 8": `windows-native-keyring-store` 1.1.0 keeps the error's type private. If a later version words it otherwise, the player reads the write-failed sentence. No full store was tried.
 
 Prism keeps every token, the refresh token included, in a plaintext `accounts.json`; Prism Rust doesn't copy that.
 

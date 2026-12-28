@@ -1,6 +1,6 @@
 ---
 summary: How Prism Rust is put together, as planned on 2026-12-21 before any code - the Cargo workspace (prism-rust-core, prism-rust-cli, prism-rust, xtask) and why the core never links a UI toolkit; the module map with the brief that creates each module; the job model (commands in, a progress watch and an event channel out, a cancel token); the installation and server files; build-time secrets, endpoints and the User-Agent; the check commands. Every brief's Files-you-OWN list comes from this page. Read before adding a module, a file format, a job or a command.
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Architecture
@@ -40,7 +40,7 @@ a toolkit, and the toolkit stays swappable.
 | `launch/crash.rs` | crash detection and the plain-words reason | 11 |
 | `auth/` (`mod.rs`, `error.rs`, `http.rs`, `msa.rs`, `loopback.rs`, `xbox.rs`, `minecraft.rs`, `chain.rs`) | the sign-in chain: `Secret` and `ChainConfig`; why a sign-in failed; the calls and their 429 waits, on an HTTP client that follows no redirect; Microsoft by browser, code or refresh token; the redirect listener; steps 2 to 6 and their order | 13 |
 | `auth/fake.rs`, behind the core feature `fake-services` | the sign-in services for tests, with every refusal. Core's and the dev CLI's tests turn the feature on by themselves; the app never does | 13 |
-| `auth/accounts.rs`, `auth/secret_store.rs` | the account list, the keyring, the offline rule, the refresh before a launch, token masking (the Accounts screen is the app's, brief 35) | 14 |
+| `auth/accounts/` (`mod.rs`, `file.rs`), `auth/secret_store.rs`; `launch/` (`account.rs`, `mask.rs`) | `AccountList`, the one way to the accounts: `accounts.toml`, the active account, the offline rule, signing in again before a launch, the player's sentences; the `SecretStore` trait with the system's keyring or memory behind it; who a launch plays as; hiding tokens in the log and the game's output (the Accounts screen is the app's, brief 35) | 14 |
 | `loader/` (`mod.rs`, `fabric_like.rs`) | loader components; Fabric and Quilt | 16 |
 | `mods/` (`jar_meta.rs`, `folder.rs`) | reading mod jars, enabling and disabling | 17 |
 | `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | Modrinth search and mod installs; the files cache, so a mod file downloads once | 18 |
@@ -142,6 +142,11 @@ Component uids are Prism's: `net.minecraft`, `net.fabricmc.fabric-loader`, `org.
 modpack installation records nothing beyond its components. Servers use the same shape in `servers/<id>/server.toml`, with
 the server's files beside it. The `<id>` folder name is generated, 8 hex digits; the player's title lives in the
 file, so a title with `:` or `CON` never becomes a path. Folders whose name starts with a dot are skipped.
+
+`accounts.toml` holds `format_version`, `active` and one `[[accounts]]` for each account: `id` (8 hex digits), `kind`
+(`microsoft` or `offline`), `name`, `uuid`, and for a Microsoft account `owns_game`, `checked_at` (seconds since 1970),
+`client_id_hash` (the start of the SHA-256 of the build's client ID) and `secret_parts` (how many keyring entries hold the
+refresh token; 0 means "sign in again"). An entry that can't be used, and every key nobody knows, is written back as it was.
 
 An installation whose file, and its `.bak`, has no name or no `net.minecraft` is damaged; one with a newer
 `format_version` belongs to a newer Prism Rust. Both are listed, and can be opened or deleted only. A bad `memory_mb`

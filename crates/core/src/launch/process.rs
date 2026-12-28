@@ -82,8 +82,8 @@ pub async fn start(
     output_path: PathBuf,
     mark: Option<RunningMark>,
 ) -> Result<RunningGame, Error> {
-    let path = output_path.clone();
-    let output = blocking(move || OutputFile::create(path, FILE_CAP)).await?;
+    let (path, mask) = (output_path.clone(), launch.mask.clone());
+    let output = blocking(move || OutputFile::create(path, FILE_CAP, mask)).await?;
 
     let mut command = Command::new(&launch.program);
     command

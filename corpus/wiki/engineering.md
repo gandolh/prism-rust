@@ -1,6 +1,6 @@
 ---
 summary: How to build Prism Rust well in Rust, checked 2026-12-21. The workspace layout (UI-free core, app, dev CLI, xtask); the crate for each job with version, license and the rejected alternative; patterns for keeping the UI thread free, the download engine, the data folder, saved state, player-facing errors and tests; quality gates, release profile and packaging without CI; and a table of traps with what to do about each. Read before a brief that adds a crate or touches downloads, files, processes, errors, tests or packaging.
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Engineering Prism Rust
@@ -50,7 +50,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Logging | `tracing` 0.1.45, `tracing-subscriber` 0.3.24, `tracing-appender` 0.2.6, MIT | a span per job; non-blocking rolling file | `log` with `env_logger` (no spans) |
 | Time zones | none | the game's output lines are kept without a time; the game's own `logs/latest.log` keeps its times | `jiff`, `chrono` with a zone database (a crate for one log format) |
 | Errors | `thiserror` 2.0.21 in core, `anyhow` 1.0.105 in binaries | typed kinds core can map to plain words; context chains at the edges | `snafu`, `eyre`, `miette` |
-| Token storage | `keyring` 4.2.0, MIT/Apache, default `v1` feature | Credential Manager, Keychain, Secret Service over zbus (no libdbus) | `keyring-core` 1.1.0 plus store crates (same code, more wiring) |
+| Token storage | `keyring` 4.2.0, MIT/Apache, default `v1` feature | Credential Manager, Keychain, Secret Service over zbus (no libdbus); zbus 5.19.1 or newer, since 5.19.0 has RUSTSEC-2026-0724 | `keyring-core` 1.1.0 plus store crates (same code, more wiring) |
 | Processes | `tokio::process` for the game; `process-wrap` 11.1.0, MIT/Apache, for servers | async pipes and reaping; job objects and process groups kill a whole tree | `command-group` 5.0.1 (2023, the watchexec project's older crate) |
 | UUIDs | `uuid` 1.29.3, MIT/Apache, with its `v4` feature, and `md-5` 0.11.0, MIT/Apache | offline UUIDs (see traps); an installation's id is the start of a random one | |
 | Dev CLI | `clap` 4.6.10, MIT/Apache, derive | | `argh` |

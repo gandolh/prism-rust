@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
+use super::mask::{Mask, TOKEN};
 use super::{classpath, natives_dir};
 use crate::build_info::BuildInfo;
 use crate::error::{Error, ErrorKind};
@@ -42,6 +43,7 @@ pub struct Player {
     /// What versions before 1.7 take in place of the token.
     pub session: String,
     pub user_type: &'static str,
+    pub mask: Mask,
 }
 
 /// Everything a command line is made of.
@@ -71,18 +73,20 @@ pub struct LaunchCommand {
     pub cwd: PathBuf,
     /// Variables of this program's environment that the new one doesn't get.
     pub env_remove: Vec<&'static str>,
+    /// What nobody may read in the log or in the game's output.
+    pub mask: Mask,
 }
 
 impl LaunchCommand {
-    /// The program and its arguments without the access token: the only form that may be logged.
+    /// The program and its arguments without the player's sign-in: the only form that may be logged.
     pub fn redacted(&self) -> Vec<String> {
         let mut words = vec![self.program.display().to_string()];
         let mut is_token = false;
         for arg in &self.args {
             words.push(if is_token {
-                "<token>".to_owned()
+                TOKEN.to_owned()
             } else {
-                arg.clone()
+                self.mask.apply(arg)
             });
             is_token = arg == "--accessToken";
         }
@@ -169,6 +173,7 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
         args,
         cwd: launch.game_dir.to_owned(),
         env_remove: CLEARED_VARIABLES.to_vec(),
+        mask: launch.player.mask.clone(),
     };
     if launch.rule_ctx.platform.os == Os::Windows && command.windows_length() > WINDOWS_LONGEST {
         return Err(Error::new(

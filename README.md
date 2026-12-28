@@ -15,12 +15,14 @@ Drives Prism Rust's core library without a window
 Usage: prism-rust-cli [OPTIONS] <COMMAND>
 
 Commands:
-  paths     Print where the data folder and its cache are, and what may go wrong there
-  versions  List Mojang's versions, newest first, and whether this build can play them
-  install   Download a version's game files, everything it needs but Java
-  java      Download the Java a version needs, and say where it is
-  launch    Download what a version needs and start it
-  sign-in   Sign in with a Microsoft account by typing a code on Microsoft's page. Nothing is saved
+  paths         Print where the data folder and its cache are, and what may go wrong there
+  versions      List Mojang's versions, newest first, and whether this build can play them
+  install       Download a version's game files, everything it needs but Java
+  java          Download the Java a version needs, and say where it is
+  installation  List, make and delete installations
+  launch        Download what a version or an installation needs and start it
+  sign-in       Sign in with a Microsoft account by typing a code on Microsoft's page. Nothing is saved
+  accounts      List, add, choose and remove accounts
 ```
 
 ## What it does

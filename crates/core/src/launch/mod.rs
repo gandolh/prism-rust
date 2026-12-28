@@ -1,10 +1,12 @@
 //! Starts the game: from a version's id to a running process, as one job that the app and the dev CLI
 //! share.
 
+mod account;
 pub mod args;
 pub mod classpath;
 pub mod crash;
 pub mod game_log;
+pub mod mask;
 pub mod offline;
 pub mod process;
 
@@ -17,6 +19,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tokio::runtime::Handle;
 
+use crate::auth::accounts::AccountList;
 use crate::error::{Error, ErrorKind};
 use crate::install::natives::{extract_natives, prepare_natives_dir};
 use crate::install::{InstallOptions, check_supported, install};
@@ -77,6 +80,8 @@ impl PlayRequest {
 pub enum LaunchProfile {
     /// For development builds and the dev CLI.
     Offline { name: String },
+    /// One of [`AccountList`]'s, of either kind. Only [`play_with_accounts`] can start it.
+    Account { id: String },
 }
 
 /// The installations whose game runs, by id. The data lock allows one launcher at a time, so what this
@@ -120,26 +125,48 @@ pub fn play(
     client: &Client,
     handle: &Handle,
 ) -> JobHandle<RunningGame> {
+    spawn_start(request, None, paths, client, handle)
+}
+
+/// [`play`] for a launcher that has accounts. A Microsoft account is signed in again first when it
+/// has to be, and an offline profile plays only where the list's
+/// [`OfflinePolicy`](crate::auth::accounts::OfflinePolicy) lets it.
+pub fn play_with_accounts(
+    request: PlayRequest,
+    accounts: &AccountList,
+    paths: &DataPaths,
+    client: &Client,
+    handle: &Handle,
+) -> JobHandle<RunningGame> {
+    spawn_start(request, Some(accounts.clone()), paths, client, handle)
+}
+
+fn spawn_start(
+    request: PlayRequest,
+    accounts: Option<AccountList>,
+    paths: &DataPaths,
+    client: &Client,
+    handle: &Handle,
+) -> JobHandle<RunningGame> {
     let paths = DataPaths {
         root: for_java(&paths.root),
         ..paths.clone()
     };
     let client = client.clone();
     spawn_job(handle, move |ctx| async move {
-        start(request, paths, client, ctx).await
+        start(request, accounts, paths, client, ctx).await
     })
 }
 
 async fn start(
     request: PlayRequest,
+    accounts: Option<AccountList>,
     paths: DataPaths,
     client: Client,
     job_ctx: JobContext,
 ) -> Result<RunningGame, Error> {
-    // A name that can't be used, or a version that can't be played, costs no download.
-    let player = match &request.profile {
-        LaunchProfile::Offline { name } => offline::player(name)?,
-    };
+    // A player who can't play, or a version that can't be played, costs no download.
+    let player = account::player(&request.profile, accounts.as_ref(), &job_ctx).await?;
     let game_dir =
         std::path::absolute(&request.game_dir).map_err(|err| Error::io(&request.game_dir, err))?;
     let game_dir = for_java(&game_dir);

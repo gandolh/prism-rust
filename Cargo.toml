@@ -28,6 +28,8 @@ getrandom = "0.4.4"
 i-slint-backend-testing = "=1.19.1"
 # In Slint's tree already, for the same picture format.
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+# Its default store for each system: Credential Manager, Keychain, the Secret Service.
+keyring = "4.2.0"
 insta = { version = "1.49.0", default-features = false }
 # Decoding only: its `encoder` and `optimization` features stay off, the latter being its `unsafe`.
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std"] }

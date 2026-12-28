@@ -278,7 +278,12 @@ fn the_access_token_is_never_in_what_is_logged() {
     command.args[at.unwrap() + 1] = "a-real-token".to_owned();
     let logged = format!("{:?} {command:?}", command.redacted());
     assert!(!logged.contains("a-real-token"));
-    assert_eq!(logged.matches(r#""--accessToken", "<token>""#).count(), 2);
+    assert_eq!(
+        logged
+            .matches(r#""--accessToken", "<ACCESS TOKEN>""#)
+            .count(),
+        2
+    );
 }
 
 #[test]

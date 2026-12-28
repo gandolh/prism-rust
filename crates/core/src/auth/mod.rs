@@ -3,8 +3,10 @@
 //!
 //! A new account starts in [`msa`], through the browser or with a code, and ends in
 //! [`chain::finish`]. A saved one needs only [`chain::refresh`]. No token, code or client ID is
-//! ever logged or put in an error, and nothing is saved here: that is the caller's.
+//! ever logged or put in an error. [`accounts`] saves what a sign-in gives, and signs a saved
+//! account in again before a start.
 
+pub mod accounts;
 pub mod chain;
 mod error;
 #[cfg(feature = "fake-services")]
@@ -13,6 +15,7 @@ mod http;
 mod loopback;
 mod minecraft;
 pub mod msa;
+pub mod secret_store;
 mod xbox;
 
 use std::fmt;

@@ -4,7 +4,12 @@ use md5::{Digest, Md5};
 use uuid::{Builder, Uuid};
 
 use super::args::Player;
+use super::mask::Mask;
 use crate::error::{Error, ErrorKind};
+
+/// What the game gets in place of a token and of a session. No server takes them.
+pub(super) const NO_TOKEN: &str = "0";
+pub(super) const NO_SESSION: &str = "-";
 
 /// What the game is told about a player who has no account.
 pub fn player(name: &str) -> Result<Player, Error> {
@@ -12,9 +17,10 @@ pub fn player(name: &str) -> Result<Player, Error> {
     Ok(Player {
         name: name.to_owned(),
         uuid: offline_uuid(name),
-        access_token: "0".to_owned(),
-        session: "-".to_owned(),
+        access_token: NO_TOKEN.to_owned(),
+        session: NO_SESSION.to_owned(),
         user_type: "offline",
+        mask: Mask::default(),
     })
 }
 

@@ -204,3 +204,13 @@ screen shows it with what to do and a button for each file; the dev CLI prints i
 writes "Suspected Mods: NONE" into every report without a suspect, and NeoForge has no such line at all. The runs with a
 heap that is too small were dropped with the measuring, so the first real crash is still to come. That ends milestone 2.
 Next: brief 14.
+
+## [2026-12-28] done | Brief 14: accounts, and their sign-ins in the system's password store
+
+Core keeps several accounts with one active in `accounts.toml`, and each refresh token in the system's password store, in
+parts of 1,000 characters because of Windows' limit. A launch as an account signs it in again when its Minecraft token has
+under 12 hours left, saves Microsoft's new refresh token whatever Xbox says, and falls back to offline mode for an owner whose
+services can't be reached. In a release build an offline profile needs an account that owns the game, when it is added and at
+each launch. The access token, the session and the profile id are words in the launcher's log and the game's output. The dev
+CLI has `accounts`. The store was tried on Windows and works; on WSL there is none, and the player is told so. All of it ran
+on made-up tokens. `keyring` brings `zbus` 5.19.1, which has the fix for RUSTSEC-2026-0724. Next: brief 35.

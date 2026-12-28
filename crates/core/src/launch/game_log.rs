@@ -11,6 +11,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use super::mask::Mask;
 use crate::error::Error;
 use crate::fs::{remove_retry, rename_retry};
 
@@ -85,11 +86,12 @@ pub struct OutputFile {
     file: Option<File>,
     length: u64,
     cap: u64,
+    mask: Mask,
 }
 
 impl OutputFile {
     /// Replaces the files of an earlier start. The folder must exist. Blocks.
-    pub fn create(path: PathBuf, cap: u64) -> Result<Self, Error> {
+    pub fn create(path: PathBuf, cap: u64, mask: Mask) -> Result<Self, Error> {
         let before = before(&path);
         if before.exists() {
             remove_retry(&before)?;
@@ -100,6 +102,7 @@ impl OutputFile {
             file: Some(file),
             length: 0,
             cap,
+            mask,
         })
     }
 
@@ -107,7 +110,7 @@ impl OutputFile {
         if self.file.is_none() {
             return;
         }
-        if let Err(err) = self.try_write(line) {
+        if let Err(err) = self.try_write(&self.mask.apply(line)) {
             tracing::warn!(
                 error = &err as &dyn std::error::Error,
                 "the rest of the game's output isn't kept"
@@ -313,7 +316,7 @@ before<log4j:Event level="INFO" thread="main"><log4j:Message><![CDATA[x]]></log4
         fs::write(&older, "an earlier start").unwrap();
 
         // Room for two lines of four letters and their ends.
-        let mut output = OutputFile::create(path.clone(), 10).unwrap();
+        let mut output = OutputFile::create(path.clone(), 10, Mask::default()).unwrap();
         assert!(!older.exists());
         let read = |path: &Path| fs::read_to_string(path).unwrap();
         output.write("one1");

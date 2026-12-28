@@ -121,3 +121,63 @@ other dev CLI commands; `xtask/`, `LICENSE`, `README.md`.
 - [ ] Linux: `accounts add-offline Steve` then `accounts list` against an empty `--data-dir` shows Steve
       active; `accounts remove <id>` leaves the list empty.
 - [ ] `bash corpus/lint.sh` passes.
+
+## Outcome (2026-12-28)
+
+**Core has accounts, and the dev CLI shows them. No real account has signed in:** every token here was made up, and the first
+real one is brief 15's. The app plays as before, until brief 35.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes: 17 tests in `crates/core/tests/accounts.rs`, 2 in `launch.rs` there, 3 in `crates/cli/tests/accounts.rs`, 3 beside the code |
+| Windows: `cargo xtask win accounts keyring-check` | "Keyring: works (3 parts)", exit code 0. `cmdkey /list` then lists 23 targets and none with `PrismRust` in it. The account tests pass there too, with a store in memory |
+| WSL prints the no-keyring sentence | yes, exit code 1. There is a message bus and nothing on it called `org.freedesktop.secrets` |
+| Linux: add Steve, list, remove | `* 4664731c  Steve: offline`, then "No accounts yet." |
+| The corpus lint passes | yes |
+
+**The public API of core (`auth::accounts`), for brief 35:**
+
+```rust
+AccountList::load(&DataPaths, ChainConfig, OfflinePolicy, impl SecretStore) -> Result<LoadedAccounts { accounts, warnings }, Error>
+accounts.list() -> Vec<Account>            // Account { id, name, uuid, kind }; a Microsoft kind has owns_game, checked_at, needs_sign_in
+accounts.active() -> Option<Account>
+accounts.active_profile() -> Result<LaunchProfile, Error>          // the error is "Add your Microsoft account in Accounts to play."
+accounts.can_use_offline() -> bool         accounts.keyring_available() -> bool
+accounts.add_microsoft(SignedIn) -> Result<Added { account, warning }, Error>
+accounts.add_offline(&str) -> Result<Account, Error>
+accounts.set_active(&str), accounts.remove(&str) -> Result<(), Error>                       // load, add, set and remove are async
+launch::play_with_accounts(PlayRequest, &AccountList, &DataPaths, &Client, &Handle) -> JobHandle<RunningGame>
+```
+
+The store for a real program is `auth::secret_store::KeyringStore`. Every warning is a sentence to show as it stands. Load the
+list once, on a worker, under the data lock, and keep it: the Minecraft tokens and an unsaved sign-in live in it. A clone is the
+same list. `play` still takes an offline name; `LaunchProfile::Account` plays only through `play_with_accounts`, which also puts
+the offline rule in front of `LaunchProfile::Offline`.
+
+**Decided here, where the brief was silent:**
+
+- The first account becomes the active one, and later ones don't (Prism). When the active one is removed, the first one left
+  takes over, so that a player who has an account can always press Play.
+- "Sign in again" is a saved sign-in that isn't there: `secret_parts = 0` in the file. Another build's client ID is never
+  written down as a fault, so the build it belongs to goes on using it.
+- A build without a client ID says "Sign-in isn't available in this build." at launch, not that the sign-in expired.
+- Too many requests (429) counts as a service that is down: an owner plays in offline mode.
+- A launch that is cancelled lets its refresh finish, so the new refresh token is saved. Two launches share one refresh.
+- An account that doesn't own the game stops a launch with "This Microsoft account doesn't own Minecraft: Java Edition. Sign
+  in with the account that bought it.", brief 35's words for it.
+- When the store refuses at once, the refresh token from before stays in it and may still work. When it refuses halfway, what is
+  left of the two is deleted.
+- An account whose keyring entries can't be deleted stays in the list, and the player is asked to try again.
+- `accounts.toml` that can't be read becomes `accounts.toml.broken`; one from a newer version is left as it is.
+
+**The `keyring` crate hides the type of a full store's error,** but not its number: the text says "Windows error code 8", and core
+compares that text on Windows. A store that is really full wasn't tried.
+
+**Files beside the brief's list:** one line in `crates/app/src/app.rs`, which took every launch profile for an offline one and no
+longer compiled; `crates/core/tests/launch.rs`, for the new field of `LaunchCommand` and two tests; the README and
+`docs/getting-started.md`, whose lists of commands were older than `installation`. `accounts.rs` became `accounts/` with
+`file.rs` in it. `deny.toml` needed no new entry.
+
+**Not covered:** Java's own crash report (`hs_err_pid<n>.log`) can hold the game's command line, token included. Java writes it
+into the game's folder and no file of ours repeats it, but a player who sends it to somebody sends the token with it. Prism
+also never refreshes an account while its game runs. Here nobody can start a second game yet, because the window is gone.

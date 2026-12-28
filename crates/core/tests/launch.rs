@@ -4,6 +4,7 @@
 //!
 //! Unix only: a shell script stands in for Java, and Windows has none. On Windows the game itself is
 //! the check.
+#![cfg(test)]
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use std::{env, fs};
 
 use prism_rust_core::launch::args::LaunchCommand;
 use prism_rust_core::launch::crash::Reason;
+use prism_rust_core::launch::mask::Mask;
 use prism_rust_core::launch::{GameExit, process};
 
 fn read(path: impl AsRef<Path>) -> String {
@@ -26,6 +28,7 @@ fn shell(script: &str, folder: &Path) -> LaunchCommand {
         args: vec!["-c".to_owned(), script.to_owned()],
         cwd: folder.to_owned(),
         env_remove: Vec::new(),
+        mask: Mask::default(),
     }
 }
 
@@ -120,19 +123,34 @@ async fn why_the_game_crashed_comes_from_its_folder_and_its_last_words() {
 mod whole_start {
     use std::io::{Cursor, Write};
     use std::process::Command;
+    use std::sync::{Arc, Mutex};
+    use std::time::SystemTime;
 
+    use prism_rust_core::auth::Secret;
+    use prism_rust_core::auth::accounts::{AccountList, OfflinePolicy};
+    use prism_rust_core::auth::chain::{Profile, SignedIn};
+    use prism_rust_core::auth::fake::{
+        CLIENT_ID, Call, FakeServices, PLAYER_ID, PLAYER_NAME, Trouble,
+    };
+    use prism_rust_core::auth::secret_store::MemoryStore;
     use prism_rust_core::build_info::user_agent;
     use prism_rust_core::endpoints::Endpoints;
     use prism_rust_core::error::ErrorKind;
     use prism_rust_core::installation::InstallationStore;
-    use prism_rust_core::launch::{LaunchProfile, PlayRequest, Source, is_running, play};
+    use prism_rust_core::launch::{
+        LaunchProfile, PlayRequest, Source, is_running, play, play_with_accounts,
+    };
     use prism_rust_core::net::client::{Client, ClientOptions};
     use prism_rust_core::net::download::Hash;
     use prism_rust_core::paths::DataPaths;
     use prism_rust_core::settings::Settings;
+    use prism_rust_core::task::JobEvent;
     use serde_json::{Value, json};
     use sha1::{Digest, Sha1};
     use tokio::runtime::Handle;
+    use tracing::level_filters::LevelFilter;
+    use tracing::subscriber::set_default;
+    use uuid::Uuid;
     use wiremock::matchers::path;
     use wiremock::{Mock, MockServer, ResponseTemplate};
     use zip::ZipWriter;
@@ -171,6 +189,15 @@ tries=0
 while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1)); done
 "#;
 
+    /// Repeats what it was given on both pipes, and the player's id the way Java writes it.
+    const JAVA_THAT_TALKS: &str = r#"#!/bin/sh
+printf '%s\n' "$@" > args.txt
+echo "(Session ID is $4)"
+echo "$*" >&2
+id=$(echo "$6" | sed -E 's/(.{8})(.{4})(.{4})(.{4})/\1-\2-\3-\4-/')
+echo "<log4j:Event level=\"INFO\" thread=\"main\"><log4j:Message><![CDATA[UUID of player is $id, token:$2:$id]]></log4j:Message></log4j:Event>"
+"#;
+
     /// The body goes on the server, and what a version file says about it comes back.
     async fn serve(server: &MockServer, host: &str, name: &str, body: &[u8]) -> Value {
         Mock::given(path(format!("/{host}/{name}")))
@@ -199,6 +226,14 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
 
     /// A version with one library, one natives jar and a Java that is a script.
     async fn mojang(natives_jar: &[u8], java: &str) -> MockServer {
+        let arguments = json!({
+            "jvm": ["-Dnatives=${natives_directory}", "-cp", "${classpath}"],
+            "game": ["--username", "${auth_player_name}", "--gameDir", "${game_directory}"]
+        });
+        mojang_with(natives_jar, java, &arguments).await
+    }
+
+    async fn mojang_with(natives_jar: &[u8], java: &str, arguments: &Value) -> MockServer {
         let server = MockServer::start().await;
         let libraries = "libraries.minecraft.net";
         let native = serve(&server, libraries, "b-natives.jar", natives_jar).await;
@@ -218,10 +253,7 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
             "type": "release",
             "mainClass": "net.minecraft.Main",
             "javaVersion": {"component": "jre-test", "majorVersion": 9},
-            "arguments": {
-                "jvm": ["-Dnatives=${natives_directory}", "-cp", "${classpath}"],
-                "game": ["--username", "${auth_player_name}", "--gameDir", "${game_directory}"]
-            },
+            "arguments": arguments,
             "libraries": [
                 {"name": "a:a:1", "downloads": {"artifact": with(plain, "path", "a.jar")}},
                 {"name": "b:b:1", "natives": {"linux": "natives"},
@@ -241,15 +273,22 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
         server
     }
 
+    /// One of these tests as a program of its own, which finds [`INSIDE`] set.
+    fn alone(test: &str) -> Command {
+        let mut command = Command::new(env::current_exe().unwrap());
+        command
+            .args(["--exact", "--nocapture"])
+            .arg(format!("whole_start::{test}"))
+            .env(INSIDE, "1");
+        command
+    }
+
     /// The variables have to be set before the launcher starts, so this test runs itself again with
     /// them, as a program of its own.
     #[tokio::test]
     async fn the_game_starts_in_its_folder_with_a_clean_environment() {
         if env::var_os(INSIDE).is_none() {
-            let ran = Command::new(env::current_exe().unwrap())
-                .args(["--exact", "--nocapture"])
-                .arg("whole_start::the_game_starts_in_its_folder_with_a_clean_environment")
-                .env(INSIDE, "1")
+            let ran = alone("the_game_starts_in_its_folder_with_a_clean_environment")
                 .envs(CLEARED.map(|name| (name, "from another program")))
                 .env("LD_LIBRARY_PATH", "/the/players/own")
                 .output()
@@ -354,5 +393,179 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
         );
         store.delete(&made.id).await.unwrap();
         assert!(!store.folder(&made.id).exists());
+    }
+
+    /// The stand-in's player, whose Minecraft token is too old to play with.
+    async fn accounts(services: &FakeServices, paths: &DataPaths) -> AccountList {
+        let policy = OfflinePolicy::NeedsOwnedAccount;
+        let store = MemoryStore::default();
+        let loaded = AccountList::load(paths, services.config(), policy, store).await;
+        let accounts = loaded.unwrap().accounts;
+        let signed_in = SignedIn {
+            profile: Profile {
+                uuid: Uuid::try_parse(PLAYER_ID).unwrap(),
+                name: PLAYER_NAME.to_owned(),
+            },
+            minecraft_token: Secret::new("an-old-token"),
+            expires_at: SystemTime::now(),
+            refresh_token: services.refresh_token(),
+            client_id: Secret::new(CLIENT_ID),
+        };
+        accounts.add_microsoft(signed_in).await.unwrap();
+        accounts
+    }
+
+    /// Alone too: a line of the log that another test reaches first, with nobody listening, is off for
+    /// the whole program.
+    #[tokio::test]
+    async fn the_game_gets_the_players_sign_in_and_no_file_of_ours_shows_it() {
+        if env::var_os(INSIDE).is_none() {
+            let test = "the_game_gets_the_players_sign_in_and_no_file_of_ours_shows_it";
+            let ran = alone(test).output().unwrap();
+            let printed = String::from_utf8_lossy(&ran.stderr);
+            assert!(ran.status.success(), "{printed}");
+            return;
+        }
+        // `$2`, `$4` and `$6` of the script: the version's own Java arguments come first.
+        let arguments = json!({
+            "default-user-jvm": ["--accessToken", "${auth_access_token}",
+                                 "--session", "${auth_session}", "--uuid", "${auth_uuid}"],
+            "jvm": [],
+            "game": ["--username", "${auth_player_name}", "--userType", "${user_type}"]
+        });
+        let natives_jar = jar_with("liblwjgl.so").unwrap();
+        let server = mojang_with(&natives_jar, JAVA_THAT_TALKS, &arguments).await;
+        let folder = tempfile::tempdir().unwrap();
+        let paths = DataPaths::current(Some(folder.path().join("data"))).unwrap();
+        paths.ensure().unwrap();
+        let endpoints = Endpoints::mock(&server.uri()).unwrap();
+        let client = Client::new(endpoints, &user_agent(None), ClientOptions::default()).unwrap();
+
+        let services = FakeServices::start().await;
+        let accounts = accounts(&services, &paths).await;
+
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let log = tracing_subscriber::fmt()
+            .with_max_level(LevelFilter::TRACE)
+            .with_ansi(false)
+            .with_writer(Written(Arc::clone(&written)));
+        let _log = set_default(log.finish());
+        let start = async |name: &str| {
+            let request = PlayRequest {
+                source: Source::Version("26.9".to_owned()),
+                game_dir: folder.path().join(name),
+                profile: accounts.active_profile().unwrap(),
+                memory_mb: None,
+            };
+            let handle = Handle::current();
+            let job = play_with_accounts(request, &accounts, &paths, &client, &handle);
+            let game = job.wait().await.unwrap();
+            assert_eq!(game.wait().await.reason, Reason::Normal);
+            let given = read(folder.path().join(name).join("args.txt"));
+            let given: Vec<String> = given.lines().map(str::to_owned).collect();
+            (given, read(&game.output_path))
+        };
+
+        let (given, output) = start("online").await;
+        let token = given[1].clone();
+        assert!(token.starts_with("fake-minecraft-"), "{token}");
+        assert!(services.secrets().contains(&token));
+        assert_eq!(given[3], format!("token:{token}:{PLAYER_ID}"));
+        assert_eq!(given[5], PLAYER_ID);
+        assert_eq!(given[given.len() - 3..], [PLAYER_NAME, "--userType", "msa"]);
+        let mut lines: Vec<&str> = output.lines().collect();
+        lines.sort_unstable();
+        assert_eq!(
+            lines,
+            [
+                "(Session ID is <SESSION ID>)",
+                "--accessToken <ACCESS TOKEN> --session <SESSION ID> --uuid <PROFILE ID> \
+                 net.minecraft.Main --username FakeSteve --userType msa",
+                "[main/INFO]: UUID of player is <PROFILE ID>, <SESSION ID>",
+            ]
+        );
+
+        // The token is still good, so this start is the same but for the services' silence.
+        let asked = services.asked().len();
+        assert_eq!(start("again").await.0[1], token);
+        assert_eq!(services.asked().len(), asked);
+
+        let log = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        let command = "\"--accessToken\", \"<ACCESS TOKEN>\", \"--session\", \"<SESSION ID>\", \
+                       \"--uuid\", \"<PROFILE ID>\"";
+        assert_eq!(log.matches(command).count(), 2, "{log}");
+        assert!(log.contains("refreshing the sign-in took "), "{log}");
+        let mut secrets = services.secrets();
+        secrets.push(Uuid::try_parse(PLAYER_ID).unwrap().to_string());
+        secrets.push(PLAYER_ID.to_owned());
+        for secret in secrets {
+            assert!(!log.contains(&secret), "{secret} is in the log");
+        }
+    }
+
+    /// Without its services the account plays as itself, with nothing a server would take.
+    #[tokio::test]
+    async fn offline_mode_keeps_the_players_name_and_id() {
+        let arguments = json!({
+            "jvm": [],
+            "game": ["${auth_access_token}", "${auth_session}", "${auth_uuid}",
+                     "${auth_player_name}", "${user_type}"]
+        });
+        let natives_jar = jar_with("liblwjgl.so").unwrap();
+        let server = mojang_with(&natives_jar, JAVA, &arguments).await;
+        let folder = tempfile::tempdir().unwrap();
+        let paths = DataPaths::current(Some(folder.path().join("data"))).unwrap();
+        paths.ensure().unwrap();
+        let endpoints = Endpoints::mock(&server.uri()).unwrap();
+        let client = Client::new(endpoints, &user_agent(None), ClientOptions::default()).unwrap();
+        let services = FakeServices::start().await;
+        services.plan(Call::Token, Trouble::Status(500));
+        let accounts = accounts(&services, &paths).await;
+        let game_dir = folder.path().join("game");
+        let request = PlayRequest {
+            source: Source::Version("26.9".to_owned()),
+            game_dir: game_dir.clone(),
+            profile: accounts.active_profile().unwrap(),
+            memory_mb: None,
+        };
+        let mut job = play_with_accounts(request, &accounts, &paths, &client, &Handle::current());
+        let warning = loop {
+            match job.events.recv().await.unwrap() {
+                JobEvent::Warning(text) => break text,
+                other => assert!(matches!(other, JobEvent::Log(_)), "{other:?}"),
+            }
+        };
+        assert_eq!(
+            warning,
+            "Couldn't reach Microsoft, so the game starts in offline mode. Singleplayer works; \
+             online servers will refuse you."
+        );
+        job.wait().await.unwrap().wait().await;
+        let given = read(game_dir.join("args.txt"));
+        let given: Vec<&str> = given.lines().collect();
+        let player = ["0", "-", PLAYER_ID, PLAYER_NAME, "msa"];
+        assert_eq!(given[given.len() - 5..], player);
+    }
+
+    /// A log in memory.
+    #[derive(Clone)]
+    struct Written(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Written {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl tracing_subscriber::fmt::MakeWriter<'_> for Written {
+        type Writer = Self;
+
+        fn make_writer(&self) -> Self {
+            self.clone()
+        }
     }
 }

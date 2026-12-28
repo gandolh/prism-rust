@@ -1,5 +1,6 @@
 //! One module per command, each with an `Args` and an `async fn run(Args, &Context)`.
 
+pub mod accounts;
 pub mod download;
 pub mod install;
 pub mod installation;
