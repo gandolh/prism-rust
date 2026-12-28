@@ -1,4 +1,4 @@
-import { ListView } from "std-widgets.slint";
+import { ListView, TextEdit } from "std-widgets.slint";
 import { Look } from "look.slint";
 
 // Drawn around the control that has the keyboard. A click gives none of ours the focus.
@@ -237,6 +237,72 @@ export component Trouble inherits VerticalLayout {
         selection-foreground-color: Look.on-accent;
         wrap: word-wrap;
         accessible-label: "Details";
+    }
+}
+
+// What stopped the player, with what can be done about it, and the details to copy when they ask for them.
+export component Problem inherits Rectangle {
+    in property <string> words;
+    in property <string> details;
+    in property <bool> can-retry;
+    // One more way on, as a button. Empty for none.
+    in property <string> other;
+    callback retry;
+    callback other-clicked;
+
+    private property <bool> opened;
+
+    height: content.preferred-height;
+    border-radius: 10px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+
+    content := VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+
+        Text {
+            text: root.words;
+            font-size: 15px;
+            color: Look.text;
+            wrap: word-wrap;
+        }
+
+        if root.can-retry || root.other != "" || root.details != "": HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+
+            if root.can-retry: TextButton {
+                text: "Retry";
+                primary: true;
+                clicked => {
+                    root.retry();
+                }
+            }
+
+            if root.other != "": TextButton {
+                text: root.other;
+                primary: !root.can-retry;
+                clicked => {
+                    root.other-clicked();
+                }
+            }
+
+            if root.details != "": TextButton {
+                text: "Details";
+                clicked => {
+                    root.opened = !root.opened;
+                }
+            }
+        }
+
+        if root.opened && root.details != "": TextEdit {
+            height: 150px;
+            text: root.details;
+            read-only: true;
+            font-size: 13px;
+        }
     }
 }
 

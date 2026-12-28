@@ -1,0 +1,447 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Problem, TextButton, Trouble } from "controls.slint";
+
+export struct AccountRow {
+    id: string,
+    name: string,
+    kind: string,
+    // Empty for an offline profile.
+    state: string,
+    needs-care: bool,
+    active: bool,
+}
+
+// What the Accounts screen and the sidebar's chip show. The state behind it is Rust's: a callback only
+// says what was asked.
+export global AccountsView {
+    in property <string> chip-name;
+    // Empty when nobody plays.
+    in property <string> chip-kind;
+
+    in property <[AccountRow]> rows;
+    // Where the rows would be, when there are none.
+    in property <string> in-their-place;
+    in property <[string]> notices;
+    in property <string> status;
+    in property <bool> can-change;
+    in property <bool> can-add-offline;
+    in property <string> problem;
+    in property <string> details;
+    in property <bool> can-retry;
+    // Empty when nothing is asked.
+    in property <string> question;
+
+    in property <bool> signing-in;
+    in property <string> sign-in-text;
+    // Empty when there is none to type.
+    in property <string> code;
+    in property <bool> can-use-code;
+    in property <bool> can-cancel;
+
+    in property <bool> form-open;
+    in-out property <string> name;
+    in property <string> form-problem;
+    in property <string> form-details;
+    in property <bool> can-save;
+
+    callback add-microsoft();
+    callback add-offline();
+    callback use(string);
+    callback ask-remove(string);
+    callback retry();
+    callback remove();
+    callback keep();
+    callback rename(string);
+    callback save();
+    callback leave();
+    callback use-code();
+    callback open-page();
+    callback cancel();
+}
+
+component Row inherits Rectangle {
+    in property <AccountRow> entry;
+
+    border-radius: 8px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+    accessible-role: list-item;
+    accessible-label: root.entry.name;
+    accessible-item-selected: root.entry.active;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        spacing: 8px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.entry.name;
+                font-size: 16px;
+                color: Look.text;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+
+                Text {
+                    text: root.entry.kind;
+                    font-size: 13px;
+                    color: Look.quiet;
+                }
+
+                if root.entry.state != "": Text {
+                    text: root.entry.state;
+                    font-size: 13px;
+                    color: root.entry.needs-care ? Look.warning : Look.quiet;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+
+                if root.entry.active: HorizontalLayout {
+                    padding-right: 8px;
+
+                    Text {
+                        text: "Active";
+                        font-size: 14px;
+                        color: Look.link;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if !root.entry.active: TextButton {
+                    text: "Use";
+                    primary: true;
+                    enabled: AccountsView.can-change;
+                    clicked => {
+                        AccountsView.use(root.entry.id);
+                    }
+                }
+
+                TextButton {
+                    text: "Remove";
+                    enabled: AccountsView.can-change;
+                    clicked => {
+                        AccountsView.ask-remove(root.entry.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component List inherits VerticalLayout {
+    padding: 32px;
+    spacing: 18px;
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        // As wide as the rows, which leave room for the scroll bar.
+        padding-right: 12px;
+        spacing: 16px;
+
+        Text {
+            horizontal-stretch: 1;
+            text: "Accounts";
+            font-size: 28px;
+            color: Look.text;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            HorizontalLayout {
+                spacing: 10px;
+
+                if AccountsView.can-add-offline: TextButton {
+                    text: "Add offline profile";
+                    enabled: AccountsView.can-change;
+                    clicked => {
+                        AccountsView.add-offline();
+                    }
+                }
+
+                TextButton {
+                    text: "Add Microsoft account";
+                    primary: true;
+                    enabled: AccountsView.can-change;
+                    clicked => {
+                        AccountsView.add-microsoft();
+                    }
+                }
+            }
+        }
+    }
+
+    for notice in AccountsView.notices: Trouble {
+        vertical-stretch: 0;
+        words: notice;
+    }
+
+    if AccountsView.status != "": Text {
+        vertical-stretch: 0;
+        text: AccountsView.status;
+        font-size: 14px;
+        color: Look.text;
+        wrap: word-wrap;
+    }
+
+    if AccountsView.problem != "": HorizontalLayout {
+        vertical-stretch: 0;
+        padding-right: 12px;
+
+        Problem {
+            words: AccountsView.problem;
+            details: AccountsView.details;
+            can-retry: AccountsView.can-retry;
+            retry => {
+                AccountsView.retry();
+            }
+        }
+    }
+
+    if AccountsView.in-their-place != "": Text {
+        vertical-stretch: 0;
+        text: AccountsView.in-their-place;
+        font-size: 15px;
+        color: Look.quiet;
+    }
+
+    ListView {
+        vertical-stretch: 1;
+
+        for entry in AccountsView.rows: Rectangle {
+            height: 80px;
+
+            Row {
+                y: 0;
+                width: parent.width - 12px;
+                x: 0;
+                height: 70px;
+                entry: entry;
+            }
+        }
+    }
+}
+
+// Over the page until it is answered. Escape leaves it.
+component Dialog inherits Rectangle {
+    callback escape;
+
+    background: Look.back.with-alpha(0.75);
+
+    TouchArea { }
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.escape();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            width: min(460px, root.width - 48px);
+            height: content.preferred-height;
+            border-radius: 10px;
+            background: Look.card;
+            border-width: 1px;
+            border-color: Look.quiet;
+
+            content := VerticalLayout {
+                padding: 20px;
+                spacing: 18px;
+
+                @children
+            }
+        }
+    }
+}
+
+component SignIn inherits Dialog {
+    init => {
+        cancel.focus();
+    }
+    escape => {
+        AccountsView.cancel();
+    }
+
+    Text {
+        text: AccountsView.sign-in-text;
+        font-size: 15px;
+        color: Look.text;
+        wrap: word-wrap;
+    }
+
+    if AccountsView.code != "": TextInput {
+        text: AccountsView.code;
+        read-only: true;
+        font-size: 32px;
+        color: Look.text;
+        selection-background-color: Look.accent;
+        selection-foreground-color: Look.on-accent;
+        accessible-label: "Code";
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 10px;
+
+        if AccountsView.code != "": TextButton {
+            text: "Open the page";
+            primary: true;
+            clicked => {
+                AccountsView.open-page();
+            }
+        }
+
+        if AccountsView.can-use-code: TextButton {
+            text: "Use a code instead";
+            clicked => {
+                AccountsView.use-code();
+            }
+        }
+
+        cancel := TextButton {
+            text: "Cancel";
+            enabled: AccountsView.can-cancel;
+            clicked => {
+                AccountsView.cancel();
+            }
+        }
+    }
+}
+
+component OfflineForm inherits Dialog {
+    init => {
+        field.focus();
+    }
+    escape => {
+        AccountsView.leave();
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
+        Text {
+            text: "Name";
+            font-size: 13px;
+            color: Look.quiet;
+            accessible-role: none;
+        }
+
+        field := LineEdit {
+            height: 38px;
+            font-size: 15px;
+            text <=> AccountsView.name;
+            accessible-label: "Name";
+            edited(name) => {
+                AccountsView.rename(name);
+            }
+            accepted => {
+                AccountsView.save();
+            }
+        }
+
+        if AccountsView.form-problem != "": Trouble {
+            words: AccountsView.form-problem;
+            details: AccountsView.form-details;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 10px;
+
+        TextButton {
+            text: "Add";
+            primary: true;
+            enabled: AccountsView.can-save;
+            clicked => {
+                AccountsView.save();
+            }
+        }
+
+        TextButton {
+            text: "Cancel";
+            clicked => {
+                AccountsView.leave();
+            }
+        }
+    }
+}
+
+component Question inherits Dialog {
+    init => {
+        keep.focus();
+    }
+    escape => {
+        AccountsView.keep();
+    }
+
+    Text {
+        text: AccountsView.question;
+        font-size: 15px;
+        color: Look.text;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 10px;
+
+        TextButton {
+            text: "Remove";
+            danger: true;
+            clicked => {
+                AccountsView.remove();
+            }
+        }
+
+        keep := TextButton {
+            text: "Keep";
+            clicked => {
+                AccountsView.keep();
+            }
+        }
+    }
+}
+
+export component AccountsPage {
+    List {
+        width: 100%;
+        height: 100%;
+    }
+
+    if AccountsView.signing-in: SignIn {
+        width: 100%;
+        height: 100%;
+    }
+
+    if AccountsView.form-open: OfflineForm {
+        width: 100%;
+        height: 100%;
+    }
+
+    if AccountsView.question != "": Question {
+        width: 100%;
+        height: 100%;
+    }
+}

@@ -9,6 +9,7 @@ use std::thread::sleep;
 use std::time::Instant;
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
+use prism_rust_core::auth::Kind;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, WindowAdapter, WindowEvent, update_timers_and_animations};
 use slint::{LogicalPosition, PhysicalSize, PlatformError, Rgb8Pixel};
@@ -18,6 +19,10 @@ use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
+use crate::OFFLINE_POLICY;
+use crate::screens::accounts::Change as AccountChange;
+use crate::screens::accounts::sign_in::{News, Refusal, Tell, Way};
+use crate::screens::accounts::tests::{self as made_up, CLIENT, Store, signed_in};
 use crate::screens::installations::tests::write as write_installations;
 
 const DEV: bool = cfg!(feature = "dev-offline");
@@ -100,12 +105,47 @@ impl Picture {
     }
 }
 
+/// Signs nobody in: it writes down what was asked, and the test answers.
+#[derive(Clone, Default)]
+struct StubFlow {
+    asked: Rc<RefCell<Vec<Option<Way>>>>,
+    tell: Rc<RefCell<Option<Tell>>>,
+}
+
+impl SignInFlow for StubFlow {
+    fn start(&self, way: Way, tell: Tell) {
+        self.asked.borrow_mut().push(Some(way));
+        self.tell.replace(Some(tell));
+    }
+
+    fn cancel(&self) {
+        self.asked.borrow_mut().push(None);
+    }
+}
+
+impl StubFlow {
+    fn say(&self, news: News) {
+        let tell = self.tell.borrow().clone().unwrap();
+        tell(news);
+    }
+
+    fn refuse(&self, kind: Kind, details: &str) {
+        self.say(News::Ended(Err(Refusal {
+            kind,
+            general: ErrorKind::Offline,
+            details: details.to_owned(),
+        })));
+    }
+}
+
 /// The app with a data folder of its own and a server that knows only the version list.
 struct Desk {
     app: Rc<App>,
     screen: Memory,
     messages: UnboundedReceiver<Message>,
     server: MockServer,
+    flow: StubFlow,
+    passwords: Store,
     runtime: Runtime,
     /// Deleted with the test.
     _folder: tempfile::TempDir,
@@ -134,6 +174,10 @@ impl Desk {
     }
 
     fn on(screen: Memory) -> Self {
+        Self::with(screen, OFFLINE_POLICY)
+    }
+
+    fn with(screen: Memory, policy: OfflinePolicy) -> Self {
         let runtime = Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -145,19 +189,44 @@ impl Desk {
         paths.ensure().unwrap();
         let settings = Settings::load(&paths).unwrap().settings;
         let (sender, messages) = unbounded_channel();
+        let (flow, passwords) = (StubFlow::default(), Store::default());
+        let endpoints = Endpoints::mock(&server.uri()).unwrap();
         let setup = Setup {
-            endpoints: Endpoints::mock(&server.uri()).unwrap(),
             paths,
             settings,
             autoplay: None,
+            policy,
+            passwords: Arc::new(passwords.clone()),
+            sign_in: made_up::config(endpoints.clone()),
+            flow: Box::new(flow.clone()),
+            endpoints,
         };
         Self {
             app: App::new(setup, runtime.handle().clone(), sender),
             screen,
             messages,
             server,
+            flow,
+            passwords,
             runtime,
             _folder: folder,
+        }
+    }
+
+    /// The accounts of an earlier start: a player who owns the game, and one whose sign-in is another
+    /// build's.
+    fn save_two_players(&self) {
+        let config = made_up::config(self.app.endpoints.clone());
+        let list = AccountList::load(
+            &self.app.paths,
+            config,
+            OfflinePolicy::NeedsOwnedAccount,
+            self.passwords.clone(),
+        );
+        let list = self.runtime.block_on(list).unwrap().accounts;
+        for (name, client) in [("Birch_Wood", CLIENT), ("Old_Oak", "another build")] {
+            let change = AccountChange::AddMicrosoft(signed_in(name, client));
+            self.runtime.block_on(change.apply(&list)).unwrap();
         }
     }
 
@@ -178,6 +247,7 @@ impl Desk {
             "installations",
             "memory",
             "memory for the settings",
+            "accounts",
         ];
         for _ in loads {
             self.receive();
@@ -216,6 +286,31 @@ impl Desk {
     fn settings<T>(&self, read: impl FnOnce(SettingsView<'_>) -> T) -> T {
         let window = self.app.window.borrow();
         read(window.as_ref().unwrap().global::<SettingsView>())
+    }
+
+    fn accounts<T>(&self, read: impl FnOnce(AccountsView<'_>) -> T) -> T {
+        let window = self.app.window.borrow();
+        read(window.as_ref().unwrap().global::<AccountsView>())
+    }
+
+    /// The names of the accounts, and which one is active.
+    fn listed(&self) -> Vec<(SharedString, bool)> {
+        let rows = self.accounts(|view| view.get_rows());
+        rows.iter().map(|row| (row.name, row.active)).collect()
+    }
+
+    /// Everything that comes until no change of the accounts is on its way.
+    fn finish_the_change(&mut self) {
+        self.catch_up();
+        self.wait_until(|app| !app.accounts.borrow().is_busy());
+    }
+
+    fn has(&self, label: &str) -> bool {
+        let window = self.app.window.borrow();
+        let window = window.as_ref().unwrap();
+        ElementHandle::find_by_accessible_label(window, label)
+            .next()
+            .is_some()
     }
 
     fn saved_settings(&self) -> Settings {
@@ -454,8 +549,8 @@ fn the_picker_works_from_the_keyboard() {
         .collect();
     let mut desk = Desk::ready_with(1280, 720, &many);
 
-    // Six pages, then the picker.
-    for _ in 0..7 {
+    // Six pages, the account, then the picker.
+    for _ in 0..8 {
         desk.press(Key::Tab);
     }
     desk.screen.picture("focus");
@@ -766,16 +861,10 @@ fn the_smallest_window_holds_everything() {
     let play = desk.control_of("Play", AccessibleRole::Button);
     let right = play.absolute_position().x + play.size().width;
     assert_eq!((right, play.size().width), (960.0 - 24.0, 240.0));
-    let mut left_of_play = vec![desk.control("Installation")];
-    if DEV {
-        left_of_play.push(desk.control("Player name"));
-    }
-    let mut end = 220.0 + 24.0;
-    for control in left_of_play {
-        assert!(control.absolute_position().x >= end);
-        end = control.absolute_position().x + control.size().width + 20.0;
-    }
-    assert!(end <= play.absolute_position().x);
+    let picker = desk.control("Installation");
+    let left = picker.absolute_position().x;
+    assert!(left >= 220.0 + 24.0);
+    assert!(left + picker.size().width + 20.0 <= play.absolute_position().x);
 }
 
 #[test]
@@ -797,18 +886,29 @@ fn a_second_copy_gets_a_small_window() {
     assert!(corner.y + ok.size().height <= 220.0);
 }
 
+/// The first start of a release build makes no profile to play with, and offers none.
 #[cfg(not(feature = "dev-offline"))]
 #[test]
-fn without_an_account_play_says_to_sign_in() {
+fn without_an_account_play_says_to_add_one() {
     let mut desk = Desk::ready();
     desk.click_play();
     desk.receive_until(|event| *event == Event::Play);
-    desk.screen.picture("sign-in");
-    assert_eq!(desk.view(|view| view.get_problem()), messages::SIGN_IN);
+    desk.screen.picture("no-account");
+    assert_eq!(
+        desk.view(|view| view.get_problem()),
+        "Add your Microsoft account in Accounts to play."
+    );
     assert_eq!(desk.view(|view| view.get_details()), "");
-    assert_eq!(desk.view(|view| view.get_account()), "Not signed in");
     assert!(!desk.view(|view| view.get_working()));
+
+    // The chip in the sidebar.
+    desk.click("Not signed in");
+    desk.screen.picture("accounts-none");
+    assert!(desk.has("No accounts yet.") && desk.has("Add Microsoft account"));
+    assert!(!desk.has("Add offline profile"));
 }
+
+mod accounts_page;
 
 #[cfg(feature = "dev-offline")]
 mod dev_offline {
@@ -824,8 +924,6 @@ mod dev_offline {
         let mut desk = Desk::ready();
         desk.app
             .receive(Message::Play(Event::Choose("00000002".to_owned())));
-        desk.app
-            .receive(Message::Play(Event::Rename("Alex_01".to_owned())));
         desk.click_play();
         desk.receive_until(|event| *event == Event::Play);
         assert!(desk.view(|view| view.get_working() && !view.get_can_play()));
@@ -842,7 +940,6 @@ mod dev_offline {
         let settings = Settings::load(&paths).unwrap().settings;
         let selected = settings.selected_installation;
         assert_eq!(selected.as_deref(), Some("00000002"));
-        assert_eq!(settings.offline_name, "Alex_01");
     }
 
     #[test]
@@ -928,7 +1025,7 @@ mod dev_offline {
         // On the Play screen, with everything as it was.
         assert!(desk.control_of("Play", AccessibleRole::Button).is_valid());
         assert_eq!(desk.view(|view| view.get_picker_text()), "Old world");
-        assert_eq!(desk.view(|view| view.get_player()), "Player");
+        assert!(desk.has("Player, Offline"), "who plays");
         assert!(desk.view(|view| view.get_can_play()));
         assert_eq!(desk.form(|form| form.get_name()), "Old world");
     }
@@ -976,16 +1073,60 @@ mod dev_offline {
         desk.screen.picture(&format!("{name}-dismissed"));
     }
 
+    /// Settings of the version before, whose name was typed on the Play screen.
     #[test]
-    fn a_name_typed_is_the_name_played_under() {
+    fn the_first_start_plays_under_the_name_in_the_settings() {
+        let mut desk = Desk::new();
+        desk.serve_versions();
+        let text = "format_version = 1\noffline_name = \"Alex_01\"\ncolour = \"green\"\n";
+        std::fs::write(desk.app.paths.settings_file(), text).unwrap();
+        let settings = Settings::load(&desk.app.paths).unwrap().settings;
+        desk.app.settings.replace(SettingsScreen::new(settings));
+        write_installations(&desk.app.paths, &TWO);
+        desk.open();
+        assert_eq!(desk.listed(), [("Alex_01".into(), true)]);
+        assert!(desk.has("Alex_01, Offline"));
+
+        desk.app
+            .receive(Message::Play(Event::Choose("00000002".to_owned())));
+        while !matches!(desk.receive(), Message::Settings(settings::Event::Saved(_))) {}
+        assert_eq!(desk.saved_settings().offline_name, "Alex_01");
+        let saved = std::fs::read_to_string(desk.app.paths.settings_file()).unwrap();
+        assert!(saved.contains("colour = \"green\""), "{saved}");
+    }
+
+    #[test]
+    fn the_first_profile_is_removed_and_another_added() {
         let mut desk = Desk::ready();
-        desk.click("Player name");
-        desk.press(Key::End);
-        desk.press("s");
-        assert_eq!(desk.receive_event(), Event::Rename("Players".to_owned()));
-        assert_eq!(desk.view(|view| view.get_player()), "Players");
-        assert_eq!(desk.app.screen.borrow().name(), "Players");
-        assert_eq!(desk.view(|view| view.get_account()), "Offline");
+        desk.click("Player, Offline");
+        desk.screen.picture("accounts-offline");
+        desk.do_click("Remove");
+        let remove = desk.last_control("Remove");
+        desk.click_on(&remove);
+        desk.finish_the_change();
+        desk.screen.picture("accounts-none");
+        assert!(desk.has("No accounts yet.") && desk.has("Not signed in"));
+
+        desk.do_click("Add offline profile");
+        for letter in ["n", "o"] {
+            desk.press(letter);
+        }
+        desk.screen.picture("offline-form");
+        desk.press(Key::Return);
+        desk.finish_the_change();
+        desk.screen.picture("offline-form-refused");
+        assert_eq!(
+            desk.accounts(|view| view.get_form_problem()),
+            "A player name has 3 to 16 letters, digits or underscores."
+        );
+        assert_eq!(desk.accounts(|view| view.get_form_details()), "");
+        desk.press("r");
+        desk.press("a");
+        desk.click("Add");
+        desk.finish_the_change();
+        assert_eq!(desk.listed(), [("nora".into(), true)]);
+        assert!(!desk.has("Name") && desk.has("nora, Offline"));
+        assert!(desk.view(|view| view.get_can_play()));
     }
 
     /// The server knows no version's own file, so the start ends in an error. Until then nothing of the

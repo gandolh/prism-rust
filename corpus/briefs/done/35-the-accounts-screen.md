@@ -113,3 +113,47 @@ the Qt structure.
   their desktop.
 - In a dev build on the Windows PC: open Accounts, add and remove an offline profile, and press "Add
   Microsoft account" to see "Sign-in isn't available in this build." Say what reads wrong.
+
+## Outcome (2026-12-29)
+
+**The Accounts screen is built, and no real account has signed in through it.** A player sees who plays, adds and removes
+accounts, and picks the active one; the chip at the foot of the sidebar shows it and opens the screen. The player-name field
+is gone from Play, which now plays as the active account. In a development build that is an offline profile the first start
+makes. Without a client ID "Add Microsoft account" says "Sign-in isn't available in this build.", so the sign-in dialog ran
+only against a stub and against a local stand-in for Microsoft's services. The first real sign-in is brief 15's.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes |
+| Linux: a development build with `--autoplay` reaches the title screen | yes, with "Minecraft 26.4.1" from two empty folders, on a virtual X display with Mesa's software renderer and no sound. The game's log has `Setting user: Player` and every texture atlas, there was no crash file, and the game ran until it was asked to stop |
+| `accounts list` on that data folder | `* b5a231e6  Player: offline`, and `accounts.toml` names it as the active one |
+| Windows: the same with `--autoplay` | **not run.** The Windows build and the app's tests there pass |
+| The corpus lint passes | yes |
+
+The screens were drawn into memory and looked at, at 1280 x 720 and at 960 x 600, as a development build and as a player's.
+
+**Decided here, where the brief was silent:**
+
+- A row can say a third thing, "Doesn't own Minecraft". Core keeps such an account, and it can't play.
+- A browser that doesn't open leads to the code, as a listener that can't start does.
+- While the code is on its way the dialog says "Asking Microsoft for a code."; with it, "Open <page> and enter this code:".
+- Each sign-in has a number. What an older one still reports is ignored, so a cancelled one can't add an account.
+- Starting a game ends a sign-in that waits for the player. One that is past the browser finishes first.
+- Play is off while an account is added or removed, and accounts can't be changed while a game is being started.
+- A start's warnings had no place on the Play screen; they went to the log. They now stand in the strip at its foot, three at
+  most, until the next start: when they come up the window is about to go, so they are read after the game.
+- A refusal on Play goes when the accounts change, since what it asked for may be done.
+- The first profile is made only when there is no `accounts.toml`. So one that the player removed stays away, and a player's
+  build never makes one.
+- `offline_name` is read for that first profile and for nothing else. It stays in `settings.toml`.
+- The error the `open` crate gives isn't logged, only its kind: its text holds the address, and that holds the client ID.
+
+**Files beside the brief's list:** `app.rs`, `job.rs`, `screens/mod.rs`, and in `ui/` the new `accounts.slint`, `controls.slint`
+(the error panel moved there from `play.slint`, so that both screens draw the same one), `main.slint`, `play.slint` and
+`sidebar.slint`.
+
+**Tests changed on purpose:** those of the name field went with it. The walk through the window by keyboard has one stop more,
+the chip. The state tests of Play run in a player's build too.
+
+**Seen and left:** "Sign in again" on a row is only text; the way there is "Add Microsoft account", which finds the account
+again and keeps its place.

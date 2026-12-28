@@ -249,3 +249,12 @@ now 5.19.1 has it too, and the published crate takes it. The lock changed by thr
 is the same as before. On Linux the app reads the desktop's settings again: the cursor's blink and the double-click time, and
 the accent colour in the line under a focused text field. It stays dark on a light desktop, because its style fixes that when
 it is compiled. The decision in [decisions.md](wiki/decisions.md) has a line that says it was undone. Next: brief 35.
+
+## [2026-12-29] done | Brief 35: the Accounts screen
+
+Accounts are on screen: a row for each with "Use" and "Remove", "Add Microsoft account" with a dialog for the browser and the
+code, and the sidebar's chip with the active one. The name field left Play, which now goes through `play_with_accounts`; a
+development build makes one offline profile at its first start, named from `offline_name`, and a player's build none. A
+start's warnings show at the foot of Play and no longer only in the log. On Linux a development build went from two empty
+folders to the title screen of 26.4.1, on a virtual display. No real account has signed in, and the Windows launch
+wasn't run. Next: brief 16.

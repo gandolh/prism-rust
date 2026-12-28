@@ -20,7 +20,6 @@ pub enum Event {
     Retry,
     /// An installation, by its id.
     Choose(String),
-    Rename(String),
     OpenCrashReport,
     OpenOutput,
     Dismiss,
@@ -30,7 +29,15 @@ pub enum Event {
     Listed(Result<Vec<Entry>, Failure>),
     /// Mojang's latest release, which a first start makes an installation of.
     Latest(Result<String, Failure>),
+    /// Who plays, or why nobody can.
+    Player(Result<LaunchProfile, Failure>),
+    /// The accounts couldn't be read.
+    NoAccounts(Failure),
+    /// The player changed them, and with that perhaps what a start failed on.
+    AccountsChanged,
     Progress(Progress),
+    /// Core's words about the start, as they stand.
+    Warning(String),
     Started,
     /// The job ended because it was cancelled.
     Stopped,
@@ -43,7 +50,7 @@ pub enum Event {
 /// What the caller has to do, in order.
 #[derive(Debug, PartialEq)]
 pub enum Effect {
-    /// The installations and the versions.
+    /// The installations, the versions, and the accounts should they not be read yet.
     Load,
     /// Make an installation of this version, because there is none at all.
     MakeFirst(String),
@@ -73,6 +80,17 @@ enum Phase {
     Playing,
 }
 
+enum Player {
+    /// The accounts aren't read yet.
+    Unknown,
+    /// They couldn't be.
+    Unread(Failure),
+    Known(Result<LaunchProfile, Failure>),
+}
+
+/// A start can warn of each damaged Java file. The log has every warning.
+const MOST_WARNINGS: usize = 3;
+
 pub struct PlayScreen {
     phase: Phase,
     /// The ones that can be played, by name. `None` until they are read.
@@ -84,10 +102,13 @@ pub struct PlayScreen {
     latest: Option<Result<String, Failure>>,
     /// An id, which may be gone.
     chosen: Option<String>,
-    name: String,
-    /// An installation's name or id, played as soon as the installations are there.
+    player: Player,
+    /// An installation's name or id, played as soon as the installations and the player are known.
     autoplay: Option<String>,
     status: String,
+    /// Of the last start. They stay when the game has closed: until then there is no window to read
+    /// them in.
+    warnings: Vec<String>,
     problem: Option<Failure>,
     /// How the last game ended, until the player has read it.
     crash: Option<Verdict>,
@@ -98,7 +119,7 @@ pub struct PlayScreen {
 
 impl PlayScreen {
     /// It starts out loading, so the caller does what [`Effect::Load`] says first.
-    pub fn new(selected: Option<String>, name: String, autoplay: Option<String>) -> Self {
+    pub fn new(selected: Option<String>, autoplay: Option<String>) -> Self {
         Self {
             phase: Phase::Loading,
             installations: None,
@@ -106,9 +127,10 @@ impl PlayScreen {
             makes_first: true,
             latest: None,
             chosen: selected,
-            name,
+            player: Player::Unknown,
             autoplay,
             status: String::new(),
+            warnings: Vec::new(),
             problem: None,
             crash: None,
             not_opened: None,
@@ -118,15 +140,17 @@ impl PlayScreen {
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
-            Event::Play if self.phase == Phase::Ready => return self.play(),
+            Event::Play if self.can_play() => return self.play(),
             Event::Choose(id) if self.phase == Phase::Ready => {
                 self.chosen = Some(id.clone());
                 return vec![Effect::Remember(id)];
             }
-            Event::Rename(name) if self.phase == Phase::Ready => self.name = name,
             Event::Retry if self.can_retry() => {
                 self.phase = Phase::Loading;
                 self.problem = None;
+                if matches!(self.player, Player::Unread(_)) {
+                    self.player = Player::Unknown;
+                }
                 self.installations = None;
                 self.latest = None;
                 return vec![Effect::Load];
@@ -151,6 +175,23 @@ impl PlayScreen {
             Event::Latest(latest) => {
                 self.latest = Some(latest);
                 return self.settle();
+            }
+            Event::Player(player) => {
+                if matches!(self.player, Player::Unread(_)) {
+                    self.problem = None;
+                }
+                self.player = Player::Known(player);
+                return self.autoplay();
+            }
+            Event::NoAccounts(failure) => {
+                self.problem = Some(failure.clone());
+                self.player = Player::Unread(failure);
+            }
+            Event::AccountsChanged if !self.can_retry() => self.problem = None,
+            Event::Warning(text) => {
+                if self.warnings.len() < MOST_WARNINGS && !self.warnings.contains(&text) {
+                    self.warnings.push(text);
+                }
             }
             Event::Progress(newest) => {
                 if let Phase::Working { progress, .. } = &mut self.phase {
@@ -199,7 +240,7 @@ impl PlayScreen {
                 return effects;
             }
             // Asked for by a control that was on its way out.
-            Event::Play | Event::Choose(_) | Event::Rename(_) | Event::Retry => {}
+            Event::Play | Event::Choose(_) | Event::Retry | Event::AccountsChanged => {}
         }
         Vec::new()
     }
@@ -224,6 +265,9 @@ impl PlayScreen {
     }
 
     fn autoplay(&mut self) -> Vec<Effect> {
+        if self.phase != Phase::Ready || !matches!(self.player, Player::Known(_)) {
+            return Vec::new();
+        }
         let Some(asked) = self.autoplay.take() else {
             return Vec::new();
         };
@@ -260,8 +304,9 @@ impl PlayScreen {
             return Vec::new();
         };
         self.status.clear();
+        self.warnings.clear();
         self.forget_the_crash();
-        match self.profile() {
+        match self.player() {
             Ok(profile) => {
                 self.problem = None;
                 self.phase = Phase::Working {
@@ -280,18 +325,12 @@ impl PlayScreen {
         }
     }
 
-    #[cfg(feature = "dev-offline")]
-    fn profile(&self) -> Result<LaunchProfile, Failure> {
-        prism_rust_core::launch::offline::check_name(&self.name)
-            .map_err(|err| Failure::plain(err.sentence()))?;
-        Ok(LaunchProfile::Offline {
-            name: self.name.clone(),
-        })
-    }
-
-    #[cfg(not(feature = "dev-offline"))]
-    fn profile(&self) -> Result<LaunchProfile, Failure> {
-        Err(Failure::plain(messages::SIGN_IN))
+    fn player(&self) -> Result<LaunchProfile, Failure> {
+        match &self.player {
+            Player::Known(player) => player.clone(),
+            Player::Unread(failure) => Err(failure.clone()),
+            Player::Unknown => Err(Failure::plain(messages::LOADING)),
+        }
     }
 
     fn cancel(&mut self) -> Vec<Effect> {
@@ -361,24 +400,22 @@ impl PlayScreen {
         }
     }
 
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Whether the installation and the name can be changed.
+    /// Whether the installation can be changed.
     pub fn can_choose(&self) -> bool {
         self.phase == Phase::Ready
     }
 
     pub fn can_play(&self) -> bool {
-        self.phase == Phase::Ready && self.chosen().is_some()
+        let is_known = !matches!(self.player, Player::Unknown);
+        self.phase == Phase::Ready && self.chosen().is_some() && is_known
     }
 
     /// Whether loading once more may help.
     pub fn can_retry(&self) -> bool {
         let has_no_list =
             self.installations.is_none() || self.asks_for_first() && self.no_latest().is_some();
-        self.phase == Phase::Ready && has_no_list
+        let has_no_accounts = matches!(self.player, Player::Unread(_));
+        self.phase == Phase::Ready && (has_no_list || has_no_accounts)
     }
 
     /// Nothing is on disk and nothing makes an installation by itself any more.
@@ -414,6 +451,10 @@ impl PlayScreen {
             Phase::Working { progress, .. } => messages::working(progress),
             _ => self.status.clone(),
         }
+    }
+
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
     }
 
     /// From 0 to 1.
@@ -492,16 +533,23 @@ mod tests {
     }
 
     fn screen(selected: Option<&str>, autoplay: Option<&str>) -> PlayScreen {
-        PlayScreen::new(
-            selected.map(str::to_owned),
-            "Alex_01".to_owned(),
-            autoplay.map(str::to_owned),
-        )
+        PlayScreen::new(selected.map(str::to_owned), autoplay.map(str::to_owned))
+    }
+
+    fn profile() -> LaunchProfile {
+        LaunchProfile::Account {
+            id: "0000000a".to_owned(),
+        }
+    }
+
+    fn player() -> Event {
+        Event::Player(Ok(profile()))
     }
 
     fn ready(selected: Option<&str>) -> PlayScreen {
         let mut screen = screen(selected, None);
         assert_eq!(screen.handle(Event::Listed(Ok(installed()))), []);
+        assert_eq!(screen.handle(player()), []);
         screen
     }
 
@@ -533,7 +581,11 @@ mod tests {
             (screen.picker_text(), screen.version()),
             ("Old world", "1.20.1")
         );
-        assert!(screen.can_play() && screen.can_choose());
+        // The accounts come from elsewhere, and Play has to know them.
+        assert!(!screen.can_play() && screen.can_choose());
+        assert_eq!(screen.handle(Event::Play), []);
+        screen.handle(player());
+        assert!(screen.can_play());
         assert_eq!((screen.status(), screen.problem()), (String::new(), None));
         // The versions can come late, or not at all.
         assert_eq!(screen.handle(Event::Latest(Err(failure()))), []);
@@ -566,6 +618,7 @@ mod tests {
             [latest(), Event::Listed(Ok(vec![]))],
         ] {
             let mut screen = screen(None, None);
+            screen.handle(player());
             let [first, second] = events;
             assert_eq!(screen.handle(first), []);
             assert_eq!(screen.handle(second), make);
@@ -622,6 +675,7 @@ mod tests {
     #[test]
     fn installations_that_cant_be_read_can_be_tried_again() {
         let mut screen = screen(None, None);
+        screen.handle(player());
         screen.handle(Event::Listed(Err(failure())));
         assert_eq!(screen.problem(), Some(failure()));
         assert!(screen.can_retry() && !screen.can_play() && !screen.asks_for_first());
@@ -637,20 +691,45 @@ mod tests {
         assert_eq!(screen(None, None).handle(Event::Close), [Effect::Quit]);
     }
 
-    #[cfg(not(feature = "dev-offline"))]
     #[test]
     fn without_an_account_play_starts_nothing() {
         let mut screen = ready(None);
+        screen.handle(Event::Player(Err(failure())));
+        assert_eq!(screen.problem(), None, "until Play is pressed");
         assert_eq!(screen.handle(Event::Play), []);
-        assert_eq!(
-            screen.problem().unwrap().words,
-            "You need to sign in with a Microsoft account to play.\nThis build can't sign in yet."
-        );
-        assert!(screen.can_play() && !screen.is_working());
+        assert_eq!(screen.problem(), Some(failure()));
+        assert!(screen.can_play() && !screen.is_working() && !screen.can_retry());
+        screen.handle(Event::AccountsChanged);
+        assert_eq!(screen.problem(), None);
+
+        // This one has nothing to do with the accounts.
+        let mut screen = PlayScreen::new(None, None);
+        screen.handle(Event::Listed(Err(failure())));
+        screen.handle(Event::AccountsChanged);
+        assert_eq!(screen.problem(), Some(failure()));
     }
 
-    #[cfg(feature = "dev-offline")]
-    mod dev_offline {
+    #[test]
+    fn accounts_that_cant_be_read_can_be_tried_again() {
+        let mut screen = screen(None, None);
+        screen.handle(Event::Listed(Ok(installed())));
+        screen.handle(Event::NoAccounts(failure()));
+        assert_eq!(screen.problem(), Some(failure()));
+        assert!(screen.can_retry());
+        assert_eq!(screen.handle(Event::Play), []);
+        assert_eq!(screen.problem(), Some(failure()));
+
+        assert_eq!(screen.handle(Event::Retry), [Effect::Load]);
+        assert!(!screen.can_retry() && !screen.can_play());
+        screen.handle(Event::Listed(Ok(installed())));
+        screen.handle(Event::NoAccounts(failure()));
+        // Read again from the other page.
+        screen.handle(player());
+        assert_eq!(screen.problem(), None);
+        assert!(screen.can_play() && !screen.can_retry());
+    }
+
+    mod playing {
         use prism_rust_core::launch::GameExit;
 
         use super::*;
@@ -662,9 +741,7 @@ mod tests {
             };
             [Effect::Start {
                 installation,
-                profile: LaunchProfile::Offline {
-                    name: "Alex_01".to_owned(),
-                },
+                profile: profile(),
             }]
         }
 
@@ -795,16 +872,20 @@ mod tests {
         }
 
         #[test]
-        fn a_name_the_game_refuses_starts_nothing() {
-            let mut screen = ready(None);
-            screen.handle(Event::Rename("no".to_owned()));
-            assert_eq!(screen.handle(Event::Play), []);
-            assert_eq!(
-                screen.problem().unwrap().words,
-                "A player name has 3 to 16 letters, digits or underscores."
-            );
-            screen.handle(Event::Rename("Alex_01".to_owned()));
-            assert_eq!(screen.handle(Event::Play), start(0));
+        fn what_core_warns_of_is_there_until_the_next_start() {
+            let mut screen = working();
+            let warn = |screen: &mut PlayScreen, text: &str| {
+                screen.handle(Event::Warning(text.to_owned()));
+            };
+            for text in ["Offline mode.", "Offline mode.", "Not saved.", "3", "4"] {
+                warn(&mut screen, text);
+            }
+            assert_eq!(screen.warnings(), ["Offline mode.", "Not saved.", "3"]);
+            screen.handle(Event::Started);
+            screen.handle(closed());
+            assert_eq!(screen.warnings().len(), 3);
+            screen.handle(Event::Play);
+            assert!(screen.warnings().is_empty());
         }
 
         #[test]
@@ -832,12 +913,22 @@ mod tests {
             for asked in ["Survival", "00000002"] {
                 let mut screen = screen(Some("00000001"), Some(asked));
                 assert_eq!(screen.waiting_autoplay(), Some(asked));
-                assert_eq!(screen.handle(Event::Listed(Ok(installed()))), start(1));
+                // Whichever comes last starts it.
+                let list = Event::Listed(Ok(installed()));
+                let (first, last) = if asked == "Survival" {
+                    (list, player())
+                } else {
+                    (player(), list)
+                };
+                assert_eq!(screen.handle(first), []);
+                assert_eq!(screen.waiting_autoplay(), Some(asked));
+                assert_eq!(screen.handle(last), start(1));
                 assert_eq!(screen.chosen_row(), Some(1));
                 assert_eq!(screen.waiting_autoplay(), None);
             }
 
             let mut screen = screen(None, Some("survival"));
+            screen.handle(player());
             assert_eq!(screen.handle(Event::Listed(Ok(installed()))), []);
             let words = screen.problem().unwrap().words;
             assert_eq!(words, "There is no installation called survival.");
