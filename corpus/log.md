@@ -232,3 +232,12 @@ crate asks for a zbus that 5.19.1 answers, and the lock has held 5.19.1 since br
 met in another way than it names, and [brief 36](briefs/todo/36-slints-own-window-backend-again.md) takes the copy out.
 Two todos from briefs 14 and 30: [a Java crash file may hold the access token](todos/a-java-crash-file-may-hold-the-access-token.md)
 and [the notices leave out Rust's own library](todos/the-notices-leave-out-rusts-own-library.md).
+
+## [2026-12-28] fix | Accounts: a removed account's sign-in, and a list that can't be saved
+
+Two gaps in brief 14, found by reading. Removing an account skipped the password store when the store had failed its test at
+the start, and said nothing: now the store is always asked to delete, an account whose entries it won't delete stays, and
+where there is no store the player is told that the sign-in is still in it. And a refresh that couldn't write `accounts.toml`
+told only the log, after which a token with another number of parts could be read by the old number: now the launch warns the
+player, and the first part in the store says how many there are. What brief 35 shows of it is in
+[brief 14's outcome](briefs/done/14-accounts-and-the-keyring.md).

@@ -45,6 +45,12 @@ const READ_FAILED: &str = "Couldn't read your sign-in from the system's password
     then try again.";
 const DELETE_FAILED: &str = "Couldn't delete your sign-in from the system's password store. Unlock \
     it, then try again.";
+const SIGN_IN_LEFT: &str = "The account is removed, but its saved sign-in couldn't be deleted: no \
+    password store answers on this computer now. If yours comes back, delete the PrismRust entries \
+    in it.";
+const NOT_SAVED: &str = "Couldn't save the list of accounts, so a change to yours may be lost when \
+    Prism Rust closes. Check that the disk has space and that Prism Rust may write to its data \
+    folder.";
 const OFFLINE_MODE: &str = "Couldn't reach Microsoft, so the game starts in offline mode. \
     Singleplayer works; online servers will refuse you.";
 const NO_ACCOUNT: &str = "Add your Microsoft account in Accounts to play.";
@@ -89,7 +95,7 @@ pub struct MicrosoftAccount {
     pub checked_at: u64,
     /// Of the build that signed it in. Another build can't use its refresh token.
     client_id_hash: String,
-    /// How many entries of the password store hold the refresh token. 0 when none does.
+    /// How many entries of the password store hold a refresh token, an old one too. 0 when none does.
     secret_parts: usize,
     /// Its saved sign-in is gone, expired or another build's. Not in the file.
     pub needs_sign_in: bool,
@@ -120,6 +126,14 @@ pub struct LoadedAccounts {
 pub struct Added {
     pub account: Account,
     /// For the player: the account plays now, and won't be signed in after a restart.
+    pub warning: Option<&'static str>,
+}
+
+/// What [`AccountList::remove`] did.
+#[derive(Debug)]
+#[must_use]
+pub struct Removed {
+    /// For the player: the account is gone, and its saved sign-in is still in the password store.
     pub warning: Option<&'static str>,
 }
 
@@ -157,8 +171,9 @@ struct Shared {
     file: PathBuf,
     config: ChainConfig,
     policy: OfflinePolicy,
-    /// `None` when this computer has none that works.
-    keyring: Option<Box<dyn SecretStore>>,
+    keyring: Box<dyn SecretStore>,
+    /// How it did when it was tried out at the start. One that failed is only asked to delete.
+    is_keyring_working: bool,
     /// The refresh tokens the keyring doesn't have, whole, by account.
     unsaved: MemoryStore,
     data: Mutex<Data>,
@@ -195,19 +210,19 @@ impl AccountList {
         blocking(move || {
             let mut warnings = Vec::new();
             let mut contents = read_file(&file, &mut warnings)?;
-            let keyring: Option<Box<dyn SecretStore>> =
-                match secret_store::try_out(&store, PROBE, PROBE.len()) {
-                    Ok(_) => Some(Box::new(store)),
-                    Err(err) => {
-                        tracing::warn!("sign-ins are kept for this session only: {err}");
-                        warnings.push(no_store(&err));
-                        None
-                    }
-                };
+            let tried = secret_store::try_out(&store, PROBE, PROBE.len());
+            let is_keyring_working = tried.is_ok();
+            if let Err(err) = tried {
+                tracing::warn!("sign-ins are kept for this session only: {err}");
+                warnings.push(no_store(&err));
+            }
             let own_hash = config.client_id.as_ref().map(hash_of);
-            for account in &mut contents.accounts {
-                if let Some(microsoft) = account.microsoft_mut() {
-                    microsoft.needs_sign_in = keyring.is_none()
+            for Account { id, kind, .. } in &mut contents.accounts {
+                if let AccountKind::Microsoft(microsoft) = kind {
+                    if is_keyring_working && microsoft.secret_parts == 0 {
+                        microsoft.secret_parts = unlisted_parts(&store, id);
+                    }
+                    microsoft.needs_sign_in = !is_keyring_working
                         || microsoft.secret_parts == 0
                         || own_hash.as_ref() != Some(&microsoft.client_id_hash);
                 }
@@ -220,7 +235,8 @@ impl AccountList {
                 file,
                 config,
                 policy,
-                keyring,
+                keyring: Box::new(store),
+                is_keyring_working,
                 unsaved: MemoryStore::default(),
                 data: Mutex::new(data),
                 changing: Mutex::default(),
@@ -268,7 +284,7 @@ impl AccountList {
 
     /// `false` when a sign-in lasts only until the launcher closes.
     pub fn keyring_available(&self) -> bool {
-        self.shared.keyring.is_some()
+        self.shared.is_keyring_working
     }
 
     /// Adds the account, or signs a listed one in anew. The first account becomes the active one.
@@ -301,9 +317,9 @@ impl AccountList {
             data.minecraft
                 .insert(account.id.clone(), minecraft_token(&signed_in));
             shared.write(&data.contents).inspect_err(|_| {
-                if is_new {
-                    // Nobody would ever find it again.
-                    let _ = shared.forget(&account);
+                // Nobody would ever find it again.
+                if is_new && let Err(err) = shared.forget(&account) {
+                    tracing::warn!("a sign-in stays in the password store, without account: {err}");
                 }
             })?;
             Ok(Added { account, warning })
@@ -337,19 +353,30 @@ impl AccountList {
         .await
     }
 
-    /// Deletes the saved sign-in too. After the active account, the first one left is active.
-    pub async fn remove(&self, id: &str) -> Result<(), Error> {
+    /// Deletes the saved sign-in too: an account whose sign-in the password store won't let go of stays
+    /// in the list. After the active account, the first one left is active.
+    pub async fn remove(&self, id: &str) -> Result<Removed, Error> {
         let id = id.to_owned();
         self.change(move |shared, data| {
             let account = data.account(&id).ok_or_else(|| unknown(&id))?.clone();
-            shared.forget(&account).map_err(|err| {
-                let refused = Error::new(ErrorKind::Invalid, DELETE_FAILED);
-                refused.with_source(err)
-            })?;
+            let warning = match shared.forget(&account) {
+                Ok(()) => None,
+                // Trying again wouldn't help.
+                Err(err) if err.kind() == StoreErrorKind::Missing => {
+                    tracing::warn!("a sign-in may stay in the password store: {err}");
+                    let _ = shared.unsaved.delete(&id);
+                    Some(SIGN_IN_LEFT)
+                }
+                Err(err) => {
+                    let refused = Error::new(ErrorKind::Invalid, DELETE_FAILED);
+                    return Err(refused.with_source(err));
+                }
+            };
             data.minecraft.remove(&id);
             data.contents.accounts.retain(|account| account.id != id);
             data.contents.check_active();
-            shared.write(&data.contents)
+            shared.write(&data.contents)?;
+            Ok(Removed { warning })
         })
         .await
     }
@@ -426,7 +453,9 @@ impl AccountList {
                     profile: signed_in.profile.clone(),
                     token: signed_in.minecraft_token.clone(),
                 };
-                self.save_signed_in(id, signed_in).await?;
+                warnings.extend(self.save_signed_in(id, signed_in).await?);
+                // The list may have failed twice.
+                warnings.dedup();
                 // Removed while Microsoft was answering: then it doesn't play either.
                 self.account(id)?;
                 return Ok(Ready { session, warnings });
@@ -478,8 +507,8 @@ impl AccountList {
         .await
     }
 
-    /// Answers with a warning for the player when the token isn't in the keyring.
-    async fn save_refreshed(&self, id: &str, token: Secret) -> Result<Option<&'static str>, Error> {
+    /// Answers with warnings for the player, as every [`note`](Self::note) does.
+    async fn save_refreshed(&self, id: &str, token: Secret) -> Result<Vec<&'static str>, Error> {
         self.note(id, move |shared, data, id| {
             // Removed while Microsoft was answering: then nothing of it may be saved.
             let mut account = data.account(id)?.clone();
@@ -490,7 +519,11 @@ impl AccountList {
         .await
     }
 
-    async fn save_signed_in(&self, id: &str, signed_in: SignedIn) -> Result<(), Error> {
+    async fn save_signed_in(
+        &self,
+        id: &str,
+        signed_in: SignedIn,
+    ) -> Result<Vec<&'static str>, Error> {
         self.note(id, move |_, data, id| {
             let mut account = data.account(id)?.clone();
             let microsoft = account.microsoft_mut()?;
@@ -500,25 +533,28 @@ impl AccountList {
             data.put(account);
             let minecraft = minecraft_token(&signed_in);
             data.minecraft.insert(id.to_owned(), minecraft);
-            None::<()>
+            None
         })
-        .await?;
-        Ok(())
+        .await
     }
 
-    /// Its saved sign-in is no good any more.
+    /// Its saved sign-in is no good any more. The start is refused, and that is all the player hears.
     async fn expire(&self, id: &str) -> Result<(), Error> {
         self.note(id, |shared, data, id| {
             let mut account = data.account(id)?.clone();
-            if let Err(err) = shared.forget(&account) {
-                tracing::warn!("an expired sign-in stays in the password store: {err}");
-            }
+            let forgotten = shared.forget(&account);
             let microsoft = account.microsoft_mut()?;
             microsoft.needs_sign_in = true;
-            microsoft.secret_parts = 0;
+            match forgotten {
+                Ok(()) => microsoft.secret_parts = 0,
+                // Its count stays too, so that it goes with the account at the latest.
+                Err(err) => {
+                    tracing::warn!("an expired sign-in stays in the password store: {err}");
+                }
+            }
             data.put(account);
             data.minecraft.remove(id);
-            None::<()>
+            None
         })
         .await?;
         Ok(())
@@ -532,7 +568,7 @@ impl AccountList {
             microsoft.checked_at = now();
             data.put(account);
             data.minecraft.remove(id);
-            None::<()>
+            None
         })
         .await?;
         Ok(())
@@ -559,18 +595,18 @@ impl AccountList {
     }
 
     /// Takes down what a sign-in brought. It is true whether or not the file can be written, so a
-    /// failure there only goes to the log and the start goes on.
-    async fn note<T: Send + 'static>(
+    /// failure there is one more warning for the player and the start goes on.
+    async fn note(
         &self,
         id: &str,
-        change: impl FnOnce(&Shared, &mut Data, &str) -> Option<T> + Send + 'static,
-    ) -> Result<Option<T>, Error> {
+        change: impl FnOnce(&Shared, &mut Data, &str) -> Option<&'static str> + Send + 'static,
+    ) -> Result<Vec<&'static str>, Error> {
         let (shared, id) = (Arc::clone(&self.shared), id.to_owned());
         blocking(move || {
             let _turn = lock(&shared.changing);
             let before = lock(&shared.data).clone();
             let mut data = before.clone();
-            let result = change(&shared, &mut data, &id);
+            let mut warnings = Vec::from_iter(change(&shared, &mut data, &id));
             if data.contents != before.contents
                 && let Err(err) = shared.write(&data.contents)
             {
@@ -578,9 +614,13 @@ impl AccountList {
                     error = &err as &dyn std::error::Error,
                     "the accounts couldn't be saved"
                 );
+                warnings.push(match err.kind() {
+                    ErrorKind::Unsupported => NEWER_FILE,
+                    _ => NOT_SAVED,
+                });
             }
             *lock(&shared.data) = data;
-            Ok(result)
+            Ok(warnings)
         })
         .await
     }
@@ -595,12 +635,12 @@ impl Shared {
         token: &Secret,
         microsoft: &mut MicrosoftAccount,
     ) -> Option<&'static str> {
-        let Some(keyring) = &self.keyring else {
-            microsoft.secret_parts = 0;
+        if !self.is_keyring_working {
+            // The count stays: it is of the token from before, which nobody has deleted.
             self.keep_in_memory(id, token);
             return None;
-        };
-        match secret_store::write(&**keyring, id, token) {
+        }
+        match secret_store::write(&*self.keyring, id, token) {
             Ok(parts) => {
                 let length = token.expose().chars().count();
                 tracing::info!("refresh token stored: {length} characters in {parts} parts");
@@ -620,7 +660,7 @@ impl Shared {
                 self.keep_in_memory(id, token);
                 Some(match error.kind() {
                     StoreErrorKind::Full => STORE_FULL,
-                    StoreErrorKind::Other => WRITE_FAILED,
+                    StoreErrorKind::Missing | StoreErrorKind::Other => WRITE_FAILED,
                 })
             }
         }
@@ -638,16 +678,20 @@ impl Shared {
         if let Some(unsaved) = self.unsaved.get(&account.id)? {
             return Ok(Some(unsaved));
         }
-        match &self.keyring {
-            Some(keyring) => secret_store::read(&**keyring, &account.id, microsoft.secret_parts),
-            None => Ok(None),
+        if !self.is_keyring_working {
+            return Ok(None);
         }
+        secret_store::read(&*self.keyring, &account.id, microsoft.secret_parts)
     }
 
+    /// A keyring that failed at the start is still asked: a full one takes nothing new and lets go of
+    /// the old. Its refusal counts when the list says that it has something.
     fn forget(&self, account: &Account) -> Result<(), StoreError> {
         if let AccountKind::Microsoft(microsoft) = &account.kind {
-            if let Some(keyring) = &self.keyring {
-                secret_store::delete(&**keyring, &account.id, 0, microsoft.secret_parts)?;
+            let known = microsoft.secret_parts;
+            let deleted = secret_store::delete(&*self.keyring, &account.id, 0, known);
+            if self.is_keyring_working || known > 0 {
+                deleted?;
             }
             self.unsaved.delete(&account.id)?;
         }
@@ -711,10 +755,19 @@ pub(crate) fn no_account() -> Error {
     Error::new(ErrorKind::Invalid, NO_ACCOUNT)
 }
 
+/// For an account whose sign-in the file doesn't know of: the file may be older than the store, when it
+/// couldn't be written.
+fn unlisted_parts(store: &dyn SecretStore, id: &str) -> usize {
+    secret_store::count(store, id).unwrap_or_else(|err| {
+        tracing::warn!("a sign-in may be in the password store, unread: {err}");
+        0
+    })
+}
+
 fn no_store(err: &StoreError) -> &'static str {
     match err.kind() {
         StoreErrorKind::Full => STORE_FULL,
-        StoreErrorKind::Other => NO_KEYRING,
+        StoreErrorKind::Missing | StoreErrorKind::Other => NO_KEYRING,
     }
 }
 

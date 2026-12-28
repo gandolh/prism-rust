@@ -63,8 +63,11 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
             println!("{id} is the active account.");
         }
         Action::Remove { id } => {
-            accounts.remove(&id).await?;
+            let removed = accounts.remove(&id).await?;
             println!("Removed {id}.");
+            if let Some(warning) = removed.warning {
+                eprintln!("{warning}");
+            }
         }
         Action::KeyringCheck => {}
     }

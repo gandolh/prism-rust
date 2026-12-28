@@ -145,8 +145,9 @@ file, so a title with `:` or `CON` never becomes a path. Folders whose name star
 
 `accounts.toml` holds `format_version`, `active` and one `[[accounts]]` for each account: `id` (8 hex digits), `kind`
 (`microsoft` or `offline`), `name`, `uuid`, and for a Microsoft account `owns_game`, `checked_at` (seconds since 1970),
-`client_id_hash` (the start of the SHA-256 of the build's client ID) and `secret_parts` (how many keyring entries hold the
-refresh token; 0 means "sign in again"). An entry that can't be used, and every key nobody knows, is written back as it was.
+`client_id_hash` (the start of the SHA-256 of the build's client ID) and `secret_parts` (how many keyring entries hold a
+refresh token; 0 means "sign in again", unless the keyring has one after all, whose own count wins). An entry that can't be
+used, and every key nobody knows, is written back as it was.
 
 An installation whose file, and its `.bak`, has no name or no `net.minecraft` is damaged; one with a newer
 `format_version` belongs to a newer Prism Rust. Both are listed, and can be opened or deleted only. A bad `memory_mb`

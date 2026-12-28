@@ -30,6 +30,16 @@ const WRITE_FAILED: &str = "Couldn't save your sign-in in the system's password 
 const STORE_FULL: &str = "Windows' password store is full, so your sign-in can't be saved. You'll \
     sign in again next time you open Prism Rust. To fix it, open Credential Manager, then Windows \
     Credentials, and remove entries you no longer use.";
+const DELETE_FAILED: &str = "Couldn't delete your sign-in from the system's password store. Unlock \
+    it, then try again.";
+const SIGN_IN_LEFT: &str = "The account is removed, but its saved sign-in couldn't be deleted: no \
+    password store answers on this computer now. If yours comes back, delete the PrismRust entries \
+    in it.";
+const NOT_SAVED: &str = "Couldn't save the list of accounts, so a change to yours may be lost when \
+    Prism Rust closes. Check that the disk has space and that Prism Rust may write to its data \
+    folder.";
+const NEWER_FILE: &str =
+    "accounts.toml was saved by a newer Prism Rust; changes to your accounts won't be saved.";
 const OFFLINE_MODE: &str = "Couldn't reach Microsoft, so the game starts in offline mode. \
     Singleplayer works; online servers will refuse you.";
 const EXPIRED: &str = "Your sign-in for FakeSteve has expired. Sign in again in Accounts.";
@@ -47,6 +57,8 @@ struct Store {
     secrets: Arc<Mutex<BTreeMap<String, String>>>,
     /// How many more writes go through, and how the ones after them fail.
     refusal: Arc<Mutex<Option<(usize, StoreErrorKind)>>>,
+    /// How every delete fails.
+    stuck: Arc<Mutex<Option<StoreErrorKind>>>,
     held_read: Arc<Mutex<Option<HeldRead>>>,
 }
 
@@ -59,6 +71,15 @@ struct HeldRead {
 impl Store {
     fn refuse_after(&self, writes: usize, kind: StoreErrorKind) {
         *self.refusal.lock().unwrap() = Some((writes, kind));
+    }
+
+    fn refuse_deletes(&self, kind: StoreErrorKind) {
+        *self.stuck.lock().unwrap() = Some(kind);
+    }
+
+    fn repair(&self) {
+        *self.refusal.lock().unwrap() = None;
+        *self.stuck.lock().unwrap() = None;
     }
 
     /// The next read begins, and answers when the sender is used.
@@ -76,11 +97,12 @@ impl Store {
         secrets.iter().map(length).collect()
     }
 
-    /// The only entry.
+    /// The only entry, without the count in front of it.
     fn token(&self) -> String {
         let secrets = self.secrets.lock().unwrap();
         assert_eq!(secrets.len(), 1);
-        secrets.values().next().unwrap().clone()
+        let entry = secrets.values().next().unwrap();
+        entry.strip_prefix("1\n").unwrap_or(entry).to_owned()
     }
 }
 
@@ -108,6 +130,9 @@ impl SecretStore for Store {
     }
 
     fn delete(&self, key: &str) -> Result<bool, StoreError> {
+        if let Some(kind) = *self.stuck.lock().unwrap() {
+            return Err(StoreError::new(kind, "stuck"));
+        }
         Ok(self.secrets.lock().unwrap().remove(key).is_some())
     }
 }
@@ -153,8 +178,44 @@ impl Computer {
 
     /// After a restart, with a store that works again.
     async fn accounts_after_repair(&self) -> AccountList {
-        *self.store.refusal.lock().unwrap() = None;
+        self.store.repair();
         self.accounts().await
+    }
+
+    /// After a restart, with a store that takes nothing. Answers with what the player hears, too.
+    async fn accounts_without_store(&self, kind: StoreErrorKind) -> (AccountList, &'static str) {
+        self.store.refuse_after(0, kind);
+        let policy = OfflinePolicy::NeedsOwnedAccount;
+        let loaded = self.load(self.fake.config(), policy).await;
+        assert_eq!(loaded.warnings.len(), 1);
+        (loaded.accounts, loaded.warnings[0])
+    }
+
+    /// Nothing can be written to the data folder meanwhile.
+    async fn without_data_folder<T>(&self, work: impl Future<Output = T>) -> T {
+        let elsewhere = tempfile::tempdir().unwrap();
+        let aside = elsewhere.path().join("data");
+        fs::rename(self.folder.path(), &aside).unwrap();
+        let result = work.await;
+        fs::rename(&aside, self.folder.path()).unwrap();
+        result
+    }
+
+    /// As if the file hadn't been written since the first account had this many parts.
+    fn write_count(&self, parts: i64) {
+        let mut table: toml::Table = self.file().parse().unwrap();
+        table["accounts"][0]["secret_parts"] = parts.into();
+        fs::write(self.folder.path().join("accounts.toml"), table.to_string()).unwrap();
+    }
+
+    /// Whether Microsoft is asked with exactly this token after a restart.
+    async fn signs_in_with(&self, token: &str) -> bool {
+        // The stand-in takes down whatever it refuses.
+        let trouble = Trouble::OAuth("temporarily_unavailable");
+        self.fake.plan(Call::Token, trouble);
+        let accounts = self.accounts().await;
+        let id = accounts.active().unwrap().id;
+        accounts.sign_in(&id).await.is_ok() && self.fake.secrets().iter().any(|it| it == token)
     }
 
     /// The stand-in's player, whose Minecraft token is good for this long.
@@ -195,6 +256,12 @@ fn somebody_else(signed_in: SignedIn) -> SignedIn {
         profile,
         ..signed_in
     }
+}
+
+/// Of this many characters, no two parts of which are alike.
+fn long(length: usize) -> String {
+    let numbers = (0..).flat_map(|number: usize| format!("{number}-").into_bytes());
+    numbers.take(length).map(char::from).collect()
 }
 
 fn names(accounts: &AccountList) -> Vec<String> {
@@ -252,10 +319,10 @@ async fn the_first_account_plays_until_another_is_chosen_or_it_is_removed() {
     };
     assert_eq!(accounts.active_profile().unwrap(), profile);
 
-    accounts.remove(&alex.id).await.unwrap();
+    let _ = accounts.remove(&alex.id).await.unwrap();
     assert_eq!(active(&accounts).as_deref(), Some(PLAYER_NAME));
     assert_eq!(computer.store.lengths()[0].0, steve.id);
-    accounts.remove(&steve.id).await.unwrap();
+    let _ = accounts.remove(&steve.id).await.unwrap();
     assert_eq!(names(&computer.accounts().await), [""; 0]);
     assert_eq!(computer.store.lengths(), []);
     let unknown = format!("There is no account with the id {}.", steve.id);
@@ -279,7 +346,7 @@ async fn signing_in_again_replaces_the_account_and_keeps_its_place() {
     assert_eq!(names(&accounts), ["SteveTheSecond", "Alex"]);
     assert_eq!(active(&accounts).as_deref(), Some("SteveTheSecond"));
     let kept = computer.store.secrets.lock().unwrap()[&first.id].clone();
-    assert_eq!(kept, "a-newer-token");
+    assert_eq!(kept, "1\na-newer-token");
 }
 
 #[tokio::test]
@@ -310,7 +377,7 @@ async fn an_offline_profile_needs_an_account_that_owns_the_game() {
     let plays = accounts.sign_in(&steve.id).await.unwrap();
     assert_eq!(plays.session, as_steve);
 
-    accounts.remove(&owner.id).await.unwrap();
+    let _ = accounts.remove(&owner.id).await.unwrap();
     assert_eq!(refused(accounts.sign_in(&steve.id).await), OFFLINE_LOCKED);
 }
 
@@ -366,10 +433,7 @@ async fn a_broken_file_is_kept_aside_and_a_newer_one_is_left_alone() {
 
     fs::write(&file, "format_version = 2\n").unwrap();
     let newer = load().await;
-    assert_eq!(
-        newer.warnings,
-        ["accounts.toml was saved by a newer Prism Rust; changes to your accounts won't be saved."]
-    );
+    assert_eq!(newer.warnings, [NEWER_FILE]);
     let added = newer.accounts.add_offline("Steve").await;
     assert_eq!(added.unwrap_err().kind(), ErrorKind::Unsupported);
     assert_eq!(computer.file(), "format_version = 2\n");
@@ -393,19 +457,16 @@ async fn a_broken_file_is_kept_aside_and_a_newer_one_is_left_alone() {
 #[tokio::test]
 async fn a_long_refresh_token_is_kept_in_parts_and_read_back_whole() {
     let computer = Computer::new().await;
-    let long = |length: usize| -> String {
-        let numbers = (0..).flat_map(|number: usize| format!("{number}-").into_bytes());
-        numbers.take(length).map(char::from).collect()
-    };
     let accounts = computer.accounts().await;
+    // The first part has two more: how many there are, and a line's end.
     for (length, parts) in [
-        (999, vec![999]),
-        (1000, vec![1000]),
-        (3000, vec![1000, 1000, 1000]),
+        (999, vec![1001]),
+        (1000, vec![1002]),
+        (3000, vec![1002, 1000, 1000]),
         // A shorter one leaves nothing of the longer one before it.
-        (1001, vec![1000, 1]),
-        (2, vec![2]),
-        (2999, vec![1000, 1000, 999]),
+        (1001, vec![1002, 1]),
+        (2, vec![4]),
+        (2999, vec![1002, 1000, 999]),
     ] {
         let signed_in = with_refresh_token(computer.signed_in(24), &long(length));
         let id = accounts.add_microsoft(signed_in).await.unwrap().account.id;
@@ -414,13 +475,150 @@ async fn a_long_refresh_token_is_kept_in_parts_and_read_back_whole() {
         assert_eq!(computer.store.lengths(), expected);
     }
 
-    // The stand-in takes down whatever it refuses.
-    let trouble = Trouble::OAuth("temporarily_unavailable");
-    computer.fake.plan(Call::Token, trouble);
+    assert!(computer.signs_in_with(&long(2999)).await);
+}
+
+#[tokio::test]
+async fn a_wrong_count_in_the_file_loses_no_sign_in() {
+    let computer = Computer::new().await;
     let accounts = computer.accounts().await;
-    let id = accounts.active().unwrap().id;
-    accounts.sign_in(&id).await.unwrap();
-    assert!(computer.fake.secrets().contains(&long(2999)));
+    let save = async |length| {
+        let signed_in = with_refresh_token(computer.signed_in(24), &long(length));
+        accounts.add_microsoft(signed_in).await.unwrap();
+    };
+    save(2500).await;
+    for count in [0, 1, 2, 4] {
+        computer.write_count(count);
+        assert!(computer.signs_in_with(&long(2500)).await, "{count} of 3");
+    }
+    // What is left of the longer one isn't read with it.
+    computer.store.refuse_deletes(StoreErrorKind::Other);
+    save(900).await;
+    computer.store.repair();
+    assert_eq!(computer.store.lengths().len(), 3);
+    for count in [0, 2, 3] {
+        computer.write_count(count);
+        assert!(computer.signs_in_with(&long(900)).await, "{count} of 1");
+    }
+}
+
+/// As the first accounts were saved.
+#[tokio::test]
+async fn a_sign_in_without_its_own_count_is_read_by_the_files() {
+    let computer = Computer::new().await;
+    let (_, id) = computer.with_account().await;
+    let token = long(1500);
+    let (start, rest) = token.split_at(1000);
+    let mut secrets = computer.store.secrets.lock().unwrap().clone();
+    secrets.insert(id.clone(), start.to_owned());
+    secrets.insert(format!("{id}.1"), rest.to_owned());
+    *computer.store.secrets.lock().unwrap() = secrets;
+    computer.write_count(2);
+    assert!(computer.signs_in_with(&token).await);
+}
+
+#[tokio::test]
+async fn a_list_that_cant_be_saved_is_said_and_loses_no_sign_in() {
+    let computer = Computer::new().await;
+    let accounts = computer.accounts().await;
+    // Refused, so the file says that the store has none.
+    computer.store.refuse_after(0, StoreErrorKind::Other);
+    let mut signed_in = computer.signed_in(1);
+    signed_in.profile.name = "SteveTheFirst".to_owned();
+    let added = accounts.add_microsoft(signed_in).await.unwrap();
+    let id = added.account.id;
+    computer.store.repair();
+
+    let ready = computer.without_data_folder(accounts.sign_in(&id)).await;
+    let ready = ready.unwrap();
+    assert_eq!(ready.warnings, [NOT_SAVED]);
+    online_token(ready);
+
+    let accounts = computer.accounts().await;
+    assert!(!needs_sign_in(&accounts.active().unwrap()));
+    let ready = accounts.sign_in(&id).await.unwrap();
+    assert_eq!(ready.warnings, [""; 0]);
+    online_token(ready);
+
+    let newer = computer
+        .file()
+        .replace("format_version = 1", "format_version = 2")
+        .replace(PLAYER_NAME, "SteveTheSecond");
+    fs::write(computer.folder.path().join("accounts.toml"), newer).unwrap();
+    let policy = OfflinePolicy::NeedsOwnedAccount;
+    let accounts = computer.load(computer.fake.config(), policy).await.accounts;
+    let ready = accounts.sign_in(&id).await.unwrap();
+    assert_eq!(ready.warnings, [NEWER_FILE]);
+}
+
+#[tokio::test]
+async fn an_account_removed_after_a_failed_start_leaves_no_sign_in_in_the_store() {
+    let computer = Computer::new().await;
+    let accounts = computer.accounts().await;
+    let signed_in = with_refresh_token(computer.signed_in(24), &long(2500));
+    let id = accounts.add_microsoft(signed_in).await.unwrap().account.id;
+
+    computer.store.refuse_deletes(StoreErrorKind::Other);
+    let (accounts, _) = computer.accounts_without_store(StoreErrorKind::Other).await;
+    assert_eq!(refused(accounts.remove(&id).await), DELETE_FAILED);
+    assert_eq!(names(&accounts), [PLAYER_NAME]);
+    assert!(computer.file().contains(&id));
+
+    // A full store still lets go of what it has.
+    computer.store.repair();
+    let (accounts, _) = computer.accounts_without_store(StoreErrorKind::Full).await;
+    assert_eq!(accounts.remove(&id).await.unwrap().warning, None);
+    assert_eq!(computer.store.lengths(), []);
+    assert_eq!(names(&computer.accounts_after_repair().await), [""; 0]);
+}
+
+#[tokio::test]
+async fn an_account_goes_without_a_store_and_the_player_hears_what_stays() {
+    let computer = Computer::new().await;
+    let (_, id) = computer.with_account().await;
+    let missing = StoreErrorKind::Missing;
+    computer.store.refuse_deletes(missing);
+    let (accounts, heard) = computer.accounts_without_store(missing).await;
+    assert_eq!(heard, NO_KEYRING);
+    let removed = accounts.remove(&id).await.unwrap();
+    assert_eq!(removed.warning, Some(SIGN_IN_LEFT));
+    assert_eq!(names(&accounts), [""; 0]);
+    assert!(!computer.file().contains(&id));
+
+    // Nothing of this one was ever in a store.
+    let added = accounts.add_microsoft(computer.signed_in(24)).await;
+    let id = added.unwrap().account.id;
+    assert_eq!(accounts.remove(&id).await.unwrap().warning, None);
+}
+
+/// What the store still has is written down until it is gone, or nobody would know that it stays.
+#[tokio::test]
+async fn an_old_sign_in_that_stays_in_the_store_is_still_known() {
+    let computer = Computer::new().await;
+    // Removes the account after a restart: at first the store won't let go of its sign-in.
+    let remove = async |id: &str| {
+        computer.store.refuse_deletes(StoreErrorKind::Other);
+        let (accounts, _) = computer.accounts_without_store(StoreErrorKind::Full).await;
+        assert_eq!(refused(accounts.remove(id).await), DELETE_FAILED);
+        computer.store.repair();
+        assert_eq!(accounts.remove(id).await.unwrap().warning, None);
+        assert_eq!(computer.store.lengths(), []);
+    };
+
+    // Signed in again on a start without the store.
+    let (_, id) = computer.with_account().await;
+    let (accounts, _) = computer.accounts_without_store(StoreErrorKind::Full).await;
+    let again = accounts.add_microsoft(computer.signed_in(24)).await;
+    assert_eq!(again.unwrap().account.id, id);
+    remove(&id).await;
+
+    // Expired, and the store wouldn't delete it.
+    let (accounts, id) = computer.with_account().await;
+    computer.store.refuse_deletes(StoreErrorKind::Other);
+    let trouble = Trouble::OAuth("invalid_grant");
+    computer.fake.plan(Call::Token, trouble);
+    assert_eq!(refused(accounts.sign_in(&id).await), EXPIRED);
+    remove(&id).await;
 }
 
 #[tokio::test]
@@ -633,7 +831,7 @@ async fn an_account_removed_during_a_refresh_leaves_nothing_behind() {
     let (begun, go_on) = computer.store.hold_next_read();
     let remove = async {
         begun.await.unwrap();
-        accounts.remove(&id).await.unwrap();
+        let _ = accounts.remove(&id).await.unwrap();
         // What the read had in its hands already.
         let token = computer.fake.refresh_token().expose().to_owned();
         let mut secrets = computer.store.secrets.lock().unwrap();

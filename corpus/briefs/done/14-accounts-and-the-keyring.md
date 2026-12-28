@@ -181,3 +181,69 @@ longer compiled; `crates/core/tests/launch.rs`, for the new field of `LaunchComm
 **Not covered:** Java's own crash report (`hs_err_pid<n>.log`) can hold the game's command line, token included. Java writes it
 into the game's folder and no file of ours repeats it, but a player who sends it to somebody sends the token with it. Prism
 also never refreshes an account while its game runs. Here nobody can start a second game yet, because the window is gone.
+
+## Mend (2026-12-28)
+
+Somebody who hadn't built this read it and found two gaps. No real account had signed in, so nobody lost anything.
+
+**Removing an account could leave its sign-in in the password store.** The entries were deleted only when the store had
+passed its test at the start. When it had failed, `remove` said Ok and dropped the record, and the entries stayed under an id
+nobody knew any more. Now the store is always asked:
+
+| The store | What `remove` does |
+|---|---|
+| deletes the entries, as a full one can | the account goes, without a warning |
+| refuses | "Couldn't delete your sign-in from the system's password store. Unlock it, then try again.", and the account stays |
+| isn't there, or can't be opened (WSL) | the account goes, with the warning below. None if the list knows of no saved sign-in |
+
+"The account is removed, but its saved sign-in couldn't be deleted: no password store answers on this computer now. If yours
+comes back, delete the PrismRust entries in it."
+
+`secret_parts` was also set to 0 while entries were still in the store: after a new sign-in on a start without a working
+store, and when an expired sign-in couldn't be deleted. It now stays until they are gone, so they go with the account.
+
+**A sign-in could be lost after a restart without a word.** When a refresh couldn't write `accounts.toml`, only the log said
+so. If the new token had another number of parts than the file said, the next start read the wrong number. Now the game
+starts with a warning ("Couldn't save the list of accounts, so a change to yours may be lost when Prism Rust closes. Check that
+the disk has space and that Prism Rust may write to its data folder."), and the store's own count decides: its first part
+starts with the number of parts and a line end, `3\n`. When the file says 0, a start asks the store too. An entry without a
+number, as brief 14 saved it, is read by the file's count and gets its number at the next refresh.
+
+Why the number: reading on until a part is missing needs no new format, but when the store won't delete the rest of a longer
+old token, the new one would be read with that rest behind it.
+
+**For brief 35,** what changed in the API above, all of it to show as it stands:
+
+```rust
+accounts.remove(&str) -> Result<Removed { warning: Option<&'static str> }, Error>
+accounts.sign_in(&str) -> Result<Ready { session, warnings: Vec<&'static str> }, Error>   // the list that can't be saved is one of them
+```
+
+`play_with_accounts` sends `Ready`'s warnings on as `JobEvent::Warning`. `StoreErrorKind` has a third kind, `Missing`. The dev
+CLI's `accounts remove` prints the warning.
+
+**The tests,** in `crates/core/tests/accounts.rs` and, the first one, in `crates/cli/tests/accounts.rs`. Each failed on the old
+code, and again when one new rule was broken:
+
+| Test | The rules it holds |
+|---|---|
+| `a_removed_account_whose_sign_in_stays_behind_says_so` | the real store says when it can't be opened; the dev CLI prints the warning |
+| `an_account_removed_after_a_failed_start_leaves_no_sign_in_in_the_store` | the store is asked after a failed start; a refusal keeps the account |
+| `an_account_goes_without_a_store_and_the_player_hears_what_stays` | no store at all lets the account go, with a warning, and without one when nothing was saved |
+| `an_old_sign_in_that_stays_in_the_store_is_still_known` | the count stays while the entries do, in both cases |
+| `a_list_that_cant_be_saved_is_said_and_loses_no_sign_in` | the warning, once, and other words for a file of a newer version |
+| `a_wrong_count_in_the_file_loses_no_sign_in` | the store's count wins, the 0 too, and the rest of a longer token isn't read |
+
+`a_sign_in_without_its_own_count_is_read_by_the_files` passed on the old code too: it holds that an entry saved by brief 14
+still reads. The lengths in `a_long_refresh_token_is_kept_in_parts_and_read_back_whole` grew by the two characters of the number.
+
+| Check | |
+|---|---|
+| `cargo xtask check` | passes |
+| Windows: `cargo xtask win accounts keyring-check` | "Keyring: works (3 parts)", exit code 0; `cmdkey /list` then lists 23 targets and none with `PrismRust` in it |
+| Windows: the tests of the store and of the accounts | 2 and 23 passed |
+| WSL: `accounts remove` for an account whose file says 2 parts | "Removed 0000000a.", then the warning, exit code 0 |
+
+**Not covered:** when a start is refused (an expired sign-in, or an account that doesn't own the game), that is all the player
+hears, and a list that couldn't be saved goes to the log alone. A process killed between two parts of one token leaves pieces
+of two, which Microsoft refuses: the player signs in again, as before.

@@ -21,6 +21,8 @@ const FULL_ON_WINDOWS: &str = "Windows error code 8";
 pub enum StoreErrorKind {
     /// Windows' store takes no more entries, whoever made the ones it has.
     Full,
+    /// This computer has no store, or it can't be opened. Nothing can be done with its entries.
+    Missing,
     Other,
 }
 
@@ -83,7 +85,8 @@ impl SecretStore for KeyringStore {
 fn entry(key: &str) -> Result<Entry, StoreError> {
     // `Entry::new` says only that there is no store. This says why.
     if let Err(err) = Entry::store_status() {
-        return Err(failed("opening", key, err));
+        let why = failed("opening", key, err);
+        return Err(StoreError::new(StoreErrorKind::Missing, why.detail));
     }
     Entry::new(SERVICE, key).map_err(|err| failed("opening", key, &err))
 }
@@ -137,6 +140,14 @@ fn key(id: &str, part: usize) -> String {
     }
 }
 
+/// The first part starts with the number of parts and a line's end, so a secret can be read whole when
+/// the number somebody wrote down elsewhere is old. No token has a line's end in it, which tells a
+/// secret that was saved without its number.
+fn split_count(first: &str) -> Option<(usize, &str)> {
+    let (count, start) = first.split_once('\n')?;
+    Some((count.parse().ok()?, start))
+}
+
 /// Why a secret isn't in the store.
 pub(super) struct NotWritten {
     pub error: StoreError,
@@ -154,7 +165,13 @@ pub(super) fn write(
     let parts = letters.chunks(PART);
     let count = parts.len();
     for (at, part) in parts.enumerate() {
-        let part = Secret::new(part.iter().collect::<String>());
+        let mut entry = if at == 0 {
+            format!("{count}\n")
+        } else {
+            String::new()
+        };
+        entry.extend(part);
+        let part = Secret::new(entry);
         if let Err(error) = store.set(&key(id, at), &part) {
             if at > 0 {
                 // A piece of each is no secret at all.
@@ -170,14 +187,25 @@ pub(super) fn write(
     Ok(count)
 }
 
-/// `None` when a part is missing.
+/// How many parts the store itself says there are. 0 when it has no such secret, or doesn't say.
+pub(super) fn count(store: &dyn SecretStore, id: &str) -> Result<usize, StoreError> {
+    let first = store.get(id)?;
+    let count = first.and_then(|first| split_count(first.expose()).map(|(count, _)| count));
+    Ok(count.unwrap_or_default())
+}
+
+/// `None` when a part is missing. `known` counts only for a secret that was saved without its number.
 pub(super) fn read(
     store: &dyn SecretStore,
     id: &str,
-    parts: usize,
+    known: usize,
 ) -> Result<Option<Secret>, StoreError> {
-    let mut whole = String::new();
-    for at in 0..parts {
+    let Some(first) = store.get(id)? else {
+        return Ok(None);
+    };
+    let (parts, start) = split_count(first.expose()).unwrap_or((known, first.expose()));
+    let mut whole = start.to_owned();
+    for at in 1..parts {
         match store.get(&key(id, at))? {
             Some(part) => whole += part.expose(),
             None => return Ok(None),

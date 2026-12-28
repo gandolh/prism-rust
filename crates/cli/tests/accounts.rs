@@ -100,6 +100,32 @@ fn a_microsoft_account_says_whether_it_owns_the_game_and_can_play() {
 }
 
 #[test]
+fn a_removed_account_whose_sign_in_stays_behind_says_so() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = r#"
+        format_version = 1
+        [[accounts]]
+        id = "0000000a"
+        kind = "microsoft"
+        name = "Owner"
+        uuid = "fa4e57e5-e000-4000-8000-00c0ffee0013"
+        secret_parts = 2
+    "#;
+    fs::write(folder.path().join("accounts.toml"), file).unwrap();
+    let removed = accounts(folder.path(), &["remove", "0000000a"]);
+    assert_eq!(
+        (removed.code, removed.stdout.as_str()),
+        (Some(0), "Removed 0000000a.\n")
+    );
+    let words = "The account is removed, but its saved sign-in couldn't be deleted: no password \
+        store answers on this computer now. If yours comes back, delete the PrismRust entries in \
+        it.\n";
+    assert!(removed.stderr.ends_with(words), "{}", removed.stderr);
+    let list = accounts(folder.path(), &["list"]);
+    assert_eq!(list.stdout, "No accounts yet.\n");
+}
+
+#[test]
 fn what_cant_be_done_is_said_and_changes_nothing() {
     let folder = tempfile::tempdir().unwrap();
     for (args, words) in [
