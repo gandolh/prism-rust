@@ -332,7 +332,7 @@ impl PlayScreen {
     pub fn rows(&self) -> Vec<Choice> {
         let installations = self.installations.iter().flatten();
         installations
-            .map(|one| Choice::new(&*one.id, &*one.name, one.minecraft()))
+            .map(|one| Choice::new(&*one.id, &*one.name, messages::what_it_plays(one)))
             .collect()
     }
 
@@ -349,8 +349,11 @@ impl PlayScreen {
     }
 
     /// The picked installation's version. Empty without one.
-    pub fn version(&self) -> &str {
-        self.chosen().map_or("", Installation::minecraft)
+    /// What the picked one plays, its mod loader included.
+    pub fn version(&self) -> String {
+        self.chosen()
+            .map(messages::what_it_plays)
+            .unwrap_or_default()
     }
 
     pub fn picker_text(&self) -> &str {
@@ -530,7 +533,7 @@ mod tests {
         ];
         assert_eq!(screen.rows(), rows);
         assert_eq!(
-            (screen.picker_text(), screen.version()),
+            (screen.picker_text(), &*screen.version()),
             ("Old world", "1.20.1")
         );
         assert!(screen.can_play() && screen.can_choose());
@@ -539,6 +542,16 @@ mod tests {
         assert_eq!(screen.handle(Event::Latest(Err(failure()))), []);
         assert_eq!(screen.problem(), None);
         assert!(screen.can_play() && !screen.can_retry());
+    }
+
+    #[test]
+    fn a_loader_is_named_beside_the_version_of_the_game() {
+        let mut screen = screen(None, None);
+        let modded = entries(&[("00000001", "Mods", "1.21.1 with Fabric 0.16.10")]);
+        screen.handle(Event::Listed(Ok(modded)));
+        let row = Choice::new("00000001", "Mods", "1.21.1, Fabric 0.16.10");
+        assert_eq!(screen.rows(), [row]);
+        assert_eq!(screen.version(), "1.21.1, Fabric 0.16.10");
     }
 
     #[test]

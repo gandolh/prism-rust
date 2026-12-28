@@ -13,6 +13,7 @@ use super::model::{FILE, Installation, Parsed};
 use crate::error::{Error, ErrorKind};
 use crate::fs::{Stored, read_with_backup, remove_retry, write_atomic};
 use crate::launch::is_running;
+use crate::loader::LoaderKind;
 use crate::paths::DataPaths;
 
 const GAME_FOLDER: &str = "minecraft";
@@ -83,7 +84,20 @@ impl InstallationStore {
         minecraft: &str,
         memory_mb: Option<u32>,
     ) -> Result<Installation, Error> {
-        let new = Installation::new(String::new(), name.trim(), minecraft, memory_mb);
+        self.create_with_loader(name, minecraft, None, memory_mb)
+            .await
+    }
+
+    /// [`InstallationStore::create`], with a mod loader and its version.
+    pub async fn create_with_loader(
+        &self,
+        name: &str,
+        minecraft: &str,
+        loader: Option<(LoaderKind, &str)>,
+        memory_mb: Option<u32>,
+    ) -> Result<Installation, Error> {
+        let mut new = Installation::new(String::new(), name.trim(), minecraft, memory_mb);
+        new.set_loader(loader);
         let (folder, new_id) = (self.folder.clone(), Arc::clone(&self.new_id));
         self.in_turn(move || create(&folder, new, &*new_id)).await
     }

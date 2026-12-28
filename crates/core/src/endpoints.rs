@@ -63,6 +63,7 @@ endpoints! {
     fabric_meta: "https://meta.fabricmc.net/",
     fabric_maven: "https://maven.fabricmc.net/",
     quilt_meta: "https://meta.quiltmc.org/",
+    quilt_maven: "https://maven.quiltmc.org/",
     forge_maven: "https://maven.minecraftforge.net/",
     neoforge_maven: "https://maven.neoforged.net/",
     modrinth_api: "https://api.modrinth.com/",

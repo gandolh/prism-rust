@@ -29,6 +29,8 @@ pub struct Choice {
     pub text: String,
     /// Beside the text, in a quieter style.
     pub note: String,
+    /// It is there to be read, with the note saying why it can't be picked.
+    pub blocked: bool,
 }
 
 impl Choice {
@@ -37,6 +39,7 @@ impl Choice {
             id: id.into(),
             text: text.into(),
             note: note.into(),
+            blocked: false,
         }
     }
 }

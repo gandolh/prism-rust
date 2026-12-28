@@ -139,3 +139,89 @@ Prism files, for concepts: `launcher/minecraft/PackProfile.cpp` (components, `ge
 
 In a dev build on the Windows PC: make a Fabric installation from the Installations screen, play it, and say how
 picking the loader felt.
+
+## Outcome (2026-12-28)
+
+**A player can pick Fabric or Quilt for an installation, and the game starts with it.** The form has "Loader" and "Loader
+version"; the dev CLI has `loaders` and `installation create --loader`. Both loaders reached the title screen on Linux.
+Neither has been started on Windows, and nobody has clicked through the form in a real window: its screens were drawn into
+memory and looked at there, at 1280 x 720 and 960 x 600, in both builds.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes, 473 tests. New: 18 in `loader/tests.rs`, 3 of the command line (two of them snapshots), 2 whole starts with a script in Java's place, 2 of the store, 13 of the form, the pickers and the window, and more steps in the dev CLI's |
+| `live_fabric_quilt` | yes, with Fabric 0.20.1 and Quilt 0.30.1: six profiles parse, every library downloads and matches its hash, and 1.12.2 gives an empty list from both |
+| Linux: Fabric 1.21.1 and Quilt 1.20.1, made and started by the dev CLI with `--offline` | yes, the lines are below. They ran on a virtual X display (Xvfb) that no screen shows, drawn by the CPU and with the sound off, not in a WSLg window |
+| Windows: the dev CLI starts the Fabric installation | **not run.** The build is made, core's tests pass on Windows, and the snapshot of the Windows command line has the loader in it. The owner step below covers the start |
+| The corpus lint passes | yes |
+
+The lines in each `logs/latest.log`:
+
+```text
+Fabric 0.20.1 on 1.21.1
+	- fabricloader 0.20.1
+[22:52:18] [Render thread/INFO]: Setting user: Steve
+[22:52:23] [Render thread/INFO]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
+
+Quilt 0.30.2 on 1.20.1
+|     2 | Quilt Loader             | quilt_loader | 0.30.2  | Quilt   | ...
+[22:57:16] [Render thread/INFO]: Setting user: Steve
+[22:57:21] [Render thread/INFO]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
+```
+
+Both games were still running when they were stopped after 240 seconds, with no crash report. Their logs show the usual two
+errors of a start without an account and without a sound device.
+
+**What later briefs call** (`prism_rust_core::loader`):
+
+```rust
+LoaderKind::{Fabric, Quilt, Forge, NeoForge}      // ALL, uid(), from_uid(), name()
+support(kind, Side, &ManifestEntry) -> LoaderSupport          accepted_mod_loaders(kind, game) -> &[&str]
+versions(kind, game, &Client, &DataPaths) -> Result<Vec<LoaderVersion>, Error>      // async; empty: no loader for that game
+default_version(&[LoaderVersion]) -> Option<&LoaderVersion>   LoaderVersion { version, stable }, is_beta()
+install(kind, version, game, &Client, &DataPaths, &InstallOptions, &JobContext) -> Result<(), Error>     // async, idempotent
+stored_profile(kind, version, game, &DataPaths) -> Result<Version, Error>                                // async, no network
+no_version(kind, game) -> Error                               // the sentence for an empty list
+installation.loader() -> Option<(LoaderKind, &str)>           installation.set_loader(Option<(LoaderKind, &str)>)
+InstallationStore::create_with_loader(name, minecraft, Option<(LoaderKind, &str)>, memory_mb)
+```
+
+A new loader changes its arms in `loader/mod.rs`. `resolve_version`, the launch job, the form and the dev CLI ask those.
+
+**What the servers do, against what was written down** ([mod-loaders.md](../../wiki/mod-loaders.md) is corrected):
+
+- Fabric's `stable` is true for one version only, the newest finished one. Going by it, 0.20.0 would read "beta". So the
+  flag picks the default, and a `-` in the version makes a beta, for both loaders.
+- Quilt lists 0.30.2 for 26.4.1 and has no profile for it. That version is also the default there, so a new Quilt installation
+  on 26.4.1 stops with "Quilt's server doesn't have Quilt 0.30.2 for Minecraft 26.4.1. Pick another Quilt version."
+  0.30.1 has its profile and its files there.
+- The lists are 600 and 900 KB and neither server answers 304. The form asks for them only when a player opens the loader
+  picker or an installation has a loader.
+
+**Decided here, where the brief was silent:**
+
+- Another Minecraft version starts over with the loader's version. Going back to the saved one brings the saved one back.
+- An installation that has a loader can be saved while its list is out of reach, with the version it has. The form says why the
+  list is missing, with a Retry.
+- The hash from a `.sha1` file is written into the stored profile, so later starts can check it with no network. A stored
+  profile that is damaged, or has a library without a hash, is fetched again.
+- The client jar stays the game's own. Under the profile's id every version of a loader would have cost its 30 MB again.
+- An installation with two loaders, or with a component this build doesn't know, is refused at the start.
+- A form with every warning at once is taller than the smallest window, so the form scrolls.
+
+**Files beside the brief's list:**
+
+- The brief's sentences are in `loader/`, not in the app's `messages.rs`: the dev CLI prints them too, and core makes the
+  errors.
+- `installation/store.rs` has `create_with_loader`, so an installation is written once, with its loader.
+- `install/client_jar.rs`, for the jar's place; `meta/version.rs`, for a library's own `sha1` and `size`; `meta/cache.rs` and
+  `net/client.rs`, so a 400 or a 404 can stand for an empty list.
+- `ui/controls.slint` has rows that can't be picked, and a list wider than its button; the Play picker needed that for
+  "1.21.1, Fabric 0.16.10".
+- `README.md` and `docs/getting-started.md`, whose status and lists of commands would have been wrong.
+
+**Test changed on purpose:** the one that wanted a Fabric installation refused. It now wants that for Forge, NeoForge, an unknown
+component and a second loader.
+
+**Owner step:** in a development build on the Windows PC, make a Fabric installation on the Installations screen, play it, and
+say how picking the loader felt.

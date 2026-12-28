@@ -35,12 +35,12 @@ a toolkit, and the toolkit stays swappable.
 | `install/` (`plan.rs`, `libraries.rs`, `natives.rs`, `assets.rs`, `client_jar.rs`, `logging.rs`) | everything a version needs on disk | 05 (1.13 and newer), 12 (1.7.10 to 1.12.2) |
 | `java/` (`index.rs`, `manifest.rs`, `install.rs`) | Mojang's Java runtimes | 06 |
 | `launch/` (`mod.rs`, `args.rs`, `classpath.rs`, `offline.rs`, `process.rs`, `game_log.rs`) | the launch job and `LaunchProfile`, arguments, classpath, the offline profile (`offline_uuid`), spawning, reading the game's output | 07 (legacy arguments: 12) |
-| `installation/` (`model.rs`, `store.rs`, `resolve.rs`, `memory.rs`); the running-game registry in `launch/` (`mod.rs`) | installations and their components; `InstallationStore` (`list`, `get`, `create`, `update`, `delete`, `game_folder`), the one way to their files; `resolve_version(&Installation)`; the automatic memory; `launch::is_running(installation_id)`, set at spawn and cleared when `wait()` returns | 10 |
+| `installation/` (`model.rs`, `store.rs`, `resolve.rs`, `memory.rs`); the running-game registry in `launch/` (`mod.rs`) | installations and their components; `InstallationStore` (`list`, `get`, `create`, `create_with_loader`, `update`, `delete`, `game_folder`), the one way to their files; `loader()` and `set_loader()`, which keep one loader at most, right after the game; `resolve_version(&Installation)`, with the loader's profile merged in; the automatic memory; `launch::is_running(installation_id)`, set at spawn and cleared when `wait()` returns | 10 |
 | `launch/crash.rs` | crash detection and the plain-words reason | 11 |
 | `auth/` (`mod.rs`, `error.rs`, `http.rs`, `msa.rs`, `loopback.rs`, `xbox.rs`, `minecraft.rs`, `chain.rs`) | the sign-in chain: `Secret` and `ChainConfig`; why a sign-in failed; the calls and their 429 waits, on an HTTP client that follows no redirect; Microsoft by browser, code or refresh token; the redirect listener; steps 2 to 6 and their order | 13 |
 | `auth/fake.rs`, behind the core feature `fake-services` | the sign-in services for tests, with every refusal. Core's and the dev CLI's tests turn the feature on by themselves; the app never does | 13 |
 | `auth/accounts/` (`mod.rs`, `file.rs`), `auth/secret_store.rs`; `launch/` (`account.rs`, `mask.rs`) | `AccountList`, the one way to the accounts: `accounts.toml`, the active account, the offline rule, signing in again before a launch, the player's sentences; the `SecretStore` trait with the system's keyring or memory behind it; who a launch plays as; hiding tokens in the log and the game's output (the Accounts screen is the app's, brief 35) | 14 |
-| `loader/` (`mod.rs`, `fabric_like.rs`) | loader components; Fabric and Quilt | 16 |
+| `loader/` (`mod.rs`, `fabric_like.rs`) | what every loader brief goes through: `LoaderKind`, `support` (which ones this build installs, for a client or a server), `versions` and `default_version`, `install` and `stored_profile`, `accepted_mod_loaders`, and the player's sentences; Fabric and Quilt behind them. A new loader adds its arms there, and `resolve_version`, the launch job and the app's form need no change | 16 |
 | `mods/` (`jar_meta.rs`, `folder.rs`) | reading mod jars, enabling and disabling | 17 |
 | `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | Modrinth search and mod installs; the files cache, so a mod file downloads once | 18 |
 | `modplatform/modrinth/mrpack.rs` | Modrinth modpacks | 19 |
@@ -94,11 +94,14 @@ The app never decides a Minecraft rule; it calls core and shows what core report
   made only when the event loop shows the window, and a process gets one winit event loop. On Windows Slint probes for
   OpenGL 2.0 first and takes its CPU renderer by itself.
 - **Lists of any length go in a `ListView`,** which makes the rows on screen. The standard ComboBox makes them all;
-  our `Picker` (`controls.slint`) takes rows with an id, a text and a quieter note, and answers with the id.
+  our `Picker` (`controls.slint`) takes rows with an id, a text and a quieter note, and answers with the id. A `blocked`
+  row is there to be read, and its note says why; `opened` fires before the list shows, for rows that load late.
 - **Give Slint a new list only when it changed** (`changed` in `app.rs`): a new model makes every row again and takes
   the keyboard away from the one that has it. The same goes for a text field while the player types in it.
 - **A label beside a control says `accessible-role: none` on the `Text` itself.** Set in a component that inherits
   `Text`, it is lost, and a screen reader, and our tests, find the label in the control's place.
+- **A page that can grow taller than the window sits in a `ScrollView`, with a layout around it.** Without the layout the
+  scroll area doesn't learn the height, and nothing scrolls.
 
 The Accounts screen is brief 35's.
 

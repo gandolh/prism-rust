@@ -51,6 +51,7 @@ macro_rules! commands {
 commands! {
     Paths => paths,
     Versions => versions,
+    Loaders => loaders,
     Install => install,
     Java => java,
     Installation => installation,

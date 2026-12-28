@@ -4,14 +4,19 @@ use std::error::Error as _;
 use std::path::Path;
 
 use prism_rust_core::error::Error;
-use prism_rust_core::installation::Unusable;
+use prism_rust_core::installation::{Installation, Unusable};
 use prism_rust_core::launch::crash::Reason;
+use prism_rust_core::loader::LoaderVersion;
 use prism_rust_core::task::{Progress, Stage};
 use tokio::task::JoinError;
 
 pub const NAME: &str = "Prism Rust";
 pub const LOADING_VERSIONS: &str = "Loading versions...";
 pub const NO_VERSIONS: &str = "No versions";
+/// The choice of a game without a mod loader.
+pub const NO_LOADER: &str = "None";
+/// Beside a loader in its picker, which can't be picked then.
+pub const NOT_FOR_THIS_VERSION: &str = "not for this version";
 pub const LOADING: &str = "Loading...";
 pub const NO_INSTALLATIONS: &str = "No installations yet.";
 pub const NOTHING_TO_PLAY: &str = "No installations";
@@ -105,9 +110,30 @@ pub fn size(megabytes: u32) -> String {
     }
 }
 
-pub fn about_installation(version: &str, memory_mb: Option<u32>) -> String {
-    let memory = memory_mb.map_or("default memory".to_owned(), size);
-    format!("Version {version}, {memory}")
+pub fn about_installation(installation: &Installation) -> String {
+    let memory = installation
+        .memory_mb
+        .map_or("default memory".to_owned(), size);
+    format!("Version {}, {memory}", what_it_plays(installation))
+}
+
+/// "1.21.1, Fabric 0.16.10", or the version of the game alone.
+pub fn what_it_plays(installation: &Installation) -> String {
+    let game = installation.minecraft();
+    match installation.loader() {
+        Some((kind, version)) => format!("{game}, {} {version}", kind.name()),
+        None => game.to_owned(),
+    }
+}
+
+/// Beside a loader's version in its picker.
+pub fn about_loader_version(version: &LoaderVersion, is_recommended: bool) -> &'static str {
+    match (is_recommended, version.is_beta()) {
+        (true, true) => "recommended, beta",
+        (true, false) => "recommended",
+        (false, true) => "beta",
+        (false, false) => "",
+    }
 }
 
 /// Why an installation can't be played, and what is left to do with it.
@@ -241,14 +267,6 @@ mod tests {
         assert_eq!(
             [64, 3000, 1025].map(size),
             ["64 MB", "3,000 MB", "1,025 MB"]
-        );
-        assert_eq!(
-            about_installation("1.20.1", Some(3072)),
-            "Version 1.20.1, 3 GB"
-        );
-        assert_eq!(
-            about_installation("26.4.1", None),
-            "Version 26.4.1, default memory"
         );
     }
 

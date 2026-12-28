@@ -1,0 +1,7 @@
+format_version = 1
+name = "Old world"
+memory_mb = 3072
+
+[[components]]
+uid = "net.minecraft"
+version = "1.20.1"

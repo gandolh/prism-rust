@@ -249,3 +249,13 @@ now 5.19.1 has it too, and the published crate takes it. The lock changed by thr
 is the same as before. On Linux the app reads the desktop's settings again: the cursor's blink and the double-click time, and
 the accent colour in the line under a focused text field. It stays dark on a light desktop, because its style fixes that when
 it is compiled. The decision in [decisions.md](wiki/decisions.md) has a line that says it was undone. Next: brief 35.
+
+## [2026-12-28] done | Brief 16: Fabric and Quilt
+
+An installation can have a mod loader. The form offers Fabric and Quilt with their versions, and says when one has none for
+the picked Minecraft version; the dev CLI has `loaders` and `installation create --loader`. On Play the loader's profile is
+fetched once, every library gets a hash or the install stops, and the profile merges onto the game; after that a start
+needs no network. Fabric on 1.21.1 and Quilt on 1.20.1 reached the title screen on Linux, on a virtual display; neither has been
+started on Windows. The Fabric and Quilt parts of [mod-loaders.md](wiki/mod-loaders.md) are checked against the live servers and
+corrected: Fabric marks a single version stable, and Quilt lists one for 26.4.1 that it doesn't have. The Forge pages and the mod
+pages still wait for their check. `loader/mod.rs` holds what later loader and mod briefs ask. Next: brief 35.

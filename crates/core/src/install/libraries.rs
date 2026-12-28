@@ -9,7 +9,8 @@ use crate::error::{Error, ErrorKind};
 use crate::meta::rules::RuleContext;
 use crate::meta::version::{Library, RemoteFile, Version};
 use crate::net::Url;
-use crate::net::download::Hash;
+use crate::net::download::{DownloadItem, Hash};
+use crate::paths::DataPaths;
 use crate::platform::Arch;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,8 +120,23 @@ fn from_listing(
     })
 }
 
+/// The downloads of a loader's own libraries, whatever the computer.
+pub(crate) fn items_of(profile: &Version, paths: &DataPaths) -> Result<Vec<DownloadItem>, Error> {
+    let folder = paths.libraries();
+    let mut items = Vec::with_capacity(profile.libraries.len());
+    for library in &profile.libraries {
+        if let Some(file) = artifact(library)?
+            && let Some(url) = file.url
+        {
+            let item = DownloadItem::new(vec![url], folder.join(relative(&file.path)?));
+            items.push(item.size(file.size).hash(file.sha1));
+        }
+    }
+    Ok(items)
+}
+
 /// A file a loader's profile names by its Maven coordinates alone.
-fn from_name(library: &Library, classifier: Option<&str>) -> Result<LibraryFile, Error> {
+pub(crate) fn from_name(library: &Library, classifier: Option<&str>) -> Result<LibraryFile, Error> {
     let path = maven_path(&library.name, classifier)?;
     relative(&path)?;
     let mut base = match &library.url {
@@ -136,8 +152,9 @@ fn from_name(library: &Library, classifier: Option<&str>) -> Result<LibraryFile,
     Ok(LibraryFile {
         path,
         url: Some(url),
-        sha1: None,
-        size: None,
+        // Of the plain jar.
+        sha1: library.sha1.filter(|_| classifier.is_none()),
+        size: library.size.filter(|_| classifier.is_none()),
     })
 }
 

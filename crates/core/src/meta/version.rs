@@ -84,6 +84,10 @@ pub struct Library {
     /// The Maven repository that has it, in a loader's file.
     #[serde(default, deserialize_with = "url_or_empty")]
     pub url: Option<Url>,
+    /// Of the jar in that repository.
+    #[serde(default, deserialize_with = "some_sha1")]
+    pub sha1: Option<Hash>,
+    pub size: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]

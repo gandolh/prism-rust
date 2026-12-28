@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorKind};
+use crate::loader::LoaderKind;
 use crate::settings::{FileProblem, take, take_format_version};
 
 /// Prism's uid for the game itself.
@@ -75,6 +76,39 @@ impl Installation {
         if let Some(game) = parts.find(|part| part.uid == MINECRAFT) {
             version.clone_into(&mut game.version);
         }
+    }
+
+    /// The mod loader on top of the game, with its version.
+    pub fn loader(&self) -> Option<(LoaderKind, &str)> {
+        let mut parts = self.components.iter();
+        parts.find_map(|part| Some((LoaderKind::from_uid(&part.uid)?, &*part.version)))
+    }
+
+    /// There is one at most, right after the game. Every other part stays.
+    pub fn set_loader(&mut self, loader: Option<(LoaderKind, &str)>) {
+        let mut own = None;
+        self.components.retain(|part| {
+            let kind = LoaderKind::from_uid(&part.uid);
+            if kind.is_some() && kind == loader.map(|(kind, _)| kind) {
+                own = Some(part.clone());
+            }
+            kind.is_none()
+        });
+        let Some((kind, version)) = loader else {
+            return;
+        };
+        let extra = own.map(|part| part.extra).unwrap_or_default();
+        let game = self
+            .components
+            .iter()
+            .position(|part| part.uid == MINECRAFT);
+        let part = Component {
+            uid: kind.uid().to_owned(),
+            version: version.to_owned(),
+            extra,
+        };
+        self.components
+            .insert(game.map_or(0, |game| game + 1), part);
     }
 
     /// Without a name, or without its components, the file is damaged: one cut short looks like that.

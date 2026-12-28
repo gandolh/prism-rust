@@ -140,6 +140,7 @@ mod whole_start {
     use prism_rust_core::launch::{
         LaunchProfile, PlayRequest, Source, is_running, play, play_with_accounts,
     };
+    use prism_rust_core::loader::LoaderKind;
     use prism_rust_core::net::client::{Client, ClientOptions};
     use prism_rust_core::net::download::Hash;
     use prism_rust_core::paths::DataPaths;
@@ -393,6 +394,154 @@ echo "<log4j:Event level=\"INFO\" thread=\"main\"><log4j:Message><![CDATA[UUID o
         );
         store.delete(&made.id).await.unwrap();
         assert!(!store.folder(&made.id).exists());
+    }
+
+    /// A folder with installations and nothing downloaded, and what a start of one needs.
+    struct Installed {
+        folder: tempfile::TempDir,
+        paths: DataPaths,
+        client: Client,
+        store: InstallationStore,
+    }
+
+    impl Installed {
+        fn new(server: &MockServer) -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let paths = DataPaths::current(Some(folder.path().join("data"))).unwrap();
+            paths.ensure().unwrap();
+            let endpoints = Endpoints::mock(&server.uri()).unwrap();
+            let options = ClientOptions::default();
+            Self {
+                store: InstallationStore::new(&paths),
+                client: Client::new(endpoints, &user_agent(None), options).unwrap(),
+                paths,
+                folder,
+            }
+        }
+
+        /// Starts it, waits for its end and says what Java was given.
+        async fn arguments_of(&self, id: &str) -> Vec<String> {
+            let steve = LaunchProfile::Offline {
+                name: "Steve".to_owned(),
+            };
+            let settings = Settings {
+                default_memory_mb: Some(700),
+                ..Settings::default()
+            };
+            let installation = self.store.get(id).await.unwrap();
+            let request =
+                PlayRequest::from_installation(installation, &self.store, &settings, steve);
+            let job = play(request, &self.paths, &self.client, &Handle::current());
+            let game = job.wait().await.unwrap();
+            assert_eq!(game.wait().await.reason, Reason::Normal);
+            let given = read(self.store.game_folder(id).join("args.txt"));
+            given.lines().map(str::to_owned).collect()
+        }
+
+        fn shown(&self, path: &str) -> String {
+            self.folder
+                .path()
+                .join("data")
+                .join(path)
+                .display()
+                .to_string()
+        }
+    }
+
+    /// The whole merge at once: a profile that lost to the game's file would start the game without
+    /// its loader, and nothing would say so.
+    #[tokio::test]
+    async fn an_installation_with_fabric_starts_the_loader() {
+        let natives_jar = jar_with("liblwjgl.so").unwrap();
+        let server = mojang(&natives_jar, JAVA).await;
+        let maven = "maven.fabricmc.net";
+        let loader = "net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar";
+        let served = serve(&server, maven, loader, b"the loader").await;
+        let sha1 = served["sha1"].as_str().unwrap().as_bytes();
+        serve(&server, maven, &format!("{loader}.sha1"), sha1).await;
+        let newer = serve(&server, maven, "a/a/2/a-2.jar", b"a newer library").await;
+        let repository = "https://maven.fabricmc.net/";
+        let profile = json!({
+            "id": "fabric-loader-0.20.1-26.9",
+            "inheritsFrom": "26.9",
+            "type": "release",
+            "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+            "arguments": {"game": [], "jvm": ["-DFabricMcEmu= net.minecraft.client.main.Main "]},
+            "libraries": [
+                {"name": "a:a:2", "url": repository, "sha1": newer["sha1"], "size": newer["size"]},
+                {"name": "net.fabricmc:fabric-loader:0.20.1", "url": repository}
+            ]
+        });
+        let at = "v2/versions/loader/26.9/0.20.1/profile/json";
+        serve_json(&server, "meta.fabricmc.net", at, &profile).await;
+
+        let installed = Installed::new(&server);
+        let loader = Some((LoaderKind::Fabric, "0.20.1"));
+        let made = installed
+            .store
+            .create_with_loader("Mods", "26.9", loader, None);
+        let id = made.await.unwrap().id;
+        let game_dir = format!("installations/{id}/minecraft");
+        let classpath = [
+            "libraries/a/a/2/a-2.jar",
+            "libraries/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar",
+            "versions/26.9/26.9.jar",
+        ];
+        let wanted = [
+            &*format!("-Dnatives={}/natives", installed.shown(&game_dir)),
+            "-cp",
+            &classpath.map(|jar| installed.shown(jar)).join(":"),
+            "-DFabricMcEmu= net.minecraft.client.main.Main ",
+            "-Xmx700M",
+            "net.fabricmc.loader.impl.launch.knot.KnotClient",
+            "--username",
+            "Steve",
+            "--gameDir",
+            &installed.shown(&game_dir),
+        ];
+        assert_eq!(installed.arguments_of(&id).await, wanted);
+
+        // Nothing but Mojang's list is asked for again.
+        server.reset().await;
+        assert_eq!(installed.arguments_of(&id).await, wanted);
+        let asked = server.received_requests().await.unwrap();
+        let asked: Vec<_> = asked.iter().map(|one| one.url.path()).collect();
+        assert!(
+            !asked.iter().any(|path| path.contains("fabric")),
+            "{asked:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_installation_from_before_loaders_plays_as_it_did() {
+        let natives_jar = jar_with("liblwjgl.so").unwrap();
+        let server = mojang(&natives_jar, JAVA).await;
+        let installed = Installed::new(&server);
+        let old = include_str!("fixtures/installations/before-loaders.toml");
+        let old = old.replace("1.20.1", "26.9");
+        let file = installed.store.folder("0000000a").join("installation.toml");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, &old).unwrap();
+
+        let game_dir = installed.shown("installations/0000000a/minecraft");
+        let classpath = ["libraries/a.jar", "versions/26.9/26.9.jar"];
+        assert_eq!(
+            installed.arguments_of("0000000a").await,
+            [
+                &*format!("-Dnatives={game_dir}/natives"),
+                "-cp",
+                &classpath.map(|jar| installed.shown(jar)).join(":"),
+                "-Xmx3072M",
+                "net.minecraft.Main",
+                "--username",
+                "Steve",
+                "--gameDir",
+                &game_dir,
+            ]
+        );
+        assert_eq!(read(&file), old);
+        let folders = fs::read_dir(installed.paths.versions()).unwrap();
+        assert_eq!(folders.count(), 1);
     }
 
     /// The stand-in's player, whose Minecraft token is too old to play with.

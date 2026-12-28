@@ -67,6 +67,10 @@ pub enum Conditional {
     NotModified,
 }
 
+/// What a refusal stands for, given its status and its body, at a service that says something with one.
+/// `None` for one that is only a refusal.
+pub(crate) type Instead = fn(StatusCode, &[u8]) -> Option<Vec<u8>>;
+
 /// Why one try of a request failed, and whether another one may work.
 #[derive(Debug)]
 pub(crate) enum Refusal {
@@ -159,6 +163,18 @@ impl Client {
         etag: Option<&str>,
         last_modified: Option<&str>,
     ) -> Result<Conditional, Error> {
+        self.get_conditional_or(url, etag, last_modified, |_, _| None)
+            .await
+    }
+
+    /// [`Client::get_conditional`], where a refusal may be an answer.
+    pub(crate) async fn get_conditional_or(
+        &self,
+        url: &Url,
+        etag: Option<&str>,
+        last_modified: Option<&str>,
+        instead: Instead,
+    ) -> Result<Conditional, Error> {
         let mut conditions = HeaderMap::new();
         for (name, value) in [(IF_NONE_MATCH, etag), (IF_MODIFIED_SINCE, last_modified)] {
             if let Some(value) = value.and_then(|value| HeaderValue::from_str(value).ok()) {
@@ -180,7 +196,17 @@ impl Client {
                 tracing::debug!("{url} hasn't changed (304)");
                 return Ok(Conditional::NotModified);
             }
-            let response = success(response)?;
+            let status = response.status();
+            if !status.is_success() {
+                let refused = answered(&response);
+                let body = read_body(response).await.unwrap_or_default();
+                let bytes = instead(status, &body).ok_or(Refusal::Final(refused))?;
+                return Ok(Conditional::Fresh {
+                    bytes,
+                    etag: None,
+                    last_modified: None,
+                });
+            }
             let header = |name: HeaderName| {
                 let value = response.headers().get(name)?;
                 value.to_str().ok().map(str::to_owned)

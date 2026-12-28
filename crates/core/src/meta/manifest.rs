@@ -171,7 +171,7 @@ impl fmt::Display for VersionType {
 
 /// Whether a version's files can go in a folder with this name, inside the versions folder and
 /// nowhere else.
-pub(super) fn is_storable(id: &str) -> bool {
+pub(crate) fn is_storable(id: &str) -> bool {
     !matches!(id, "" | "." | "..")
         && !id.contains(|c: char| matches!(c, '/' | '\\' | ':') || c.is_control())
 }

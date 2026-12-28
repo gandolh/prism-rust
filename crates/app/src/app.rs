@@ -16,6 +16,7 @@ use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::memory::total_memory_mb;
 use prism_rust_core::installation::{Entry, Installation, InstallationStore};
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play};
+use prism_rust_core::loader::{self, LoaderKind};
 use prism_rust_core::meta::manifest::VersionManifest;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
@@ -128,12 +129,14 @@ enum Change {
     Create {
         name: String,
         version: String,
+        loader: Option<(LoaderKind, String)>,
         memory_mb: Option<u32>,
     },
     Update {
         id: String,
         name: String,
         version: String,
+        loader: Option<(LoaderKind, String)>,
         memory_mb: Option<u32>,
     },
     Delete(String),
@@ -147,17 +150,24 @@ impl Change {
             Self::Create {
                 name,
                 version,
+                loader,
                 memory_mb,
-            } => return Ok(Some(store.create(&name, &version, memory_mb).await?.id)),
+            } => {
+                let loader = named(loader.as_ref());
+                let made = store.create_with_loader(&name, &version, loader, memory_mb);
+                return Ok(Some(made.await?.id));
+            }
             Self::Update {
                 id,
                 name,
                 version,
+                loader,
                 memory_mb,
             } => {
                 let change = move |installation: &mut Installation| {
                     installation.name = name;
                     installation.set_minecraft(&version);
+                    installation.set_loader(named(loader.as_ref()));
                     installation.memory_mb = memory_mb;
                 };
                 store.update(&id, change).await?;
@@ -166,6 +176,10 @@ impl Change {
         }
         Ok(None)
     }
+}
+
+fn named(loader: Option<&(LoaderKind, String)>) -> Option<(LoaderKind, &str)> {
+    loader.map(|(kind, version)| (*kind, &**version))
 }
 
 /// Hands every message to the app, for as long as the event loop runs.
@@ -347,6 +361,7 @@ impl App {
                 self.change_store(Change::Create {
                     name: format!("Minecraft {version}"),
                     version,
+                    loader: None,
                     memory_mb: None,
                 });
             }
@@ -387,21 +402,29 @@ impl App {
     fn carry_out_installations(&self, effect: installations::Effect) {
         match effect {
             installations::Effect::LoadVersions => self.load_versions(),
+            installations::Effect::LoadLoaders { kinds, game } => {
+                for kind in kinds {
+                    self.load_loader(kind, game.clone());
+                }
+            }
             installations::Effect::Save {
                 id,
                 name,
                 version,
+                loader,
                 memory_mb,
             } => self.change_store(match id {
                 None => Change::Create {
                     name,
                     version,
+                    loader,
                     memory_mb,
                 },
                 Some(id) => Change::Update {
                     id,
                     name,
                     version,
+                    loader,
                     memory_mb,
                 },
             }),
@@ -472,6 +495,22 @@ impl App {
                 Failure::new(&err, &newest_log(&paths.logs()))
             });
             let _ = messages.send(Message::Versions(listed));
+        });
+    }
+
+    fn load_loader(&self, kind: LoaderKind, game: String) {
+        let client = self.client();
+        let paths = self.paths.clone();
+        let messages = self.messages.clone();
+        self.runtime.spawn(async move {
+            let load = async { loader::versions(kind, &game, &client.await?, &paths).await };
+            let listed = load.await.map_err(|err| {
+                let error = &err as &dyn std::error::Error;
+                tracing::warn!(error, "no versions of {}", kind.name());
+                Failure::new(&err, &newest_log(&paths.logs()))
+            });
+            let event = installations::Event::LoaderVersions { kind, game, listed };
+            let _ = messages.send(Message::Installations(event));
         });
     }
 
@@ -663,6 +702,14 @@ impl App {
         let to = sender();
         view.on_show_snapshots(move |on| to(Event::ShowSnapshots(on)));
         let to = sender();
+        view.on_open_loaders(move || to(Event::OpenLoaders));
+        let to = sender();
+        view.on_pick_loader(move |uid| to(Event::PickLoader(uid.into())));
+        let to = sender();
+        view.on_pick_loader_version(move |version| to(Event::PickLoaderVersion(version.into())));
+        let to = sender();
+        view.on_retry_loader(move || to(Event::RetryLoader));
+        let to = sender();
         view.on_pick_memory(move |id| to(Event::PickMemory(id.into())));
         let to = sender();
         view.on_retry(move || to(Event::Retry));
@@ -746,6 +793,27 @@ impl App {
         view.set_snapshots(form.snapshots());
         view.set_version_warning(form.version_warning().into());
         view.set_list_problem(form.list_problem().into());
+        let loaders = form.loaders();
+        let chosen = loaders.iter().position(|row| row.id == form.loader());
+        if let Some(rows) = changed(&view.get_loaders(), loaders.into_iter().map(Choice::from)) {
+            view.set_loaders(rows);
+        }
+        view.set_loader_chosen(place(chosen));
+        view.set_loader_text(form.loader_text().into());
+        view.set_has_loader(!form.loader().is_empty());
+        let versions = form.loader_versions();
+        let chosen = versions
+            .iter()
+            .position(|row| row.id == form.loader_version());
+        view.set_can_pick_loader_version(!versions.is_empty());
+        let versions = versions.into_iter().map(Choice::from);
+        if let Some(rows) = changed(&view.get_loader_versions(), versions) {
+            view.set_loader_versions(rows);
+        }
+        view.set_loader_version_chosen(place(chosen));
+        view.set_loader_version_text(form.loader_version_text().into());
+        view.set_loader_problem(form.loader_problem().into());
+        view.set_can_retry_loader(form.can_retry_loader());
         let memory = form.memory();
         view.set_memory_text(memory.choices[memory.chosen].text.clone().into());
         view.set_memory_chosen(place(Some(memory.chosen)));
@@ -809,6 +877,7 @@ impl From<screens::Choice> for Choice {
             id: choice.id.into(),
             text: choice.text.into(),
             note: choice.note.into(),
+            blocked: choice.blocked,
         }
     }
 }

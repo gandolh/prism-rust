@@ -1,4 +1,4 @@
-import { LineEdit, ListView } from "std-widgets.slint";
+import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
 import { Look } from "look.slint";
 import { Choice, Picker, TextButton, Toggle, Trouble } from "controls.slint";
 
@@ -33,6 +33,17 @@ export global InstallationsView {
     in property <bool> snapshots;
     in property <string> version-warning;
     in property <string> list-problem;
+    in property <[Choice]> loaders;
+    in property <int> loader-chosen;
+    in property <string> loader-text;
+    // Whether one is picked, which is then of some version.
+    in property <bool> has-loader;
+    in property <[Choice]> loader-versions;
+    in property <int> loader-version-chosen: -1;
+    in property <string> loader-version-text;
+    in property <bool> can-pick-loader-version;
+    in property <string> loader-problem;
+    in property <bool> can-retry-loader;
     in property <string> memory-text;
     in property <[Choice]> memories;
     in property <int> memory-chosen;
@@ -49,6 +60,10 @@ export global InstallationsView {
     callback rename(string);
     callback pick-version(string);
     callback show-snapshots(bool);
+    callback open-loaders();
+    callback pick-loader(string);
+    callback pick-loader-version(string);
+    callback retry-loader();
     callback pick-memory(string);
     callback retry();
     callback save();
@@ -293,6 +308,81 @@ component Form inherits VerticalLayout {
     VerticalLayout {
         spacing: 6px;
 
+        HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+
+            VerticalLayout {
+                width: (parent.width - 12px) / 2;
+                spacing: 6px;
+
+                Text {
+                    text: "Loader";
+                    font-size: 13px;
+                    color: Look.quiet;
+                    accessible-role: none;
+                }
+
+                Picker {
+                    label: "Loader";
+                    down: true;
+                    text: InstallationsView.loader-text;
+                    choices: InstallationsView.loaders;
+                    chosen: InstallationsView.loader-chosen;
+                    enabled: InstallationsView.can-pick-version;
+                    opened => {
+                        InstallationsView.open-loaders();
+                    }
+                    picked(loader) => {
+                        InstallationsView.pick-loader(loader);
+                    }
+                }
+            }
+
+            if InstallationsView.has-loader: VerticalLayout {
+                width: (parent.width - 12px) / 2;
+                spacing: 6px;
+
+                Text {
+                    text: "Loader version";
+                    font-size: 13px;
+                    color: Look.quiet;
+                    accessible-role: none;
+                }
+
+                // Upwards, as Memory's.
+                Picker {
+                    label: "Loader version";
+                    text: InstallationsView.loader-version-text;
+                    choices: InstallationsView.loader-versions;
+                    chosen: InstallationsView.loader-version-chosen;
+                    enabled: InstallationsView.can-pick-loader-version;
+                    picked(version) => {
+                        InstallationsView.pick-loader-version(version);
+                    }
+                }
+            }
+        }
+
+        if InstallationsView.loader-problem != "": Warning {
+            text: InstallationsView.loader-problem;
+        }
+
+        if InstallationsView.can-retry-loader: HorizontalLayout {
+            alignment: start;
+
+            TextButton {
+                text: "Retry";
+                clicked => {
+                    InstallationsView.retry-loader();
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
         Text {
             text: "Memory";
             font-size: 13px;
@@ -411,10 +501,19 @@ export component InstallationsPage {
         height: 100%;
     }
 
-    if InstallationsView.form-open: Form {
-        x: 0;
-        y: 0;
-        width: min(544px, root.width);
+    // With every warning at once it is taller than a small window.
+    if InstallationsView.form-open: ScrollView {
+        width: 100%;
+        height: 100%;
+
+        // A layout tells the scroll area how tall it is.
+        HorizontalLayout {
+            alignment: start;
+
+            Form {
+                width: min(544px, root.width);
+            }
+        }
     }
 
     if InstallationsView.question != "": Question {

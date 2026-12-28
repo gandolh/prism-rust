@@ -743,6 +743,226 @@ fn settings_of_a_newer_version_say_that_they_arent_saved() {
     );
 }
 
+const FABRIC_LIST: &str =
+    include_str!("../../../core/tests/fixtures/loader/fabric/versions-26.4.1.json");
+const QUILT_LIST: &str =
+    include_str!("../../../core/tests/fixtures/loader/quilt/versions-26.4.1.json");
+
+impl Desk {
+    /// What the two loaders' servers say about a version of the game.
+    fn serve_loaders(&self, game: &str, fabric: (u16, &str), quilt: (u16, &str)) {
+        for (server, (status, body)) in [
+            ("meta.fabricmc.net/v2", fabric),
+            ("meta.quiltmc.org/v3", quilt),
+        ] {
+            let list = Mock::given(path(format!("/{server}/versions/loader/{game}")))
+                .respond_with(ResponseTemplate::new(status).set_body_string(body));
+            self.runtime.block_on(list.mount(&self.server));
+        }
+    }
+
+    fn wait_for_loaders(&mut self) {
+        let is_loading = |app: &App| {
+            let screen = app.installations.borrow();
+            let form = screen.form().unwrap();
+            let loads = form
+                .loaders()
+                .iter()
+                .any(|row| row.note == messages::LOADING);
+            loads || form.loader_version_text() == messages::LOADING_VERSIONS
+        };
+        self.wait_until(|app| !is_loading(app));
+    }
+}
+
+#[test]
+fn an_installation_is_made_with_a_loader() {
+    let mut desk = Desk::ready();
+    desk.serve_loaders("26.4.1", (200, FABRIC_LIST), (200, QUILT_LIST));
+    desk.click("Installations");
+    desk.do_click("New installation");
+    desk.do_click("Loader");
+    desk.screen.picture("form-loaders-loading");
+    let rows = [
+        ("None".into(), true),
+        ("Fabric".into(), false),
+        ("Quilt".into(), false),
+    ];
+    assert_eq!(desk.rows(), rows);
+    desk.wait_for_loaders();
+    desk.screen.picture("form-loaders");
+    // The answer came into the open list, and the keyboard is still in it.
+    desk.press(Key::DownArrow);
+    desk.press(Key::Return);
+    desk.catch_up();
+    assert_eq!(desk.form(|form| form.get_loader_text()), "Fabric");
+    assert_eq!(desk.form(|form| form.get_loader_version_text()), "0.20.1");
+    desk.screen.picture("form-fabric");
+
+    desk.do_click("Loader version");
+    desk.screen.picture("form-fabric-versions");
+    let rows = desk.rows();
+    assert_eq!(rows[0], ("0.20.1".into(), true));
+    assert_eq!(rows[1], ("0.20.0".into(), false));
+    desk.press(Key::DownArrow);
+    desk.press(Key::Return);
+    desk.catch_up();
+    assert_eq!(desk.form(|form| form.get_loader_version_text()), "0.20.0");
+
+    desk.click("Save");
+    desk.wait_until(|app| app.installations.borrow().rows().len() == 3);
+    desk.wait_until(|app| app.installations.borrow().form().is_none());
+    desk.screen.picture("installations-fabric");
+    let store = InstallationStore::new(&desk.app.paths);
+    let entries = desk.runtime.block_on(store.list()).unwrap();
+    let Entry::Ready(made) = &entries[0] else {
+        panic!("{entries:?}");
+    };
+    assert_eq!(
+        (made.minecraft(), made.loader()),
+        ("26.4.1", Some((LoaderKind::Fabric, "0.20.0")))
+    );
+    desk.click("Play");
+    assert_eq!(
+        desk.view(|view| view.get_version()),
+        "26.4.1, Fabric 0.20.0"
+    );
+    desk.click("Installation");
+    desk.screen.picture("play-fabric");
+}
+
+#[test]
+fn a_loader_without_a_version_for_the_game_cant_be_picked() {
+    let mut desk = Desk::ready();
+    let quilt = r#"{"code": "not_found"}"#;
+    desk.serve_loaders("1.12.2", (400, "[]"), (404, quilt));
+    desk.click("Installations");
+    desk.do_click("New installation");
+    let old = installations::Event::PickVersion("1.12.2".to_owned());
+    desk.app.receive(Message::Installations(old));
+    desk.do_click("Loader");
+    desk.wait_for_loaders();
+    desk.screen.picture("form-no-loaders");
+    desk.press(Key::DownArrow);
+    desk.press(Key::Return);
+    let row = desk.control_of("Quilt", AccessibleRole::ListItem);
+    row.invoke_accessible_default_action();
+    desk.catch_up();
+    assert_eq!(desk.form(|form| form.get_loader_text()), "None");
+    assert_eq!(row.accessible_enabled(), Some(false));
+    assert_eq!(
+        row.accessible_description().unwrap(),
+        "not for this version"
+    );
+}
+
+#[test]
+fn a_loaders_server_out_of_reach_is_told_in_the_form() {
+    let fabric = [("00000001", "Mods", "26.4.1 with Fabric 0.16.10")];
+    let mut desk = Desk::ready_with(1280, 720, &fabric);
+    desk.click("Installations");
+    desk.screen.picture("installations-with-loader");
+    desk.do_click("Edit");
+    let is_there = |app: &App| {
+        let screen = app.installations.borrow();
+        screen.form().unwrap().can_retry_loader()
+    };
+    desk.wait_until(is_there);
+    desk.screen.picture("form-loader-unreachable");
+    let problem = desk.form(|form| form.get_loader_problem());
+    assert!(
+        problem.starts_with("Can't reach Fabric's server"),
+        "{problem}"
+    );
+    assert_eq!(desk.form(|form| form.get_loader_version_text()), "0.16.10");
+    assert!(desk.form(|form| form.get_can_save()));
+
+    desk.serve_loaders("26.4.1", (200, FABRIC_LIST), (200, QUILT_LIST));
+    desk.do_click("Retry");
+    desk.wait_until(|app| {
+        !app.installations
+            .borrow()
+            .form()
+            .unwrap()
+            .loader_versions()
+            .is_empty()
+    });
+    assert_eq!(desk.form(|form| form.get_loader_problem()), "");
+    assert_eq!(desk.form(|form| form.get_loader_version_text()), "0.16.10");
+}
+
+#[test]
+fn the_form_with_a_loader_fits_the_smallest_window() {
+    let fabric = [("00000001", "Mods", "26.4.1 with Fabric 0.16.10")];
+    let mut desk = Desk::ready_with(960, 600, &fabric);
+    desk.serve_loaders("1.12.2", (400, "[]"), (400, "[]"));
+    desk.serve_loaders("26.4.1", (200, FABRIC_LIST), (200, QUILT_LIST));
+    desk.click("Installations");
+    desk.do_click("Edit");
+    desk.wait_until(|app| {
+        !app.installations
+            .borrow()
+            .form()
+            .unwrap()
+            .loader_versions()
+            .is_empty()
+    });
+    desk.do_click("Loader version");
+    desk.screen.picture("form-small-loader-versions");
+    desk.press(Key::Escape);
+    for event in [
+        installations::Event::PickVersion("1.12.2".to_owned()),
+        installations::Event::PickMemory("7168".to_owned()),
+    ] {
+        desk.app.receive(Message::Installations(event));
+    }
+    let has_none = |app: &App| {
+        let screen = app.installations.borrow();
+        !screen.form().unwrap().loader_problem().is_empty()
+    };
+    desk.wait_until(has_none);
+    desk.screen.picture("form-small-no-loader");
+    let save = desk.control("Save");
+    assert!(save.absolute_position().y + save.size().height <= 600.0);
+}
+
+/// Every warning at once: Save is under the window's edge, and the wheel brings it back.
+#[test]
+fn a_form_taller_than_the_window_scrolls() {
+    let fabric = [("00000001", "Mods", "26.4.1 with Fabric 0.16.10")];
+    let mut desk = Desk::ready_with(960, 600, &fabric);
+    desk.click("Installations");
+    desk.do_click("Edit");
+    for event in [
+        installations::Event::PickVersion("1.16.5".to_owned()),
+        installations::Event::PickMemory("7168".to_owned()),
+    ] {
+        desk.app.receive(Message::Installations(event));
+    }
+    let is_there = |app: &App| {
+        let screen = app.installations.borrow();
+        screen.form().unwrap().can_retry_loader()
+    };
+    desk.wait_until(is_there);
+    desk.screen.picture("form-small-tall");
+    // A control that is scrolled out of sight isn't found.
+    let has_save = |desk: &Desk| {
+        let window = desk.app.window.borrow();
+        let window = window.as_ref().unwrap();
+        ElementHandle::find_by_accessible_label(window, "Save").count() > 0
+    };
+    assert!(!has_save(&desk));
+    let window = desk.screen.windows.borrow().last().cloned().unwrap();
+    window.dispatch_event(WindowEvent::PointerScrolled {
+        position: LogicalPosition::new(700.0, 300.0),
+        delta_x: 0.0,
+        delta_y: -400.0,
+    });
+    desk.screen.picture("form-small-scrolled");
+    let save = desk.control("Save");
+    assert!(save.absolute_position().y + save.size().height <= 600.0);
+}
+
 #[test]
 fn the_form_fits_the_smallest_window() {
     let mut desk = Desk::ready_with(960, 600, &TWO);

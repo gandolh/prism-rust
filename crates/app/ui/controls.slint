@@ -210,6 +210,8 @@ export struct Choice {
     text: string,
     // Beside the text, quieter.
     note: string,
+    // There to be read: the note says why it can't be picked.
+    blocked: bool,
 }
 
 // What went wrong, and under it what a player copies: a path, or the details of an error.
@@ -251,6 +253,9 @@ export component Picker {
     in property <bool> enabled: true;
     // Whether the list opens under it.
     in property <bool> down;
+    // For rows with a long note, which would leave a narrow list no room for the text.
+    in property <length> list-width: root.width;
+    callback opened();
     callback picked(string);
 
     private property <length> row-height: 34px;
@@ -260,7 +265,15 @@ export component Picker {
     function open() {
         if root.enabled && root.choices.length > 0 {
             root.marked = max(0, root.chosen);
+            root.opened();
             list.show();
+        }
+    }
+
+    function pick(index: int) {
+        if !root.choices[index].blocked {
+            root.picked(root.choices[index].id);
+            list.close();
         }
     }
 
@@ -341,7 +354,7 @@ export component Picker {
     list := PopupWindow {
         x: 0;
         y: root.down ? root.height + 6px : -self.height - 6px;
-        width: root.width;
+        width: root.list-width;
         height: root.shown * root.row-height + 8px;
         close-policy: close-on-click-outside;
         forward-focus: list-keys;
@@ -349,8 +362,7 @@ export component Picker {
         list-keys := FocusScope {
             key-pressed(event) => {
                 if event.text == Key.Return || event.text == " " {
-                    root.picked(root.choices[root.marked].id);
-                    list.close();
+                    root.pick(root.marked);
                     return accept;
                 }
                 if event.text == Key.Escape {
@@ -396,6 +408,8 @@ export component Picker {
                         background: index == root.chosen ? Look.accent : index == root.marked || row-area.has-hover ? Look.line : transparent;
                         accessible-role: list-item;
                         accessible-label: choice.text;
+                        accessible-description: choice.note;
+                        accessible-enabled: !choice.blocked;
                         accessible-item-selected: index == root.chosen;
                         accessible-action-default => {
                             row-area.clicked();
@@ -410,7 +424,7 @@ export component Picker {
                                 horizontal-stretch: 1;
                                 text: choice.text;
                                 font-size: 14px;
-                                color: index == root.chosen ? Look.on-accent : Look.text;
+                                color: index == root.chosen ? Look.on-accent : choice.blocked ? Look.quiet : Look.text;
                                 vertical-alignment: center;
                                 overflow: elide;
                                 accessible-role: none;
@@ -427,8 +441,7 @@ export component Picker {
 
                         row-area := TouchArea {
                             clicked => {
-                                root.picked(choice.id);
-                                list.close();
+                                root.pick(index);
                             }
                         }
                     }

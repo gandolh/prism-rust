@@ -1,6 +1,6 @@
 ---
-summary: How the launcher installs Fabric, Quilt, Forge and NeoForge for clients and local servers, which versions to support and why, and how a loader profile merges onto the vanilla version. Fabric and Quilt are covered in full here; modern Forge/NeoForge and legacy Forge have their own linked pages. Read before any brief that adds a loader, lists loader versions, launches a modded installation or sets up a modded server.
-updated: 2026-12-21
+summary: How the launcher installs Fabric, Quilt, Forge and NeoForge for clients and local servers, which versions to support and why, and how a loader profile merges onto the vanilla version. Fabric and Quilt are covered in full here; modern Forge/NeoForge and legacy Forge have their own linked pages. What core does with Fabric and Quilt since brief 16 is here too. Read before any brief that adds a loader, lists loader versions, launches a modded installation or sets up a modded server.
+updated: 2026-12-28
 ---
 
 # Mod loaders
@@ -35,7 +35,7 @@ Base `https://meta.fabricmc.net/v2`. All endpoints are plain GETs, no key.
 |---|---|
 | `/versions/game` | `[{version, stable}]`, newest first (548 entries, newest `26.4.1`) |
 | `/versions/loader` | `[{separator, build, maven, version, stable}]` (newest stable `0.20.1`) |
-| `/versions/loader/{game}` | `[{loader, intermediary, launcherMeta}]` newest first. For a game version with no loader (1.12.2), Fabric answers HTTP 400 with the body `[]` and Quilt HTTP 404 (`{"code":"not_found",...}`); both mean "no loader for this version" (checked 2026-12-21) |
+| `/versions/loader/{game}` | `[{loader, intermediary, launcherMeta}]` newest first. For a game version with no loader (1.12.2), Fabric answers HTTP 400 with the body `[]` and Quilt HTTP 404 (`{"code":"not_found",...}`); both mean "no loader for this version" (checked 2026-12-28). `stable` is `true` for one entry only, the newest finished version (`0.20.1`); the 254 others say `false`, finished or not. So the flag picks the default, and a `-` in the version tells a beta |
 | `/versions/loader/{game}/{loader}/profile/json` | client launcher profile |
 | `/versions/loader/{game}/{loader}/server/json` | server profile (`mainClass` `...knot.KnotServer`) |
 | `/versions/loader/{game}/{loader}/{installer}/server/jar` | executable server launcher jar |
@@ -61,8 +61,20 @@ Base `https://meta.quiltmc.org/v3`, same paths as Fabric for `/versions/game`, `
 - No `/server/jar` (404).
 - `/versions/loader/{game}` is not sorted (for 1.20.1 it starts `0.20.0-beta.9, 0.20.0-beta.7, 0.20.0-beta.8`) and has no `stable` flag. Sort by semver; treat pre-release suffixes (`-beta.N`) as unstable. `/versions/loader` (all versions) is newest first.
 - The `/versions/loader/{game}` entries carry `hashes` (sha1/sha256/sha512) and `file_size` for the loader jar only. Profile libraries carry no hash at all (each is only `{name, url}`): fetch `<url>.sha1` for every one (both the Fabric and the Quilt maven serve them; checked 2026-12-21).
+- A listed version can have no profile: `0.30.2` is on 26.4.1's list, and its `/profile/json` there answers 404 (2026-12-28), while `0.30.1` has one. It is the newest, so it is also the default until Quilt's server has it. An unknown version answers 404 too; Fabric answers 400.
 - Profile libraries add `org.quiltmc:hashed:<game>`, `quilt-json5`, `quilt-config` and Fabric's `intermediary`; repositories are both the Fabric and the Quilt maven.
 - The server JSON adds `launcherMainClass: org.quiltmc.loader.impl.launch.server.QuiltServerLauncher` next to `mainClass` (KnotServer).
+
+## What core does with the two
+
+`loader/fabric_like.rs` is both; the differences are the server, `v2` or `v3`, and the prefix of the profile's id.
+
+- **Lists** are kept at `meta/fabric-loader/<game>.json` and `meta/quilt-loader/<game>.json`, and used from there when the server can't be reached. They are big, about 600 KB from Fabric and 900 KB from Quilt, and neither server answered 304. So the app asks only when a player opens the loader picker or has picked a loader.
+- **The profile** is stored at `versions/<id>/<id>.json` with a `sha1` that core adds to each library the server gave no hash for, from the repository's `.sha1` file. After that an installation starts with no network. A library without a checksum stops the install, and so does a profile whose `inheritsFrom` is another version of the game.
+- **The client jar** stays the game's own, at `versions/<game>/<game>.jar`, for every loader and version of one. `${version_name}` is the profile's id.
+- **At each start** `loader::install` runs before the version is read: it checks what is there by size, and fetches what is missing.
+
+Seen on Linux on 2026-12-28, with `--offline`: Fabric 0.20.1 on 1.21.1 lists `- fabricloader 0.20.1` in the game's log, Quilt 0.30.2 on 1.20.1 has a table with `quilt_loader` in it, and both reach the title screen.
 
 ## Merging a loader profile onto vanilla
 
@@ -112,8 +124,8 @@ We do not copy this because: it needs a converted metadata feed, which we ruled 
 
 ## Sources
 
-- Fabric meta, fetched 2026-12-21: https://meta.fabricmc.net/v2/versions/game, `/v2/versions/loader/1.20.1`, `/v2/versions/loader/26.4.1/0.20.1/profile/json`, `/server/json`, `/server/jar`
-- Quilt meta, fetched 2026-12-21: https://meta.quiltmc.org/v3/versions, `/v3/versions/loader/1.20.1`, `/profile/json`, `/server/json`
+- Fabric meta, fetched 2026-12-21 and again 2026-12-28: https://meta.fabricmc.net/v2/versions/game, `/v2/versions/loader/1.20.1`, `/v2/versions/loader/26.4.1/0.20.1/profile/json`, `/server/json`, `/server/jar`
+- Quilt meta, fetched 2026-12-21 and again 2026-12-28: https://meta.quiltmc.org/v3/versions, `/v3/versions/loader/1.20.1`, `/profile/json`, `/server/json`
 - Fabric installer source (ServerLauncher.java): https://github.com/FabricMC/fabric-installer
 - Quilt installer source (InstallServer.java): https://github.com/QuiltMC/quilt-installer; server guide: https://quiltmc.org/en/install/server/
 - Mojang version manifest and Java runtime list: https://piston-meta.mojang.com/mc/game/version_manifest_v2.json, https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json

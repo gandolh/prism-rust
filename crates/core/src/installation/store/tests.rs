@@ -298,3 +298,72 @@ async fn delete_waits_for_another_program_to_close_a_file() {
     folder.store.delete("00000001").await.unwrap();
     assert_eq!(folder.folders().await, [""; 0]);
 }
+
+#[tokio::test]
+async fn a_loader_comes_right_after_the_game_and_there_is_one_at_most() {
+    let uids = |installation: &Installation| -> Vec<(String, String)> {
+        let parts = installation.components().iter();
+        parts
+            .map(|part| (part.uid.clone(), part.version.clone()))
+            .collect()
+    };
+    let part = |uid: &str, version: &str| (uid.to_owned(), version.to_owned());
+    let game = part("net.minecraft", "1.21.4");
+    let other = part("com.example.shaders", "2");
+    let folder = Folder::new();
+    let more = "\n[[components]]\nuid = \"com.example.shaders\"\nversion = \"2\"\n";
+    let text = SURVIVAL.replace(
+        "version = \"0.16.10\"",
+        "version = \"0.16.10\"\nhidden = true",
+    );
+    folder.write("1a2b3c4d/installation.toml", &format!("{text}{more}"));
+    let read = folder.store.get("1a2b3c4d").await.unwrap();
+    assert_eq!(read.loader(), Some((LoaderKind::Fabric, "0.16.10")));
+
+    let set = async |loader: Option<(LoaderKind, &'static str)>| {
+        let change = move |one: &mut Installation| one.set_loader(loader);
+        folder.store.update("1a2b3c4d", change).await.unwrap();
+        folder.store.get("1a2b3c4d").await.unwrap()
+    };
+    let newer = set(Some((LoaderKind::Fabric, "0.20.1"))).await;
+    let fabric = part("net.fabricmc.fabric-loader", "0.20.1");
+    assert_eq!(uids(&newer), [game.clone(), fabric, other.clone()]);
+    let on_disk = folder.read("1a2b3c4d");
+    let parts = on_disk["components"].as_array().unwrap();
+    assert_eq!(parts[0]["pinned"].as_bool(), Some(true));
+    assert_eq!(parts[1]["hidden"].as_bool(), Some(true));
+
+    let quilt = set(Some((LoaderKind::Quilt, "0.30.1"))).await;
+    assert_eq!(quilt.loader(), Some((LoaderKind::Quilt, "0.30.1")));
+    let new = part("org.quiltmc.quilt-loader", "0.30.1");
+    assert_eq!(uids(&quilt), [game.clone(), new, other.clone()]);
+    let parts = folder.read("1a2b3c4d")["components"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(parts[1].get("hidden"), None, "Fabric's, not Quilt's");
+
+    let plain = set(None).await;
+    assert_eq!((plain.loader(), uids(&plain)), (None, vec![game, other]));
+}
+
+#[tokio::test]
+async fn one_is_made_with_a_loader_and_an_old_file_has_none() {
+    let folder = Folder::new();
+    let loader = Some((LoaderKind::Quilt, "0.30.1"));
+    let made = folder
+        .store
+        .create_with_loader("Mods", "1.20.1", loader, None);
+    let made = made.await.unwrap();
+    assert_eq!(folder.store.get(&made.id).await.unwrap(), made);
+    assert_eq!((made.minecraft(), made.loader()), ("1.20.1", loader));
+
+    // As a version without loaders wrote it.
+    let old = include_str!("../../../tests/fixtures/installations/before-loaders.toml");
+    folder.write("0000000a/installation.toml", old);
+    let read = folder.store.get("0000000a").await.unwrap();
+    assert_eq!((read.minecraft(), read.loader()), ("1.20.1", None));
+    folder.store.update("0000000a", |_| ()).await.unwrap();
+    let written = fs::read_to_string(folder.store.folder("0000000a").join(FILE)).unwrap();
+    assert_eq!(written, old);
+}

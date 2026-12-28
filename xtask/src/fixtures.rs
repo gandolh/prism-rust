@@ -13,7 +13,7 @@ use prism_rust_core::meta::version::Version;
 use prism_rust_core::net::Url;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::net::download::Hash;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sha1::{Digest, Sha1};
 
 /// Pinned, so that recording again changes contents and never names.
@@ -39,6 +39,10 @@ const RUNTIMES: [(&str, &str); 3] = [
     ("linux", "jre-legacy"),
     ("windows-x64", "java-runtime-epsilon"),
 ];
+/// The versions of the game, and of each loader for them.
+const LOADER_GAMES: [&str; 3] = ["1.20.1", "1.21.1", "26.4.1"];
+const FABRIC: &str = "0.20.1";
+const QUILT: &str = "0.30.1";
 const RUNTIME_FILES_KEPT: usize = 40;
 const RUNTIME_LINKS_KEPT: usize = 10;
 
@@ -55,6 +59,10 @@ async fn record_all() -> anyhow::Result<()> {
         .piston_meta
         .join("mc/game/version_manifest_v2.json")?;
     let runtimes_url = endpoints.launcher_meta.join(RUNTIME_INDEX)?;
+    let loaders = [
+        ("fabric", endpoints.fabric_meta.join("v2/")?, FABRIC),
+        ("quilt", endpoints.quilt_meta.join("v3/")?, QUILT),
+    ];
     let client = Client::new(endpoints, &user_agent(None), ClientOptions::default())?;
     let mut fixtures = Fixtures {
         folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/fixtures"),
@@ -94,6 +102,18 @@ async fn record_all() -> anyhow::Result<()> {
             &trimmed,
         )?;
     }
+
+    for (loader, meta, version) in loaders {
+        for game in LOADER_GAMES {
+            let list = meta.join(&format!("versions/loader/{game}"))?;
+            let trimmed = trim_loader_versions(client.get_json(&list).await?)?;
+            let name = format!("loader/{loader}/versions-{game}.json");
+            fixtures.write(&name, trimmed.as_bytes())?;
+            let profile = meta.join(&format!("versions/loader/{game}/{version}/profile/json"))?;
+            let name = format!("loader/{loader}/profile-{game}.json");
+            fixtures.write_json(&name, &client.get_json(&profile).await?)?;
+        }
+    }
     eprintln!("{} files changed", fixtures.changed);
     Ok(())
 }
@@ -131,6 +151,18 @@ impl Fixtures {
         text.push('\n');
         self.write(name, text.as_bytes())
     }
+}
+
+/// The first entry whole, and only what the launcher reads of the others, one a line. A whole list
+/// has 600 kB or more.
+fn trim_loader_versions(mut list: Vec<Value>) -> anyhow::Result<String> {
+    for entry in list.iter_mut().skip(1) {
+        let loader = entry["loader"].as_object_mut().context("no loader")?;
+        loader.retain(|key, _| key == "version" || key == "stable");
+        *entry = json!({"loader": loader});
+    }
+    let lines: Vec<String> = list.iter().map(Value::to_string).collect();
+    Ok(format!("[\n{}\n]\n", lines.join(",\n")))
 }
 
 /// The first objects by name.

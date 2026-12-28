@@ -9,7 +9,7 @@ use sha1::{Digest, Sha1};
 use crate::error::{Error, ErrorKind};
 use crate::fs::{Stored, read_with_backup, write_atomic};
 use crate::net::Url;
-use crate::net::client::{Client, Conditional};
+use crate::net::client::{Client, Conditional, Instead};
 use crate::net::download::Hash;
 
 /// An ETag that no file has. Whoever has a saved copy but no ETag for it sends this one: the server
@@ -37,8 +37,8 @@ struct Validators {
 
 /// A copy found on disk.
 #[derive(Debug)]
-pub(super) struct Saved<T> {
-    pub(super) value: T,
+pub(crate) struct Saved<T> {
+    pub(crate) value: T,
     /// `None` for a `.bak`: it is an older copy, there to be used only when nothing newer comes.
     pub(super) sha1: Option<Hash>,
 }
@@ -58,6 +58,14 @@ impl CachedJson {
     where
         T: DeserializeOwned + Send + 'static,
     {
+        self.load_or(client, |_, _| None).await
+    }
+
+    /// [`CachedJson::load`], where `instead` may take a refusal for a file, which is kept as one.
+    pub(crate) async fn load_or<T>(&self, client: &Client, instead: Instead) -> Result<T, Error>
+    where
+        T: DeserializeOwned + Send + 'static,
+    {
         let (file, beside) = (self.file.clone(), self.validators_file());
         let (saved, validators) = blocking(move || {
             let saved = read_saved::<T>(&file)?;
@@ -70,7 +78,8 @@ impl CachedJson {
             Some(known) => (known.etag.as_deref(), known.last_modified.as_deref()),
             None => (saved.as_ref().map(|_| NO_ETAG), None),
         };
-        let fetched = match client.get_conditional(&self.url, etag, last_modified).await {
+        let answer = client.get_conditional_or(&self.url, etag, last_modified, instead);
+        let fetched = match answer.await {
             Ok(Conditional::Fresh {
                 bytes,
                 etag,
@@ -132,7 +141,7 @@ fn read_validators(file: &Path, sha1: Hash) -> Option<Validators> {
 }
 
 /// `None` when there is no copy, or none that parses.
-pub(super) fn read_saved<T: DeserializeOwned>(file: &Path) -> Result<Option<Saved<T>>, Error> {
+pub(crate) fn read_saved<T: DeserializeOwned>(file: &Path) -> Result<Option<Saved<T>>, Error> {
     let parse = |bytes: &[u8]| {
         serde_json::from_slice(bytes).map(|value| Saved {
             value,
@@ -189,7 +198,7 @@ pub(super) fn sha1_of(bytes: &[u8]) -> Hash {
 }
 
 /// Runs file work where it doesn't hold up downloads.
-pub(super) async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Error> + Send + 'static,
 ) -> Result<T, Error> {
     let done = tokio::task::spawn_blocking(work).await;

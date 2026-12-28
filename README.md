@@ -4,9 +4,9 @@ A launcher for Minecraft: Java Edition, written from zero in Rust. It's for a ca
 a few mods, and run a small server for friends, on any computer that runs the game, old laptops included.
 
 **Status:** Early. There is a window with a Play button, and a command-line tool for development. Both download and start
-vanilla Minecraft 1.7.10 and newer on Linux and Windows; nobody has started 1.7.10 to 1.12.2 with it yet. No account can
-sign in, so only a development build of the window plays. The [status page](corpus/wiki/status.md) says what is built and
-what comes next.
+Minecraft 1.7.10 and newer on Linux and Windows, alone or with Fabric or Quilt; nobody has started 1.7.10 to 1.12.2 with
+it yet. No account can sign in, so only a development build of the window plays. The
+[status page](corpus/wiki/status.md) says what is built and what comes next.
 
 ```console
 $ prism-rust-cli --help
@@ -17,6 +17,7 @@ Usage: prism-rust-cli [OPTIONS] <COMMAND>
 Commands:
   paths         Print where the data folder and its cache are, and what may go wrong there
   versions      List Mojang's versions, newest first, and whether this build can play them
+  loaders       List a mod loader's versions for a version of the game, newest first
   install       Download a version's game files, everything it needs but Java
   java          Download the Java a version needs, and say where it is
   installation  List, make and delete installations
@@ -32,6 +33,7 @@ Today, from the command line:
 - Lists Mojang's versions and says which of them this build can play.
 - Downloads a version, checks every file, and picks up where a broken download stopped.
 - Fetches the Java that the version needs, so you don't install one.
+- Puts Fabric or Quilt on it, when you pick one for an installation.
 - Starts the game with a memory limit of your choice.
 
 Planned, in this order: sign-in with a Microsoft account, mods and modpacks, and a server on your own computer with a list

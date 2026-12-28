@@ -1,7 +1,9 @@
 use prism_rust_core::installation::{Entry, InstallationStore};
+use prism_rust_core::loader::LoaderKind;
 use prism_rust_core::lock::DataLock;
 
 use super::Context;
+use super::loaders::{Loader, recommended};
 
 /// List, make and delete installations
 #[derive(clap::Args)]
@@ -12,7 +14,7 @@ pub struct Args {
 
 #[derive(clap::Subcommand)]
 enum Action {
-    /// Print each installation's id, name, version and memory
+    /// Print each installation's id, name, version, mod loader and memory
     List,
     /// Make an installation. Nothing is downloaded until its first launch
     Create {
@@ -20,6 +22,12 @@ enum Action {
         /// A version id, as `versions` lists it. It is looked up at the first launch
         #[arg(long, value_name = "VERSION")]
         version: String,
+        /// A mod loader to put on it at the first launch
+        #[arg(long)]
+        loader: Option<Loader>,
+        /// One that `loaders` lists, in place of the recommended one
+        #[arg(long, value_name = "VERSION", requires = "loader")]
+        loader_version: Option<String>,
         /// The most memory the game may use, in MiB, in place of the default
         #[arg(long, value_name = "MIB", value_parser = clap::value_parser!(u32).range(1..))]
         memory: Option<u32>,
@@ -43,10 +51,20 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
         Action::Create {
             name,
             version,
+            loader,
+            loader_version,
             memory,
         } => {
             let _lock = DataLock::acquire(&context.paths)?;
-            let made = store.create(&name, &version, memory).await?;
+            let loader = match (loader.map(LoaderKind::from), loader_version) {
+                (None, _) => None,
+                (Some(kind), Some(own)) => Some((kind, own)),
+                (Some(kind), None) => Some((kind, recommended(kind, &version, context).await?)),
+            };
+            let loader = loader.as_ref().map(|(kind, own)| (*kind, own.as_str()));
+            let made = store
+                .create_with_loader(&name, &version, loader, memory)
+                .await?;
             println!("{}", line(&Entry::Ready(made)));
         }
         Action::Delete { id } => {
@@ -65,8 +83,12 @@ fn line(entry: &Entry) -> String {
                 Some(size) => format!("{size} MB"),
                 None => "the default memory".to_owned(),
             };
+            let loader = match installation.loader() {
+                Some((kind, version)) => format!(", {} {version}", kind.name()),
+                None => String::new(),
+            };
             format!(
-                "{}  {}: Minecraft {}, {memory}",
+                "{}  {}: Minecraft {}{loader}, {memory}",
                 installation.id,
                 installation.name,
                 installation.minecraft()

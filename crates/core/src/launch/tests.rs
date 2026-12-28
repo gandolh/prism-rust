@@ -13,6 +13,7 @@ use crate::endpoints::Endpoints;
 use crate::error::{Error, ErrorKind};
 use crate::install::{libraries, plan};
 use crate::java::java_executable;
+use crate::meta::merge::merge;
 use crate::meta::rules::{Features, RuleContext};
 use crate::meta::version::Version;
 use crate::net::client::{Client, ClientOptions};
@@ -24,7 +25,13 @@ const V1_7_10: &str = include_str!("../../tests/fixtures/versions/1.7.10.json");
 const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
 const V1_13: &str = include_str!("../../tests/fixtures/versions/1.13.json");
 const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
+const V1_20_1: &str = include_str!("../../tests/fixtures/versions/1.20.1.json");
 const V26_4_1: &str = include_str!("../../tests/fixtures/versions/26.4.1.json");
+
+const FABRIC_1_20_1: &str = include_str!("../../tests/fixtures/loader/fabric/profile-1.20.1.json");
+const FABRIC_26_4_1: &str = include_str!("../../tests/fixtures/loader/fabric/profile-26.4.1.json");
+const QUILT_1_20_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-1.20.1.json");
+const QUILT_26_4_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-26.4.1.json");
 
 fn client(server: &str) -> Client {
     let endpoints = Endpoints::mock(server).unwrap();
@@ -74,18 +81,34 @@ fn command(
     computer: &Computer,
     memory_mb: Option<u32>,
 ) -> Result<LaunchCommand, Error> {
-    let version: Version = serde_json::from_str(version).unwrap();
+    command_of(&parsed(version), computer, memory_mb)
+}
+
+fn parsed(version: &str) -> Version {
+    serde_json::from_str(version).unwrap()
+}
+
+/// [`command`] with a loader's profile on top of the game.
+fn modded(profile: &str, game: &str, computer: &Computer) -> LaunchCommand {
+    command_of(&merge(parsed(profile), parsed(game)), computer, None).unwrap()
+}
+
+fn command_of(
+    version: &Version,
+    computer: &Computer,
+    memory_mb: Option<u32>,
+) -> Result<LaunchCommand, Error> {
     let paths = DataPaths {
         root: PathBuf::from(&computer.root),
         cache: PathBuf::from(&computer.root),
         portable: false,
     };
-    let libraries = libraries::resolve(&version, &computer.rule_ctx).unwrap();
+    let libraries = libraries::resolve(version, &computer.rule_ctx).unwrap();
     let index = serde_json::from_value(json!({"objects": {}})).unwrap();
     let client = client("http://127.0.0.1:9");
-    let plan = plan::build(&version, &libraries, &index, &paths, &client).unwrap();
+    let plan = plan::build(version, &libraries, &index, &paths, &client).unwrap();
     build(&Launch {
-        version: &version,
+        version,
         rule_ctx: &computer.rule_ctx,
         paths: &paths,
         game_dir: &paths.root.join("My Games"),
@@ -132,6 +155,99 @@ snapshots! {
     snapshot_1_16_5_on_windows: V1_16_5, windows, ';';
     snapshot_26_4_1_on_linux: V26_4_1, linux, ':';
     snapshot_26_4_1_on_windows: V26_4_1, windows, ';';
+}
+
+#[test]
+fn snapshot_fabric_1_20_1_on_linux() {
+    let command = modded(FABRIC_1_20_1, V1_20_1, &linux());
+    insta::assert_snapshot!(listing(&command, ':'));
+}
+
+#[test]
+fn snapshot_fabric_1_20_1_on_windows() {
+    let command = modded(FABRIC_1_20_1, V1_20_1, &windows());
+    insta::assert_snapshot!(listing(&command, ';'));
+}
+
+/// `group/artifact` and the classifier of a jar in the libraries folder, without its version.
+fn without_version(jar: &str) -> String {
+    let parts: Vec<&str> = jar.split('/').collect();
+    let [group @ .., artifact, version, file] = parts.as_slice() else {
+        panic!("{jar}");
+    };
+    let classifier = file
+        .strip_prefix(&format!("{artifact}-{version}"))
+        .unwrap_or_else(|| panic!("{jar}"));
+    format!("{}/{artifact}{classifier}", group.join("/"))
+}
+
+#[test]
+fn a_loader_starts_in_the_games_place_with_every_library_once() {
+    let emulated = "-DFabricMcEmu= net.minecraft.client.main.Main ";
+    let fabric = "net.fabricmc.loader.impl.launch.knot.KnotClient";
+    let quilt = "org.quiltmc.loader.impl.launch.knot.KnotClient";
+    for (profile, id, game, version, main_class, has_intermediary) in [
+        (
+            FABRIC_1_20_1,
+            "fabric-loader-0.20.1-1.20.1",
+            V1_20_1,
+            "1.20.1",
+            fabric,
+            true,
+        ),
+        (
+            FABRIC_26_4_1,
+            "fabric-loader-0.20.1-26.4.1",
+            V26_4_1,
+            "26.4.1",
+            fabric,
+            false,
+        ),
+        (
+            QUILT_1_20_1,
+            "quilt-loader-0.30.1-1.20.1",
+            V1_20_1,
+            "1.20.1",
+            quilt,
+            true,
+        ),
+        (
+            QUILT_26_4_1,
+            "quilt-loader-0.30.1-26.4.1",
+            V26_4_1,
+            "26.4.1",
+            quilt,
+            false,
+        ),
+    ] {
+        for (computer, separator) in [(linux(), ':'), (windows(), ';')] {
+            let command = modded(profile, game, &computer);
+            assert!(has(&command, main_class), "{id}");
+            assert!(!has(&command, "net.minecraft.client.main.Main"), "{id}");
+            assert_eq!(has(&command, emulated), main_class == fabric, "{id}");
+            assert_eq!(after(&command, "--version"), Some(id));
+            assert_eq!(after(&command, "--username"), Some("Steve"));
+
+            let classpath = after(&command, "-cp").unwrap();
+            let mut jars: Vec<&str> = classpath.split(separator).collect();
+            // The game's own, which every loader shares.
+            let root = &computer.root;
+            let game_jar = format!("{root}/versions/{version}/{version}.jar");
+            assert_eq!(jars.pop().map(|jar| jar.replace('\\', "/")), Some(game_jar));
+            let mut names: Vec<String> = jars
+                .iter()
+                .map(|jar| jar.replace('\\', "/"))
+                .map(|jar| {
+                    without_version(jar.strip_prefix(&format!("{root}/libraries/")).unwrap())
+                })
+                .collect();
+            names.sort();
+            let twice: Vec<_> = names.windows(2).filter(|two| two[0] == two[1]).collect();
+            assert!(twice.is_empty(), "{twice:?}");
+            let intermediary = names.iter().any(|name| name.contains("/intermediary"));
+            assert_eq!(intermediary, has_intermediary, "{id}");
+        }
+    }
 }
 
 fn has(command: &LaunchCommand, arg: &str) -> bool {

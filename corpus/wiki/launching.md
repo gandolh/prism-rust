@@ -148,6 +148,7 @@ The lines seen on 2026-12-22, in this order, each after `[<time>] [Render thread
 | | `Sound engine started` |
 | ten lines, from `Created: 1024x1024x4 minecraft:textures/atlas/blocks.png-atlas` to `Created: 256x128x0 minecraft:textures/atlas/mob_effects.png-atlas` | twelve lines, from `Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas` to `Created: 512x512x0 minecraft:textures/atlas/shulker_boxes.png-atlas` |
 
+- With a mod loader the same lines come, after the loader's own list of mods ([mod-loaders.md](mod-loaders.md)).
 - Without a sound device both print `Error starting SoundSystem. Turning off sounds & music` (an ERROR line) and go on.
 - An offline profile's token makes both log failed sign-ins (`Status: 401`, `Could not authorize you against Realms server`). They mean nothing.
 - Under WSLg, 26.4.1 finds only a CPU Vulkan device, skips it and uses OpenGL 4.2. WSLg's compositor crashed once while the game played sound, and the game lost its display (exit code 1); `PULSE_SERVER=unix:/nonexistent` in front of the command starts the game without sound.

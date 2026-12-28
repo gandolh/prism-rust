@@ -26,6 +26,7 @@ use crate::install::{InstallOptions, check_supported, install};
 use crate::installation::memory::{automatic_memory_mb, total_memory_mb};
 use crate::installation::{Installation, InstallationStore, resolve_version};
 use crate::java;
+use crate::loader;
 use crate::meta::rules::{Features, RuleContext};
 use crate::meta::version::Version;
 use crate::net::client::Client;
@@ -170,9 +171,20 @@ async fn start(
     let game_dir =
         std::path::absolute(&request.game_dir).map_err(|err| Error::io(&request.game_dir, err))?;
     let game_dir = for_java(&game_dir);
+    let settings_paths = paths.clone();
+    let (loaded, total_mb) =
+        blocking(move || Ok((Settings::load(&settings_paths)?, total_memory_mb()))).await?;
+    let options = InstallOptions {
+        concurrency: loaded.settings.concurrent_downloads,
+        verify: Verify::Quick,
+    };
     let version = match &request.source {
         Source::Version(id) => Version::load(id, &client, &paths).await?,
         Source::Installation(installation) => {
+            if let Some((kind, version)) = installation.loader() {
+                let game = installation.minecraft();
+                loader::install(kind, version, game, &client, &paths, &options, &job_ctx).await?;
+            }
             resolve_version(installation, &client, &paths).await?
         }
     };
@@ -183,13 +195,6 @@ async fn start(
         platform: java.choice.runtime_platform,
         os_version: os_version(),
         features: Features::default(),
-    };
-    let settings_paths = paths.clone();
-    let (loaded, total_mb) =
-        blocking(move || Ok((Settings::load(&settings_paths)?, total_memory_mb()))).await?;
-    let options = InstallOptions {
-        concurrency: loaded.settings.concurrent_downloads,
-        verify: Verify::Quick,
     };
     let installed = install(&version, &rule_ctx, &paths, &client, &options, &job_ctx).await?;
 
