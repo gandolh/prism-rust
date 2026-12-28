@@ -1,6 +1,6 @@
 ---
-summary: Locked calls for Prism Rust, made 2026-12-21, 2026-12-22 and 2026-12-27 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; Slint 1.19.1 as the UI toolkit, picked without the measuring; a copy of its window backend without zbus, until Slint allows a fixed one; official-launcher screens; offline profiles only in dev builds and the dev CLI; Modrinth first and CurseForge behind its key; no CI; Windows builds with llvm-mingw, never with Microsoft's CRT and SDK. Read before proposing another language, a fork, a dependency on someone's server, a different UI stack or an MSVC build.
-updated: 2026-12-27
+summary: Locked calls for Prism Rust, made 2026-12-21, 2026-12-22 and 2026-12-27 with the owner, each with what was rejected and why. Rust written from zero (not Java, not a Prism fork, not a launcher library, not Rattle); Prism Launcher as the reference and GPL-3.0-only; the name Prism Rust; Forge and NeoForge installed in the client by running the installer's steps (no metadata server); Mojang's Java runtimes only; Slint 1.19.1 as the UI toolkit, picked without the measuring; a copy of its window backend without zbus, undone on 2026-12-28; official-launcher screens; offline profiles only in dev builds and the dev CLI; Modrinth first and CurseForge behind its key; no CI; Windows builds with llvm-mingw, never with Microsoft's CRT and SDK. Read before proposing another language, a fork, a dependency on someone's server, a different UI stack or an MSVC build.
+updated: 2026-12-28
 ---
 
 # Decisions
@@ -80,12 +80,16 @@ that Slint uses less memory than iced. The core links no toolkit, so the choice 
 
 ## A copy of Slint's window backend, without zbus (2026-12-27)
 
+**Undone on 2026-12-28** ([brief 36](../briefs/done/36-slints-own-window-backend-again.md)): the advisory now lists zbus
+5.19.1 as fixed too, and Slint's published crate takes that version. The app uses the published crate, with no `ignore` line,
+and what follows is the record.
+
 `zbus` 5 can be cut off from D-Bus by one bad message (RUSTSEC-2026-0724, published 2026-12-26), and only 6.9.0 has the
 fix. On Linux Slint 1.19.1's winit backend needs zbus 5 and has no feature to turn it off. The controller took a copy of
 that crate with two edits that remove zbus, by the owner's rule: a package with a fault is dropped or replaced by a
 tested override before its fault is accepted. The cost: on Linux the app no longer follows the desktop's theme, accent
 colour, font size, cursor blink and double-click time, and each Slint update needs a new copy. It goes when a Slint
-release asks for a fixed zbus ([the todo](../todos/blocked/drop-the-copy-of-slints-window-backend.md)).
+release asks for a fixed zbus (a todo watched for that).
 
 - Rejected **a dated `ignore` line in `deny.toml`**: the cheapest, but it accepts the fault.
 - Rejected **waiting for Slint**: its master branch still asks for zbus 5.14.

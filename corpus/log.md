@@ -174,7 +174,7 @@ the owner's own play. [launching.md](wiki/launching.md) says so. `cargo xtask ch
 With Slint in the workspace, the gate refused `zbus` 5.19.0 (RUSTSEC-2026-0724, a day old), which Slint needs on Linux
 and can't leave out. The controller took a copy of that one Slint crate with two edits, over an ignore line that accepts the
 fault ([decisions.md](wiki/decisions.md)). It goes when a Slint release asks for a fixed zbus
-([todo](todos/blocked/drop-the-copy-of-slints-window-backend.md)).
+(a todo watched for that).
 
 ## [2026-12-27] done | Brief 09: the app has a window with Play
 
@@ -229,7 +229,7 @@ the steps. Next: brief 35.
 
 The advisory that made us copy Slint's window backend (RUSTSEC-2026-0724) now lists zbus 5.19.1 as fixed, the published
 crate asks for a zbus that 5.19.1 answers, and the lock has held 5.19.1 since brief 14. So the blocked todo's condition is
-met in another way than it names, and [brief 36](briefs/todo/36-slints-own-window-backend-again.md) takes the copy out.
+met in another way than it names, and [brief 36](briefs/done/36-slints-own-window-backend-again.md) takes the copy out.
 Two todos from briefs 14 and 30: [a Java crash file may hold the access token](todos/a-java-crash-file-may-hold-the-access-token.md)
 and [the notices leave out Rust's own library](todos/the-notices-leave-out-rusts-own-library.md).
 
@@ -241,3 +241,11 @@ where there is no store the player is told that the sign-in is still in it. And 
 told only the log, after which a token with another number of parts could be read by the old number: now the launch warns the
 player, and the first part in the store says how many there are. What brief 35 shows of it is in
 [brief 14's outcome](briefs/done/14-accounts-and-the-keyring.md).
+
+## [2026-12-28] done | Brief 36: Slint's own window backend again
+
+The copy of Slint's window backend in `vendor/` is gone. It was there because only zbus 6.9.0 had the fix for RUSTSEC-2026-0724;
+now 5.19.1 has it too, and the published crate takes it. The lock changed by three lines and no other package moved. Every saved screen
+is the same as before. On Linux the app reads the desktop's settings again: the cursor's blink and the double-click time, and
+the accent colour in the line under a focused text field. It stays dark on a light desktop, because its style fixes that when
+it is compiled. The decision in [decisions.md](wiki/decisions.md) has a line that says it was undone. Next: brief 35.

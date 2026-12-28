@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/app", "crates/cli", "crates/core", "xtask"]
-# Upstream code: rustfmt, clippy and our tests stay out of it.
-exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -92,7 +90,3 @@ panic = "unwind"
 # Dependencies optimized: software rendering and hashing stay usable in debug.
 [profile.dev.package."*"]
 opt-level = 2
-
-# Slint's window backend without zbus: vendor/i-slint-backend-winit/VENDORED.md says why and until when.
-[patch.crates-io]
-i-slint-backend-winit = { path = "vendor/i-slint-backend-winit" }

@@ -87,3 +87,56 @@ Core logic, the screens, `deny.toml`, `about.toml`'s rules, the Windows files of
 ## Owner steps
 
 None. Nothing on Windows changes, and on Linux the window looks as before.
+
+## Outcome (2026-12-28)
+
+**The copy is gone, and the app uses the window backend that Slint publishes.** The copy differed from it in its two edits and
+nothing else. No window was opened: what the settings of a Linux desktop do was drawn in memory and read in Slint's source.
+
+| Acceptance | |
+|---|---|
+| `vendor/` is gone | yes, and the grep finds nothing: the dated line in `decisions.md` uses neither word |
+| `cargo xtask check` | passes: 424 tests, 2 ignored; `cargo deny`: advisories, bans, licenses and sources ok, with `ignore = []` |
+| `Cargo.lock` | three lines more: the source and the checksum of `i-slint-backend-winit` 1.19.1, and `zbus` among its dependencies. No other package moved |
+| The saved screens | 63, 27 of the release build and 36 of the development build: the same, pixel for pixel, once the tests' random names were held still (below) |
+| Windows | `cargo xtask win accounts keyring-check` builds and works; 283 tests of core and the app passed there, 1 ignored |
+| `cargo xtask dist` with a made-up ID | both archives; the Linux notices name zbus 5.19.1 with `zvariant` and `zbus_names`, as they did since brief 14 through `keyring` |
+| The corpus lint | passes |
+
+**The trees,** every line that differs:
+
+```text
+Linux    - i-slint-backend-winit v1.19.1 (<repo>/vendor/i-slint-backend-winit)
+         + i-slint-backend-winit v1.19.1
+         +     zbus v5.19.1 (*)
+Windows  - i-slint-backend-winit v1.19.1 (<repo>/vendor/i-slint-backend-winit)
+         + i-slint-backend-winit v1.19.1
+```
+
+**Four of the 63 pictures differed at first,** in words alone: `no-list-details` (both builds), `crash-not-opened` and
+`crash-small-not-opened` show the test's own folder and port, which are random in every run (`/tmp/.tmpUNXvBu`,
+`127.0.0.1:43845`). In a scratch copy the old code and the new drew all 63 again with one folder name and one port, and none
+differed.
+
+**The archives,** beside brief 30's:
+
+| | Brief 30 | Now |
+|---|---|---|
+| zip | 10,838,773 bytes (program 20,726,784) | 10,844,823 (program 20,734,464) |
+| `tar.gz` | 12,214,376 bytes (program 25,871,368) | 12,975,294 (program 27,635,632) |
+| highest glibc symbol | `GLIBC_2.35`, for `hypotf` alone | the same |
+
+The mend of brief 14 is in the new ones too. The Linux program grew by 1.8 MB, and its notices name the same libraries as before.
+
+**What a Linux desktop's settings do now.** The 27 pictures were drawn once more with each setting changed, as the window
+backend would change it. But for the random folder and port above:
+
+- **Light mode:** nothing differs. The style's name, `fluent-dark`, fixes the mode when the app is compiled. The title bar that
+  winit draws on some Wayland desktops follows the desktop, by the source.
+- **Large text (24 px):** nothing differs.
+- **An accent colour:** the two-pixel line under the text field that has the focus takes it. The rest stays. Slint does that on
+  Windows too, by the source.
+- Cursor blink and double-click time come back, by the source. The first window waits for the desktop's answer, half a second at
+  most.
+
+**Not covered:** no Linux desktop was tried, and the Linux program of the archive was only asked for its version.

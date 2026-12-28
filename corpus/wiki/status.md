@@ -1,5 +1,5 @@
 ---
-summary: Where Prism Rust stands and the order to build it in, as of 2026-12-28. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; brief 30 the two archives a player downloads, not yet opened by a person; 21 to go; 36 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
+summary: Where Prism Rust stands and the order to build it in, as of 2026-12-28. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; brief 30 the two archives a player downloads, not yet opened by a person; brief 36 Slint's own window backend instead of our copy; 20 to go; 36 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
 updated: 2026-12-28
 ---
 
@@ -22,7 +22,8 @@ was started from one yet. 11: why the game crashed, read from what it left behin
 no real crash has gone through it. 14: accounts, their refresh tokens in the system's password store (tried on Windows), the
 refresh before a launch, and the dev CLI's `accounts`; the app shows none of it before brief 35. 30: `cargo xtask dist`, the Windows zip and the
 Linux archive with their licences, the icon and the version in the Windows program ([releasing.md](releasing.md)); built with
-a made-up client ID, so the first real release is still the owner's.
+a made-up client ID, so the first real release is still the owner's. 36: Slint's published window backend, in place of a copy
+without `zbus`.
 Every other brief below is filed and not built. A brief starts only when everything in its "Needs"
 column is in `done/`. Builders run one at a time in this repo: they share one checkout on main, and
 several briefs own the same status, log and wiki pages.
@@ -58,7 +59,7 @@ vanilla version.
 | 10 | Installations and Settings | Create, edit, delete; own game folder and memory; the Installations and Settings screens. **Built 2026-12-27**, no game started from one yet | 09 |
 | 11 | When the game crashes | Detect a crash, say why in plain words, open the crash report and the output file. **Built 2026-12-27**, no real crash seen yet | 09 |
 | 12 | Versions 1.7.10 to 1.12.2 | `minecraftArguments`, LWJGL 2 natives, Java 8 (`jre-legacy`); the picker lists 1.7.10 and newer. **Closed 2026-12-27**, none started yet | 07 |
-| 36 | Slint's own window backend again | The copy of Slint's window backend in `vendor/` goes: zbus 5.19.1 has the fix, and the published crate takes it. Nothing on screen moves | 14 |
+| 36 | Slint's own window backend again | The copy of Slint's window backend is gone: zbus 5.19.1 has the fix, and the published crate takes it. On Linux the app reads the desktop's settings again, and stays dark. **Built 2026-12-28**, not seen on a Linux desktop | 14 |
 
 ## Milestone 3: sign-in
 

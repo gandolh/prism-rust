@@ -19,7 +19,6 @@ crates/core/          package prism-rust-core: every launcher rule, no UI, no pr
 crates/cli/           package prism-rust-cli, binary prism-rust-cli: the dev CLI over core
 crates/app/           package prism-rust, binary prism-rust: the window; the only crate that links the toolkit
 xtask/                cargo xtask check | fast | fixtures | win | dist
-vendor/               upstream code with an edit of ours, outside the workspace; each folder's VENDORED.md says why
 ```
 
 The core package is never named plain `core`: that name shadows Rust's own `core` crate. Tests and

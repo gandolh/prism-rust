@@ -33,7 +33,6 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Pictures | `image` 0.25.10, MIT/Apache, `default-features = false`, `features = ["jpeg"]` | decodes the Play screen's picture on a worker; Slint has it in its tree | Slint's `@image-url`, which decodes on the UI thread |
 | Opening links, folders and files | `open` 5.4.5, MIT | the system's own browser or file manager, on every system | Slint's own `open_url` (web pages only) |
 | Tests of the window | `i-slint-backend-testing` 1.19.1, licensed as Slint, and `png` 0.18.1, MIT/Apache; tests only, and `png` in xtask too, which draws the app's icon | finds and clicks a control by its name; saves what was drawn | pixel positions alone |
-| Slint's window backend | our copy of `i-slint-backend-winit` 1.19.1, GPL-3.0-only, in `vendor/`, without `zbus` | zbus 5 has RUSTSEC-2026-0724 and Slint can't leave it out ([decisions.md](decisions.md)); `exclude = ["vendor"]` keeps rustfmt, clippy and our tests out of it | the published crate |
 | Async runtime | `tokio` 1.55.0, MIT | reqwest needs it; `JoinSet`, `Semaphore`, `process`, `time`; 2 worker threads | `smol` (no reqwest); plain threads (timeouts and cancel by hand) |
 | Cancel | `tokio-util` 0.7.20, MIT | `CancellationToken` | ad hoc `AtomicBool` |
 | HTTP | `reqwest` 0.13.5, MIT/Apache, with `form` for the sign-in's posts | HTTP/2, timeouts, streamed bodies, `system-proxy` on by default | `ureq` 3.6.0: blocking, HTTP/1.1, bundled roots by default |
@@ -50,7 +49,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Logging | `tracing` 0.1.45, `tracing-subscriber` 0.3.24, `tracing-appender` 0.2.6, MIT | a span per job; non-blocking rolling file | `log` with `env_logger` (no spans) |
 | Time zones | none | the game's output lines are kept without a time; the game's own `logs/latest.log` keeps its times | `jiff`, `chrono` with a zone database (a crate for one log format) |
 | Errors | `thiserror` 2.0.21 in core, `anyhow` 1.0.105 in binaries | typed kinds core can map to plain words; context chains at the edges | `snafu`, `eyre`, `miette` |
-| Token storage | `keyring` 4.2.0, MIT/Apache, default `v1` feature | Credential Manager, Keychain, Secret Service over zbus (no libdbus); zbus 5.19.1 or newer, since 5.19.0 has RUSTSEC-2026-0724 | `keyring-core` 1.1.0 plus store crates (same code, more wiring) |
+| Token storage | `keyring` 4.2.0, MIT/Apache, default `v1` feature | Credential Manager, Keychain, Secret Service over zbus (no libdbus); zbus 5.19.1 or newer, since 5.19.0 has RUSTSEC-2026-0724; Slint's window backend uses the same zbus | `keyring-core` 1.1.0 plus store crates (same code, more wiring) |
 | Processes | `tokio::process` for the game; `process-wrap` 11.1.0, MIT/Apache, for servers | async pipes and reaping; job objects and process groups kill a whole tree | `command-group` 5.0.1 (2023, the watchexec project's older crate) |
 | UUIDs | `uuid` 1.29.3, MIT/Apache, with its `v4` feature, and `md-5` 0.11.0, MIT/Apache | offline UUIDs (see traps); an installation's id is the start of a random one | |
 | Dev CLI | `clap` 4.6.10, MIT/Apache, derive | | `argh` |
