@@ -224,3 +224,11 @@ folder, which a plain release build did over 650 times. The Windows program has 
 built with a made-up client ID: 10.8 MB for Windows and 12.2 MB for Linux, which needs glibc 2.35. The release part of
 [engineering.md](wiki/engineering.md) is now [releasing.md](wiki/releasing.md), and [docs/release.md](../docs/release.md) has
 the steps. Next: brief 35.
+
+## [2026-12-28] brief | Brief 36: Slint's own window backend again; two todos
+
+The advisory that made us copy Slint's window backend (RUSTSEC-2026-0724) now lists zbus 5.19.1 as fixed, the published
+crate asks for a zbus that 5.19.1 answers, and the lock has held 5.19.1 since brief 14. So the blocked todo's condition is
+met in another way than it names, and [brief 36](briefs/todo/36-slints-own-window-backend-again.md) takes the copy out.
+Two todos from briefs 14 and 30: [a Java crash file may hold the access token](todos/a-java-crash-file-may-hold-the-access-token.md)
+and [the notices leave out Rust's own library](todos/the-notices-leave-out-rusts-own-library.md).
