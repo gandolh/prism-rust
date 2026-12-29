@@ -57,6 +57,7 @@ use crate::screens::{self, PAGES, about};
 mod find_page;
 mod modpacks_page;
 mod mods_page;
+mod players_panel;
 mod servers_page;
 
 /// What Slint makes of `ui/main.slint`. That code holds what our lints refuse.
@@ -67,8 +68,8 @@ mod ui {
 use servers_page::ServerWork;
 use ui::{
     AboutView, AccountRow, AccountsView, Choice, FindView, InstallationRow, InstallationsView,
-    MainWindow, ModpacksView, ModsView, NoticeWindow, Paint, Paragraph, PlayView, ServersView,
-    SettingsView,
+    MainWindow, ModpacksView, ModsView, NoticeWindow, Paint, Paragraph, PlayView, PlayersView,
+    ServersView, SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -145,6 +146,7 @@ pub struct App {
     modrinth: Arc<OnceCell<Arc<Modrinth>>>,
     installer: Arc<OnceCell<Arc<ModInstaller>>>,
     install_job: RefCell<Option<CancellationToken>>,
+    update_job: RefCell<Option<CancellationToken>>,
     pack_job: RefCell<Option<CancellationToken>>,
     /// Runs out when the player stops typing.
     typing: Timer,
@@ -275,6 +277,7 @@ impl App {
             modrinth: Arc::default(),
             installer: Arc::default(),
             install_job: RefCell::default(),
+            update_job: RefCell::default(),
             pack_job: RefCell::default(),
             typing: Timer::default(),
             store,
@@ -947,6 +950,7 @@ impl App {
         self.connect_mods(&window.global::<ModsView>());
         self.connect_find(&window.global::<FindView>());
         self.connect_servers(&window.global::<ServersView>());
+        self.connect_players(&window.global::<PlayersView>());
     }
 
     fn connect_installations(&self, view: &InstallationsView<'_>) {

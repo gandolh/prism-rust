@@ -10,6 +10,8 @@ use prism_rust_core::launch::args::JoinTarget;
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, play};
 use prism_rust_core::lock::DataLock;
 use prism_rust_core::net::client::{Client, ClientOptions};
+use prism_rust_core::server::players::{Order, carry_out};
+use prism_rust_core::server::profiles::Profiles;
 use prism_rust_core::server::properties::ONLINE_MODE;
 use prism_rust_core::server::{
     self, DEFAULT_PORT, EndReason, Ended, Entry, NewServer, RunningServer, ServerStore, StartMode,
@@ -66,6 +68,13 @@ enum Action {
         #[arg(value_name = "KEY=VALUE", value_parser = pair)]
         changes: Vec<(String, String)>,
     },
+    /// Say who can join a stopped server, who may use its commands and who is banned. A running one
+    /// takes these from its console
+    Players {
+        id: String,
+        #[command(subcommand)]
+        action: PlayersAction,
+    },
     /// Print the addresses at which friends on your network find this computer
     Lan,
     /// Delete a server with its world
@@ -90,6 +99,34 @@ enum Action {
         /// Run a server whose EULA nobody accepted, up to where it says so
         #[arg(long, hide = true, conflicts_with_all = ["send", "stop_after", "join"])]
         until_eula: bool,
+    },
+}
+
+#[derive(clap::Subcommand)]
+enum PlayersAction {
+    /// Print the whitelist, the operators and the banned players
+    List,
+    WhitelistAdd {
+        name: String,
+    },
+    WhitelistRemove {
+        name: String,
+    },
+    /// Make a player an operator, who may use every command
+    Op {
+        name: String,
+    },
+    Deop {
+        name: String,
+    },
+    Ban {
+        name: String,
+        /// What the player reads
+        #[arg(default_value = "")]
+        reason: String,
+    },
+    Pardon {
+        name: String,
     },
 }
 
@@ -154,6 +191,25 @@ async fn act(
             let _lock = DataLock::acquire(&context.paths)?;
             change(&id, changes, &store, context).await?;
             println!("Saved.");
+        }
+        Action::Players { id, action } => {
+            let order = match action {
+                PlayersAction::List => {
+                    let lists = store.players(&id).await?;
+                    print!("{}", messages::players(&lists));
+                    return Ok(());
+                }
+                PlayersAction::WhitelistAdd { name } => Order::AddToWhitelist(name),
+                PlayersAction::WhitelistRemove { name } => Order::RemoveFromWhitelist(name),
+                PlayersAction::Op { name } => Order::MakeOperator(name),
+                PlayersAction::Deop { name } => Order::RemoveOperator(name),
+                PlayersAction::Ban { name, reason } => Order::Ban { name, reason },
+                PlayersAction::Pardon { name } => Order::Pardon(name),
+            };
+            let _lock = DataLock::acquire(&context.paths)?;
+            let profiles = Profiles::new(&context.paths);
+            let response = carry_out(&id, order, &store, &profiles, &client()?).await?;
+            println!("{}", messages::player_changed(&response));
         }
         Action::Lan => {
             let addresses = tokio::task::spawn_blocking(lan::addresses).await??;
@@ -624,6 +680,60 @@ mod tests {
 
     fn text(out: Vec<u8>) -> String {
         String::from_utf8(out).unwrap()
+    }
+
+    /// Of a server that checks no accounts, so that nobody is asked about a name.
+    #[tokio::test]
+    async fn players_are_changed_in_the_files_of_a_stopped_server() {
+        #[derive(clap::Parser)]
+        struct Line {
+            #[command(subcommand)]
+            action: Action,
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let paths = DataPaths::current(Some(dir.path().to_owned())).unwrap();
+        paths.ensure().unwrap();
+        let store = ServerStore::new(&paths);
+        let new = Server::new(NewServer {
+            name: "Stub".to_owned(),
+            minecraft: "1.21.1".to_owned(),
+            memory_mb: None,
+            port: DEFAULT_PORT,
+            operator: None,
+        });
+        let made = store.create(new.unwrap(), |_, _| async { Ok(()) }).await;
+        let id = made.unwrap().id;
+        let properties = "white-list=true\nonline-mode=false\n";
+        std::fs::write(store.folder(&id).join("server.properties"), properties).unwrap();
+        let context = Context { paths };
+        let nowhere = || {
+            let endpoints = Endpoints::mock("http://127.0.0.1:9")?;
+            let options = ClientOptions::default();
+            Ok(Client::new(endpoints, &user_agent(None), options)?)
+        };
+        for words in [
+            &["whitelist-add", "Steve"][..],
+            &["whitelist-add", "Alex"],
+            &["whitelist-remove", "alex"],
+            &["op", "Alex"],
+            &["op", "Steve"],
+            &["deop", "Steve"],
+            &["ban", "Birch_Wood", "Broke the bridge"],
+            &["ban", "Old_Oak"],
+            &["pardon", "Old_Oak"],
+            &["list"],
+        ] {
+            let start = ["server", "players", &id];
+            let words = start.iter().chain(words);
+            let line = <Line as clap::Parser>::try_parse_from(words).unwrap();
+            act(line.action, nowhere, &context).await.unwrap();
+        }
+        let lists = store.players(&id).await.unwrap();
+        assert_eq!(
+            messages::players(&lists),
+            "Only listed players can join: yes\nWhitelist: Steve\nOperators: Alex\n\
+             Banned: Birch_Wood (Broke the bridge)\n"
+        );
     }
 
     #[tokio::test]

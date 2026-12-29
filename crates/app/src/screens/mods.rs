@@ -1,17 +1,21 @@
 //! The Mods screen: the mods of the installation picked on Play, and the question before one is
-//! removed, replaced or added where it won't load. [`ModsScreen::handle`] takes what happened and
-//! says what to do.
+//! removed, replaced, updated or added where it won't load. [`ModsScreen::handle`] takes what
+//! happened and says what to do.
 
 pub mod find;
+mod updates;
 
 use std::path::PathBuf;
 
 use prism_rust_core::installation::Installation;
+use prism_rust_core::modplatform::modrinth::{Checked, Update};
 use prism_rust_core::mods::{Allow, Fit, ModInfo, Question, doubles};
+use prism_rust_core::task::Progress;
 
 use crate::messages::{self, Failure};
 use crate::picker::Picked;
 use find::FindScreen;
+use updates::Updates;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -27,6 +31,10 @@ pub enum Event {
         on: bool,
     },
     AskRemove(String),
+    CheckForUpdates,
+    AskUpdate(String),
+    AskUpdateAll,
+    CancelUpdate,
     // From the question.
     Yes,
     No,
@@ -44,6 +52,19 @@ pub enum Event {
         ended: Result<Option<Question>, Failure>,
     },
     FolderNotOpened(Failure),
+    Checked {
+        installation: String,
+        checked: Result<Checked, Failure>,
+    },
+    Updating(Progress),
+    /// The update job is over. The new list came before this.
+    Updated {
+        installation: String,
+        /// The old files whose mods have their new version.
+        files: Vec<String>,
+        said: String,
+        problem: Option<Failure>,
+    },
 }
 
 /// What the caller has to do.
@@ -54,6 +75,10 @@ pub enum Effect {
     Change(Installation, Change),
     PickFile,
     OpenFolder(Installation),
+    /// Ask Modrinth about every mod.
+    Check(Installation),
+    Update(Installation, Vec<Update>),
+    CancelUpdate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +117,10 @@ enum Asking {
         allow: Allow,
         question: Question,
     },
+    Update {
+        updates: Vec<Update>,
+        is_all: bool,
+    },
 }
 
 /// A question as the page shows it.
@@ -108,11 +137,13 @@ pub struct Asked {
 pub struct Row {
     pub file: String,
     pub name: String,
+    /// With the one it can be updated to.
     pub version: String,
     pub fit: String,
     /// It is made for another loader.
     pub is_misfit: bool,
     pub on: bool,
+    pub has_update: bool,
 }
 
 #[derive(Default)]
@@ -127,6 +158,7 @@ pub struct ModsScreen {
     /// The Play screen is starting a game.
     game_starts: bool,
     problem: Option<Failure>,
+    updates: Updates,
     find: FindScreen,
 }
 
@@ -140,6 +172,7 @@ impl ModsScreen {
         self.mods = None;
         self.asking = None;
         self.problem = None;
+        self.updates.forget();
         self.find.leave();
         true
     }
@@ -163,7 +196,7 @@ impl ModsScreen {
 
     /// Whether the folder can take new mods: no game starts, and no other change is on its way.
     pub fn can_install(&self) -> bool {
-        !self.game_starts && self.on_their_way.is_empty()
+        !self.game_starts && self.on_their_way.is_empty() && !self.updates.is_busy()
     }
 
     /// Says whether that is news.
@@ -194,12 +227,29 @@ impl ModsScreen {
                 let found = self.mods.iter().flatten().find(|one| one.file_name == file);
                 self.asking = Some(Asking::Remove(found?.clone()));
             }
+            Event::CheckForUpdates if self.can_check() => {
+                self.problem = None;
+                self.updates.start_check();
+                return self.installation.clone().map(Effect::Check);
+            }
+            Event::AskUpdate(file) if self.can_update() => {
+                let update = self.updates.of(&file)?.clone();
+                self.ask_update(vec![update], false);
+            }
+            Event::AskUpdateAll if self.can_update() => {
+                self.ask_update(self.updates.found().to_vec(), true);
+            }
+            Event::CancelUpdate => return self.updates.cancel().then_some(Effect::CancelUpdate),
             Event::Yes if !self.game_starts => return self.agree(),
             Event::No => self.asking = None,
             Event::Picked(picked) => return self.take(picked),
             Event::Listed { installation, mods } if self.id() == Some(&installation) => {
                 match mods {
-                    Ok(mods) => self.mods = Some(mods),
+                    Ok(mods) => {
+                        let old = self.mods.as_deref().unwrap_or_default();
+                        self.updates.follow(old, &mods);
+                        self.mods = Some(mods);
+                    }
                     Err(failure) => self.problem = Some(failure),
                 }
             }
@@ -224,11 +274,38 @@ impl ModsScreen {
                 }
             }
             Event::FolderNotOpened(failure) => self.problem = Some(failure),
+            Event::Checked {
+                installation,
+                checked,
+            } if self.id() == Some(&installation) => {
+                let checked = checked.map_err(|failure| self.problem = Some(failure));
+                let mods = self.mods.as_deref().unwrap_or_default();
+                self.updates.end_check(checked.ok(), mods);
+            }
+            Event::Updating(progress) => self.updates.show_progress(progress),
+            Event::Updated {
+                installation,
+                files,
+                said,
+                problem,
+            } => {
+                self.updates.end_job();
+                if problem.is_some() {
+                    self.problem = problem;
+                }
+                if self.id() == Some(&installation) {
+                    self.updates.take_out(&files, said);
+                }
+            }
             // For an installation that was picked before, or by a control that was on its way out.
             Event::Listed { .. }
+            | Event::Checked { .. }
             | Event::AddFromFile
             | Event::Switch { .. }
             | Event::AskRemove(_)
+            | Event::CheckForUpdates
+            | Event::AskUpdate(_)
+            | Event::AskUpdateAll
             | Event::Yes => {}
         }
         None
@@ -251,8 +328,20 @@ impl ModsScreen {
         Some(Effect::Change(installation, change))
     }
 
+    fn ask_update(&mut self, updates: Vec<Update>, is_all: bool) {
+        self.problem = None;
+        if !updates.is_empty() {
+            self.asking = Some(Asking::Update { updates, is_all });
+        }
+    }
+
     fn agree(&mut self) -> Option<Effect> {
         let change = match self.asking.take()? {
+            Asking::Update { updates, .. } => {
+                let installation = self.installation.clone()?;
+                self.updates.start_job();
+                return Some(Effect::Update(installation, updates));
+            }
             Asking::Remove(one) => Change::Remove(one.file_name),
             Asking::Add {
                 source,
@@ -317,16 +406,39 @@ impl ModsScreen {
     }
 
     pub fn can_change(&self) -> bool {
-        self.mods.is_some() && self.asking.is_none() && !self.game_starts && !self.find.is_busy()
+        self.mods.is_some()
+            && self.asking.is_none()
+            && !self.game_starts
+            && !self.find.is_busy()
+            && !self.updates.is_busy()
     }
 
     pub fn can_add(&self) -> bool {
         self.can_change() && self.picking_for.is_none()
     }
 
+    /// Whether the page has the line about updates: something loads the mods, and there are some.
+    pub fn has_updates_line(&self) -> bool {
+        let has_mods = self.mods.as_ref().is_some_and(|mods| !mods.is_empty());
+        has_mods && self.no_loader().is_empty()
+    }
+
+    pub fn can_check(&self) -> bool {
+        self.has_updates_line() && !self.updates.is_checking() && !self.updates.is_busy()
+    }
+
+    /// An update can't go in beside another change of the folder, a file that is being picked too.
+    pub fn can_update(&self) -> bool {
+        self.can_add() && self.on_their_way.is_empty()
+    }
+
+    pub fn updates(&self) -> &Updates {
+        &self.updates
+    }
+
     /// Whether a change is on its way. A game that starts now could miss it.
     pub fn is_busy(&self) -> bool {
-        !self.on_their_way.is_empty() || self.find.is_busy()
+        !self.on_their_way.is_empty() || self.find.is_busy() || self.updates.is_busy()
     }
 
     /// For each mod that several files hold.
@@ -336,15 +448,19 @@ impl ModsScreen {
 
     pub fn rows(&self) -> Vec<Row> {
         let mods = self.mods.iter().flatten();
-        mods.map(|one| Row {
-            file: one.file_name.clone(),
-            name: one.name.clone(),
-            version: one.version_text().to_owned(),
-            fit: one.fit_text(),
-            is_misfit: one.fit == Fit::No,
-            on: one.enabled,
-        })
-        .collect()
+        let row = |one: &ModInfo| {
+            let update = self.updates.of(&one.file_name);
+            Row {
+                file: one.file_name.clone(),
+                name: one.name.clone(),
+                version: update.map_or_else(|| one.version_text().to_owned(), messages::from_to),
+                fit: one.fit_text(),
+                is_misfit: one.fit == Fit::No,
+                on: one.enabled,
+                has_update: update.is_some(),
+            }
+        };
+        mods.map(row).collect()
     }
 
     /// Where the rows would be. Empty when there are some.
@@ -374,6 +490,12 @@ impl ModsScreen {
                 no: "Cancel",
                 deletes: false,
             },
+            Asking::Update { updates, is_all } => Asked {
+                text: messages::update_question(updates, *is_all),
+                yes: "Update",
+                no: "Cancel",
+                deletes: false,
+            },
         })
     }
 
@@ -383,4 +505,4 @@ impl ModsScreen {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

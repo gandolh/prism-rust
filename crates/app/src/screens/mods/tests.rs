@@ -1,5 +1,8 @@
 use prism_rust_core::installation::Entry;
 use prism_rust_core::loader::LoaderKind;
+use prism_rust_core::modplatform::modrinth::{PlannedMod, Version};
+use prism_rust_core::net::Url;
+use prism_rust_core::net::download::Hash;
 
 use super::*;
 use crate::screens::installations::tests::entries;
@@ -109,6 +112,7 @@ fn a_row_says_what_the_mod_is_and_two_files_of_one_warn() {
             fit: "Fits".to_owned(),
             is_misfit: false,
             on: true,
+            has_update: false,
         }
     );
     assert_eq!(
@@ -306,4 +310,230 @@ fn a_list_that_cant_be_read_says_why() {
     assert_eq!(screen.problem(), Some(&failure));
     assert_eq!(screen.in_their_place(), "");
     assert!(!screen.can_change());
+}
+
+/// Of Sodium in this file, from 0.5.8 to 0.6.1, with new mods it needs.
+pub fn update(file: &str, needs: &[&str]) -> Update {
+    let planned = |title: &str, number: &str| PlannedMod {
+        title: title.to_owned(),
+        version: Version {
+            version_number: number.to_owned(),
+            ..Version::default()
+        },
+        file_name: format!("{}-{number}.jar", title.to_lowercase()),
+        size: 1,
+        url: Url::parse("https://cdn.modrinth.com/a.jar").unwrap(),
+        sha512: Hash::Sha512([0; 64]),
+    };
+    Update {
+        file: file.to_owned(),
+        mod_name: "Sodium".to_owned(),
+        from_version: "0.5.8".to_owned(),
+        new: planned("Sodium", "0.6.1"),
+        new_deps: needs.iter().map(|title| planned(title, "3")).collect(),
+        switch_on: Vec::new(),
+    }
+}
+
+fn checked(id: &str, updates: Vec<Update>) -> Event {
+    Event::Checked {
+        installation: id.to_owned(),
+        checked: Ok(Checked {
+            updates,
+            known: 2,
+            unknown: 1,
+        }),
+    }
+}
+
+/// With three files, of which Modrinth has a newer version for the first two.
+fn screen_with_updates() -> ModsScreen {
+    let mut screen = screen(&["a.jar", "b.jar", "own.jar"]);
+    screen.handle(Event::CheckForUpdates);
+    let updates = vec![update("a.jar", &[]), update("b.jar", &["Glass"])];
+    screen.handle(checked("1", updates));
+    screen
+}
+
+fn files_with_updates(screen: &ModsScreen) -> Vec<String> {
+    let rows = screen.rows().into_iter();
+    let rows = rows.filter(|row| row.has_update);
+    rows.map(|row| row.file).collect()
+}
+
+#[test]
+fn updates_are_looked_for_when_the_player_asks() {
+    let mut screen = screen(&["a.jar", "b.jar", "own.jar"]);
+    assert_eq!(screen.updates().line(), "");
+    let asked = screen.handle(Event::CheckForUpdates);
+    assert!(matches!(asked, Some(Effect::Check(one)) if one.id == "1"));
+    assert_eq!(screen.updates().line(), "Checking for updates");
+    assert_eq!(screen.handle(Event::CheckForUpdates), None, "once");
+    screen.handle(checked("2", vec![update("a.jar", &[])]));
+    assert!(!screen.can_check(), "that was for another installation");
+
+    // The third one was removed meanwhile.
+    let updates = ["a.jar", "b.jar", "gone.jar"].map(|file| update(file, &[]));
+    screen.handle(checked("1", updates.to_vec()));
+    assert_eq!(files_with_updates(&screen), ["a.jar", "b.jar"]);
+    let versions: Vec<String> = screen.rows().into_iter().map(|row| row.version).collect();
+    assert_eq!(versions, ["0.5.8 → 0.6.1", "0.5.8 → 0.6.1", "0.6"]);
+    assert!(screen.can_check() && screen.can_update());
+
+    // Without an answer the last one still holds.
+    screen.handle(Event::CheckForUpdates);
+    screen.handle(Event::Checked {
+        installation: "1".to_owned(),
+        checked: Err(Failure::plain("no way there")),
+    });
+    assert_eq!(screen.problem().unwrap().words, "no way there");
+    assert_eq!(files_with_updates(&screen).len(), 2);
+    assert!(screen.can_check());
+
+    screen.set_installation(Some(&installation("2", "1.21.1 with Fabric 0.16.10")));
+    screen.handle(listed("2", &[sodium("a.jar")]));
+    assert_eq!(files_with_updates(&screen), [""; 0]);
+}
+
+#[test]
+fn updates_need_mods_and_a_loader() {
+    assert!(!screen(&[]).can_check());
+    let mut plain = ModsScreen::default();
+    plain.set_installation(Some(&installation("1", "1.21.1")));
+    plain.handle(listed("1", &[sodium("a.jar")]));
+    assert!(!plain.has_updates_line());
+    assert_eq!(plain.handle(Event::CheckForUpdates), None);
+}
+
+#[test]
+fn an_answer_holds_until_the_folder_changes() {
+    let mut screen = screen_with_updates();
+    let line = "2 updates found. 1 mod isn't from Modrinth, so it can't be checked.";
+    assert_eq!(screen.updates().line(), line);
+    let files = ["a.jar", "b.jar", "own.jar"];
+    screen.handle(listed("1", &files.map(sodium)));
+    assert_eq!(screen.updates().line(), line, "nothing is new");
+
+    // One was replaced by hand, and what the other needs came with something else.
+    let mut mods = [sodium("a.jar"), sodium("b.jar"), sodium("glass-3.jar")];
+    mods[0].version = Some("0.7".to_owned());
+    screen.handle(listed("1", &mods));
+    assert_eq!(screen.updates().line(), "");
+    assert_eq!(files_with_updates(&screen), ["b.jar"]);
+    assert_eq!(screen.updates().found()[0].new_deps, []);
+}
+
+#[test]
+fn one_mod_or_all_are_updated_after_a_question() {
+    let mut screen = screen_with_updates();
+    screen.handle(Event::AskUpdate("b.jar".to_owned()));
+    assert_eq!(
+        screen.question().unwrap().text,
+        "Update Sodium 0.5.8 → 0.6.1?\n\nWill be added: Glass 3"
+    );
+    assert_eq!(screen.handle(Event::No), None);
+    assert!(screen.question().is_none());
+    screen.handle(Event::AskUpdate("own.jar".to_owned()));
+    assert!(screen.question().is_none(), "it has none");
+
+    screen.handle(Event::AskUpdateAll);
+    let question = screen.question().unwrap();
+    let ending = "If this installation came from a modpack, updating its mods can break it.";
+    assert!(question.text.ends_with(ending), "{}", question.text);
+    let Some(Effect::Update(installation, updates)) = screen.handle(Event::Yes) else {
+        panic!("no update");
+    };
+    assert_eq!((&*installation.id, updates.len()), ("1", 2));
+
+    // Until it is over nothing else changes the folder, and no game starts.
+    assert!(screen.is_busy() && !screen.can_change() && !screen.can_install());
+    assert_eq!(screen.handle(switch("a.jar", false)), None);
+    assert_eq!(screen.handle(Event::CheckForUpdates), None);
+    screen.handle(Event::Updating(Progress {
+        files_done: 1,
+        files_total: 2,
+        ..Progress::default()
+    }));
+    assert_eq!(screen.updates().line(), "Updating 2 of 2 mods");
+    assert_eq!(
+        screen.handle(Event::CancelUpdate),
+        Some(Effect::CancelUpdate)
+    );
+    assert_eq!(screen.handle(Event::CancelUpdate), None);
+
+    let files = ["b.jar", "own.jar", "sodium-0.6.1.jar"];
+    screen.handle(listed("1", &files.map(sodium)));
+    screen.handle(Event::Updated {
+        installation: "1".to_owned(),
+        files: vec!["a.jar".to_owned()],
+        said: "Updated 1 mod.".to_owned(),
+        problem: None,
+    });
+    assert_eq!(screen.updates().line(), "Updated 1 mod.");
+    assert_eq!(
+        files_with_updates(&screen),
+        ["b.jar"],
+        "it can still be updated"
+    );
+    assert!(!screen.is_busy() && screen.can_change());
+}
+
+#[test]
+fn a_file_that_keeps_its_name_and_its_words_is_updated_all_the_same() {
+    let mut screen = screen_with_updates();
+    screen.handle(Event::AskUpdate("a.jar".to_owned()));
+    screen.handle(Event::Yes);
+    screen.handle(listed("1", &["a.jar", "b.jar", "own.jar"].map(sodium)));
+    screen.handle(Event::Updated {
+        installation: "1".to_owned(),
+        files: vec!["a.jar".to_owned()],
+        said: String::new(),
+        problem: None,
+    });
+    assert_eq!(files_with_updates(&screen), ["b.jar"]);
+}
+
+#[test]
+fn an_update_waits_for_every_other_change() {
+    let asks = |screen: &mut ModsScreen| {
+        screen.handle(Event::AskUpdateAll);
+        screen.question().is_some()
+    };
+    let mut screen = screen_with_updates();
+    let on_its_way = change(screen.handle(switch("own.jar", false)));
+    assert!(!asks(&mut screen));
+    screen.handle(ended(on_its_way, Ok(None)));
+
+    assert_eq!(screen.handle(Event::AddFromFile), Some(Effect::PickFile));
+    assert!(!asks(&mut screen), "that file may come in the middle");
+    screen.handle(Event::Picked(Picked::Nothing));
+
+    screen.set_game_starts(true);
+    assert!(!asks(&mut screen));
+    screen.set_game_starts(false);
+    assert!(asks(&mut screen));
+    screen.set_game_starts(true);
+    assert_eq!(screen.handle(Event::Yes), None);
+}
+
+#[test]
+fn an_update_that_ends_after_the_page_moved_on_says_only_what_went_wrong() {
+    let mut screen = screen_with_updates();
+    screen.handle(Event::AskUpdateAll);
+    screen.handle(Event::Yes);
+    screen.set_installation(Some(&installation("2", "1.21.1 with Fabric 0.16.10")));
+    screen.handle(listed("2", &[sodium("a.jar")]));
+    assert!(screen.is_busy() && !screen.can_change());
+    screen.handle(Event::Updated {
+        installation: "1".to_owned(),
+        files: vec!["a.jar".to_owned()],
+        said: "Updated 1 mod.".to_owned(),
+        problem: Some(Failure::plain("Sodium couldn't be updated.")),
+    });
+    assert_eq!(screen.updates().line(), "");
+    assert_eq!(
+        screen.problem().unwrap().words,
+        "Sodium couldn't be updated."
+    );
+    assert!(screen.can_change());
 }

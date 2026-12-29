@@ -51,13 +51,15 @@ async fn look(store: &ServerStore, server: Server) -> Result<Known, Error> {
     // `logs/latest.log` is there from the start: writing the settings leaves one.
     let operators = tokio::fs::read(folder.join("ops.json")).await.ok();
     let has_world = tokio::fs::try_exists(world).await.unwrap_or_default();
+    // Which the launcher never writes, unlike the other lists.
+    let addresses = tokio::fs::try_exists(folder.join("banned-ips.json")).await;
     let listed = |bytes: &Vec<u8>| {
         let operators: Option<Value> = serde_json::from_slice(bytes).ok();
         operators.is_some_and(|all| all.as_array().is_some_and(|all| !all.is_empty()))
     };
     Ok(Known {
         has_eula,
-        is_new: operators.is_none() && !has_world,
+        is_new: !addresses.unwrap_or_default() && !has_world,
         // The server's own default.
         checks_accounts: mode.is_none_or(|mode| !mode.eq_ignore_ascii_case("false")),
         has_operator: server.pending_op.is_some() || operators.as_ref().is_some_and(listed),

@@ -3,6 +3,7 @@
 use prism_rust_core::loader::LoaderKind;
 use prism_rust_core::loader::forge::Installed;
 use prism_rust_core::paths::PathWarning;
+use prism_rust_core::server::players::{Change, PlayerLists, Response};
 use prism_rust_core::server::{EULA_LINK, Ended};
 use prism_rust_core::settings::SettingsWarning;
 
@@ -33,6 +34,12 @@ pub fn settings_warning(warning: SettingsWarning) -> &'static str {
 /// For an installation in which no mod runs.
 pub const ADD_A_LOADER: &str = "Add a loader to this installation to use mods.";
 
+pub const NO_UPDATES: &str = "Everything is up to date.";
+
+/// Before every mod is updated: nothing says which ones a pack brought.
+pub const FROM_A_PACK: &str =
+    "If this installation came from a modpack, updating its mods can break it.";
+
 pub fn no_pack_version(slug: &str) -> String {
     format!("{slug} has no version for a Minecraft that Prism Rust plays.")
 }
@@ -59,6 +66,48 @@ pub fn server_ended(ended: &Ended) -> String {
     match &ended.crash_report {
         Some(report) => format!("{what} Crash report: {}", report.display()),
         None => what.to_owned(),
+    }
+}
+
+/// One line for each list.
+pub fn players(lists: &PlayerLists) -> String {
+    let joined = |names: Vec<String>| match &names[..] {
+        [] => "nobody".to_owned(),
+        names => names.join(", "),
+    };
+    let operators = lists.operators.iter().map(|one| match one.level {
+        4 => one.name.clone(),
+        level => format!("{} (level {level})", one.name),
+    });
+    let banned = lists.banned.iter().map(|one| match &*one.reason {
+        "" => one.name.clone(),
+        reason => format!("{} ({reason})", one.name),
+    });
+    format!(
+        "Only listed players can join: {}\nWhitelist: {}\nOperators: {}\nBanned: {}\n",
+        if lists.only_listed { "yes" } else { "no" },
+        joined(lists.whitelist.clone()),
+        joined(operators.collect()),
+        joined(banned.collect())
+    )
+}
+
+pub fn player_changed(response: &Response) -> String {
+    let change = match response {
+        Response::Unchanged(why) => return why.clone(),
+        Response::Online(online) => return online.names.join(", "),
+        Response::Changed(change) => change,
+    };
+    match change {
+        Change::Whitelisted(name) => format!("{name} is on the whitelist now."),
+        Change::Unwhitelisted(name) => format!("{name} isn't on the whitelist any more."),
+        Change::Opped(name) => format!("{name} is an operator now."),
+        Change::Deopped(name) => format!("{name} isn't an operator any more."),
+        Change::Banned { name, reason } => format!("{name} is banned now: {reason}"),
+        Change::Pardoned(name) => format!("{name} isn't banned any more."),
+        Change::Kicked(name) => format!("{name} was kicked."),
+        Change::OnlyListed(true) => "Only listed players can join now.".to_owned(),
+        Change::OnlyListed(false) => "Everybody can join now.".to_owned(),
     }
 }
 

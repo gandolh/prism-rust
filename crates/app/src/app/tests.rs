@@ -31,6 +31,7 @@ mod forge;
 mod modpacks_page;
 mod mods_page;
 mod servers_page;
+mod updates;
 
 const DEV: bool = cfg!(feature = "dev-offline");
 const VERSIONS: &str = include_str!("../../../core/tests/fixtures/version_manifest_v2.json");
@@ -285,10 +286,11 @@ impl Desk {
         }
     }
 
-    /// Gives the app what came so far: the clicks.
+    /// Gives the app what came so far: the clicks. What a worker answers to one of them stays for
+    /// the wait that follows, however fast it came.
     fn catch_up(&mut self) {
-        while let Ok(message) = self.messages.try_recv() {
-            self.app.receive(message);
+        for _ in 0..self.messages.len() {
+            self.app.receive(self.messages.try_recv().unwrap());
         }
     }
 

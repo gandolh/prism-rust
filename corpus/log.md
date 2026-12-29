@@ -383,3 +383,21 @@ recorded installers, local servers and a script in Java's place stand in for it,
 on Linux and Windows. Mojang's and Forge's servers were asked once for every library of the four recorded installers, and each had it with a
 listed checksum. [mod-loaders-forge-legacy.md](wiki/mod-loaders-forge-legacy.md) has what core does, and that Forge's own installer skips
 the `mcp_config` zip. Whether old Forge skips a `.disabled` mod is still open in [mod-files.md](wiki/mod-files.md).
+## [2026-12-29] done | Brief 23: mod updates from Modrinth
+
+"Check for updates" on the Mods screen asks Modrinth about every jar by what is in it, the switched-off ones too, and a mod with a newer
+version gets "0.5.8 → 0.6.1" and an Update button; "Update all" takes the rest. A mod on a release gets releases only. The new file is
+checked and in place before the old one is deleted, and if the old one can't go, the new one does, so there is never none and never two.
+A mod that is off stays off. New mods that an update needs are named in the question and come in the same job. Nothing is recorded, so
+the launcher can't tell which mods a pack brought: "Update all" says that updating a modpack's mods can break it. The dev CLI has
+`mods updates` and `mods update`. Fabric API went from 0.116.17 to 0.116.19 with Modrinth's own answers and files; the game wasn't
+started with it. [mod-platforms.md](wiki/mod-platforms.md) was corrected: another version than the installed one can be an older one.
+## [2026-12-29] done | Brief 29: managing players
+
+A server's page has a Players panel: the whitelist with its switch, the operators, the banned players and who is online. A stopped server
+has its JSON files edited, with a name looked up at Mojang once and remembered for a month, or given the offline id when the server checks
+no accounts. A running server hears a console command, and the list changes when it confirms. Names and reasons are checked before they
+reach a file or the console, so no line break can start a second command. The dev CLI has `server players` for a stopped server.
+No server was started: the console's lines in the tests are those of the table in [servers.md](wiki/servers.md), and the outcome lists
+the commands that would capture real ones. A server's first start is now told by `banned-ips.json`, since the launcher writes `ops.json`
+itself. Next: brief 27.

@@ -14,6 +14,7 @@ use prism_rust_core::meta::manifest::VersionManifest;
 use prism_rust_core::net::client::Client;
 use prism_rust_core::paths::DataPaths;
 use prism_rust_core::server::console::CONSOLE_LINES;
+use prism_rust_core::server::profiles::Profiles;
 use prism_rust_core::server::properties::PORT;
 use prism_rust_core::server::{
     self, RunningServer, Server, ServerStore, StartMode, State, lan, next_free_port,
@@ -26,6 +27,7 @@ use tokio::task::{AbortHandle, JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use super::mods_page::updated;
+use super::players_panel::{empty_fields, show_players};
 use super::ui::{Choice, MainWindow, ServerRow, ServersView, SettingRow};
 use super::{App, Change as StoreChange, Message, changed, parts, place};
 use crate::job::follow;
@@ -42,7 +44,8 @@ const THIS_COMPUTER: &str = "localhost";
 
 /// What outlives the page.
 pub(super) struct ServerWork {
-    store: ServerStore,
+    pub(super) store: ServerStore,
+    pub(super) profiles: Profiles,
     /// The last run of each server, so that its console can be read when it has ended.
     runs: RefCell<HashMap<String, Run>>,
     /// Cancelled when the app ends.
@@ -62,7 +65,7 @@ struct Run {
     server: Option<RunningServer>,
 }
 
-/// The console on the page.
+/// The console of the server whose page, or players, are open.
 #[derive(Default)]
 struct Shown {
     server: Option<RunningServer>,
@@ -74,6 +77,7 @@ impl ServerWork {
     pub(super) fn new(paths: &DataPaths) -> Self {
         Self {
             store: ServerStore::new(paths),
+            profiles: Profiles::new(paths),
             runs: RefCell::default(),
             leaving: CancellationToken::new(),
             creating: RefCell::default(),
@@ -107,6 +111,11 @@ impl From<Account> for Player {
 impl App {
     pub(super) fn servers_screen(self: &Rc<Self>, event: Event) {
         let opens_form = matches!(event, Event::New);
+        let empties_fields = match &event {
+            Event::OpenPlayers => true,
+            Event::Players(event) => event.uses_up_what_is_typed(),
+            _ => false,
+        };
         let effects = self.servers.borrow_mut().handle(event);
         for effect in effects {
             self.carry_out_servers(effect);
@@ -115,6 +124,9 @@ impl App {
         self.with_window(|window| {
             if opens_form {
                 self.show_server_names(window);
+            }
+            if empties_fields {
+                empty_fields(window);
             }
             self.show_servers(window);
         });
@@ -189,6 +201,8 @@ impl App {
                     Event::Settings { id, read }
                 });
             }
+            Effect::ReadPlayers(id) => self.read_players(id),
+            Effect::Order(id, order) => self.order_players(id, order),
             Effect::Change(change) => self.change_servers(change),
             Effect::Send(id, text) => self.send_command(&id, &text),
             Effect::TurnPvp(id, on) => {
@@ -211,7 +225,7 @@ impl App {
     }
 
     /// Works beside the window, and sends what comes of it.
-    fn answer(&self, work: impl Future<Output = Event> + Send + 'static) {
+    pub(super) fn answer(&self, work: impl Future<Output = Event> + Send + 'static) {
         let messages = self.messages.clone();
         self.runtime.spawn(async move {
             let _ = messages.send(Message::Servers(work.await));
@@ -303,14 +317,14 @@ impl App {
         work.keep(task);
     }
 
-    /// Shows the console of the server whose page is open, and of no other. Without a window nobody
-    /// is told of new lines.
+    /// Follows the console of the server whose page or players are open, and of no other. Without a
+    /// window nobody is told of new lines.
     pub(super) fn follow_console(&self) {
         let work = &self.server_work;
         let has_window = self.window.borrow().is_some();
         let screen = self.servers.borrow();
         let runs = work.runs.borrow();
-        let wanted = screen.page().filter(|_| has_window);
+        let wanted = screen.listens_to().filter(|_| has_window);
         let wanted = wanted.and_then(|id| runs.get(id)?.server.as_ref());
         let mut shown = work.shown.borrow_mut();
         let key = |server: &RunningServer| (server.id().to_owned(), server.pid());
@@ -339,6 +353,7 @@ impl App {
             return;
         };
         let (new, count) = server.console().since(shown.seen);
+        self.tell_players(server.id(), &new);
         shown.seen = count;
         let too_many = (lines.row_count() + new.len()).saturating_sub(CONSOLE_LINES);
         for _ in 0..too_many.min(lines.row_count()) {
@@ -398,6 +413,8 @@ impl App {
         let to = sender();
         view.on_open_settings(move || to(Event::OpenSettings));
         let to = sender();
+        view.on_open_players(move || to(Event::OpenPlayers));
+        let to = sender();
         view.on_rename(move |name| to(Event::Rename(name.into())));
         let to = sender();
         view.on_pick_version(move |version| to(Event::PickVersion(version.into())));
@@ -439,6 +456,7 @@ impl App {
 
     pub(super) fn show_servers(&self, window: &MainWindow) {
         let screen = self.servers.borrow();
+        show_players(&screen, window);
         let view = window.global::<ServersView>();
         let rows = screen.rows().into_iter().map(ServerRow::from);
         if let Some(rows) = updated(&view.get_rows(), rows.collect()) {
@@ -623,7 +641,7 @@ async fn listed(store: &ServerStore, logs: &Path) -> Event {
     Event::Listed(read_all(store).await.map_err(|err| failed(&err, logs)))
 }
 
-fn failed(err: &Error, logs: &Path) -> Failure {
+pub(super) fn failed(err: &Error, logs: &Path) -> Failure {
     tracing::warn!(error = err as &dyn std::error::Error, "the servers");
     Failure::refused(err, &newest_log(logs))
 }

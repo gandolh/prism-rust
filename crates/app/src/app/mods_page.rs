@@ -4,14 +4,19 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use prism_rust_core::error::Error;
+use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::Installation;
+use prism_rust_core::modplatform::modrinth::{ModUpdater, Update};
 use prism_rust_core::mods::{Added, ModStore, Question};
+use prism_rust_core::net::download::DownloadOptions;
 use slint::{ComponentHandle, Model as _, ModelRc, VecModel};
+use tokio::runtime::Handle;
+use tokio_util::sync::CancellationToken;
 
-use super::find_page::show_find;
+use super::find_page::{failed, show_find};
 use super::ui::{MainWindow, ModRow, ModsView};
 use super::{App, Message, parts};
+use crate::job::follow;
 use crate::messages::{self, Failure};
 use crate::panics::newest_log;
 use crate::picker::Wanted;
@@ -33,8 +38,15 @@ impl App {
                 });
             }),
             Some(Effect::OpenFolder(installation)) => {
-                let failed = |failure| Message::Mods(Event::FolderNotOpened(failure));
-                self.open_folder(self.mod_store.folder(&installation), failed);
+                let not_opened = |failure| Message::Mods(Event::FolderNotOpened(failure));
+                self.open_folder(self.mod_store.folder(&installation), not_opened);
+            }
+            Some(Effect::Check(installation)) => self.check_for_updates(installation),
+            Some(Effect::Update(installation, updates)) => self.update_mods(installation, updates),
+            Some(Effect::CancelUpdate) => {
+                if let Some(job) = &*self.update_job.borrow() {
+                    job.cancel();
+                }
             }
         }
         self.with_window(|window| {
@@ -95,6 +107,70 @@ impl App {
         });
     }
 
+    fn updater(&self) -> impl Future<Output = Result<ModUpdater, Error>> + Send + 'static {
+        let (installer, store) = (self.installer(), Arc::clone(&self.mod_store));
+        async move { Ok(ModUpdater::new(installer.await?, store)) }
+    }
+
+    fn check_for_updates(&self, installation: Installation) {
+        let (updater, logs) = (self.updater(), self.paths.logs());
+        let messages = self.messages.clone();
+        self.runtime.spawn(async move {
+            let checked = async { updater.await?.check(&installation).await };
+            let checked = checked.await.map_err(|err| failed(&err, &logs));
+            let _ = messages.send(Message::Mods(Event::Checked {
+                installation: installation.id,
+                checked,
+            }));
+        });
+    }
+
+    /// Updates, then sends what is in the folder, then how it ended.
+    fn update_mods(&self, installation: Installation, updates: Vec<Update>) {
+        let stop = CancellationToken::new();
+        self.update_job.replace(Some(stop.clone()));
+        let downloads = self.settings.borrow().settings().concurrent_downloads;
+        let options = DownloadOptions::new(&self.paths, downloads);
+        let (updater, store) = (self.updater(), Arc::clone(&self.mod_store));
+        let (messages, logs) = (self.messages.clone(), self.paths.logs());
+        self.runtime.spawn(async move {
+            let id = installation.id.clone();
+            let show = |progress| {
+                let _ = messages.send(Message::Mods(Event::Updating(progress)));
+            };
+            let work = async {
+                let (updater, own) = (updater.await?, installation.clone());
+                let job = updater.apply(own, updates, options, &Handle::current());
+                // Cancel may have been pressed before there was a job to cancel.
+                let cancel = job.cancel.clone();
+                let passes_it_on = tokio::spawn(async move {
+                    stop.cancelled().await;
+                    cancel.cancel();
+                });
+                let ended = follow(job, show, |_| {}).await;
+                passes_it_on.abort();
+                ended
+            };
+            let (files, (said, problem)) = match work.await {
+                Ok(done) => {
+                    let words = messages::updated(&done, &newest_log(&logs));
+                    let files = done.updated.into_iter().map(|one| one.old);
+                    (files.collect(), words)
+                }
+                Err(err) if err.kind() == ErrorKind::Cancelled => Default::default(),
+                Err(err) => (Vec::new(), (String::new(), Some(failed(&err, &logs)))),
+            };
+            let listed = listed(&store, installation, &logs).await;
+            let _ = messages.send(Message::Mods(listed));
+            let _ = messages.send(Message::Mods(Event::Updated {
+                installation: id,
+                files,
+                said,
+                problem,
+            }));
+        });
+    }
+
     pub(super) fn connect_mods(&self, view: &ModsView<'_>) {
         let sender = || {
             let messages = self.messages.clone();
@@ -118,6 +194,14 @@ impl App {
         let to = sender();
         view.on_ask_remove(move |file| to(Event::AskRemove(file.into())));
         let to = sender();
+        view.on_check(move || to(Event::CheckForUpdates));
+        let to = sender();
+        view.on_ask_update(move |file| to(Event::AskUpdate(file.into())));
+        let to = sender();
+        view.on_ask_update_all(move || to(Event::AskUpdateAll));
+        let to = sender();
+        view.on_cancel_update(move || to(Event::CancelUpdate));
+        let to = sender();
         view.on_answer(move |yes| to(if yes { Event::Yes } else { Event::No }));
     }
 
@@ -131,6 +215,14 @@ impl App {
         view.set_can_add(screen.can_add());
         view.set_in_their_place(screen.in_their_place().into());
         view.set_at_work(screen.find().at_work().unwrap_or_default().into());
+        let updates = screen.updates();
+        view.set_has_updates_line(screen.has_updates_line());
+        view.set_about_updates(updates.line().into());
+        view.set_updates(updates.found().len().try_into().unwrap_or(i32::MAX));
+        view.set_updating(updates.is_busy());
+        view.set_can_check(screen.can_check());
+        view.set_can_update(screen.can_update());
+        view.set_can_cancel(updates.can_cancel());
         let warnings = screen.warnings().into_iter().map(warning);
         let rows: Vec<ModRow> = warnings
             .chain(screen.rows().into_iter().map(Into::into))
@@ -198,6 +290,7 @@ impl From<Row> for ModRow {
             fit: row.fit.into(),
             misfit: row.is_misfit,
             on: row.on,
+            has_update: row.has_update,
         }
     }
 }
