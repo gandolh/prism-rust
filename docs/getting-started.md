@@ -9,7 +9,8 @@ the window, as a development build that plays without an account; everything els
 - A network that reaches Mojang's servers, and Fabric's or Quilt's for their loaders, for anything but `paths` and a second `versions`.
 - For `cargo xtask check` only: `cargo install --locked cargo-deny`, once per machine.
 
-The first build compiles every dependency and takes a few minutes; later ones take seconds.
+The first build compiles every dependency and takes several minutes; later ones take seconds. On Linux with X11 the window needs
+`libxkbcommon-x11`, which a desktop usually has. A bare machine may not: on Ubuntu it is the package `libxkbcommon-x11-0`.
 
 ## The dev CLI
 
@@ -23,6 +24,8 @@ The first build compiles every dependency and takes a few minutes; later ones ta
 | `install <version>` | Downloads the game files, everything but Java; `--repair` checks them all again |
 | `java <version>` | Downloads the Java that version needs and says where it is |
 | `installation list`, `create <name> --version <version>`, `delete <id>` | Lists, makes and deletes installations: a version with worlds and memory of its own. `create` takes a mod loader with `--loader <fabric or quilt>`, and `--loader-version <version>` for another than the recommended one |
+| `mods list <id>`, `add <id> <file>`, `enable`, `disable`, `remove` | Lists an installation's mods and changes them. `add` copies a `.jar` file in; a mod made for another loader needs `--anyway` |
+| `server create`, `list`, `accept-eula`, `properties`, `start`, `delete` | Makes a vanilla server on this computer and runs it in the terminal, where what you type goes to its console. It starts only after you have accepted Mojang's EULA for it yourself |
 | `launch <version> --offline <name>` | Downloads what is missing and starts the game; `--memory <MiB>` and `--game-dir <path>` change how, and `--installation <id>` in place of the version starts an installation |
 | `sign-in` | Signs in with a Microsoft account by a code typed on Microsoft's page. Nothing is saved |
 | `accounts list`, `add-offline <name>`, `use <id>`, `remove <id>`, `keyring-check` | Lists, adds, chooses and removes accounts, and tries out the system's password store |
