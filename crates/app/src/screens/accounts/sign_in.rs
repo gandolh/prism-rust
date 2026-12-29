@@ -128,7 +128,7 @@ async fn sign_in(
 fn open_browser(page: &str, tell: &Tell) {
     let (page, tell) = (page.to_owned(), Arc::clone(tell));
     tokio::task::spawn_blocking(move || {
-        if let Err(err) = open::that_detached(page) {
+        if let Err(err) = crate::outside::open(page) {
             // The error's text can hold the address, and that the client ID.
             tracing::warn!("no browser could be opened: {}", err.kind());
             tell(News::NoBrowser);

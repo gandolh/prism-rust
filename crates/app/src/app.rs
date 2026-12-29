@@ -37,6 +37,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::job::follow;
 use crate::messages::{self, Failure};
+use crate::outside;
 use crate::panics::newest_log;
 use crate::picker::ModPicker;
 use crate::screens::about::PARAGRAPHS;
@@ -362,7 +363,7 @@ impl App {
             }),
             Message::OpenLink(address) => {
                 self.runtime.spawn_blocking(move || {
-                    if let Err(err) = open::that_detached(&address) {
+                    if let Err(err) = outside::open(&address) {
                         tracing::warn!("{address} couldn't be opened: {err}");
                     }
                 });
@@ -555,7 +556,7 @@ impl App {
                 self.runtime.spawn_blocking(move || {
                     // A file that is gone would be the opened program's to complain about.
                     let there = std::fs::metadata(&file);
-                    if let Err(err) = there.and_then(|_| open::that_detached(&file)) {
+                    if let Err(err) = there.and_then(|_| outside::open(&file)) {
                         tracing::warn!("{} couldn't be opened: {err}", file.display());
                         let _ = messages.send(Message::Play(Event::NotOpened(file)));
                     }
@@ -655,7 +656,7 @@ impl App {
         let messages = self.messages.clone();
         self.runtime.spawn_blocking(move || {
             let made = std::fs::create_dir_all(&folder);
-            if let Err(err) = made.and_then(|()| open::that_detached(&folder)) {
+            if let Err(err) = made.and_then(|()| outside::open(&folder)) {
                 tracing::warn!("{} couldn't be opened: {err}", folder.display());
                 let _ = messages.send(failed(messages::folder_not_opened(&folder)));
             }
