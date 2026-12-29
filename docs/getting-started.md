@@ -21,10 +21,10 @@ The first build compiles every dependency and takes several minutes; later ones 
 | `paths` | Prints where the data folder and its cache are, and what may go wrong there |
 | `versions` | Lists Mojang's releases, newest first, and which this build can play; `--all` adds snapshots and the rest |
 | `loaders <fabric, quilt, forge or neoforge> <version>` | Lists the mod loader's versions for a version of the game, newest first, and which one is recommended |
-| `loaders install <forge or neoforge> <version>` | Installs the game, its Java and the loader, and says where the log of its setup is; `--version <version>` for another than the recommended one. No installation can use it yet |
+| `loaders install <forge or neoforge> <version>` | Installs the game, its Java and the loader, and says where the log of its setup is; `--version <version>` for another than the recommended one |
 | `install <version>` | Downloads the game files, everything but Java; `--repair` checks them all again |
 | `java <version>` | Downloads the Java that version needs and says where it is |
-| `installation list`, `create <name> --version <version>`, `delete <id>` | Lists, makes and deletes installations: a version with worlds and memory of its own. `create` takes a mod loader with `--loader <fabric or quilt>`, and `--loader-version <version>` for another than the recommended one |
+| `installation list`, `create <name> --version <version>`, `delete <id>` | Lists, makes and deletes installations: a version with worlds and memory of its own. `create` takes a mod loader with `--loader <fabric, quilt, forge or neoforge>`, and `--loader-version <version>` for another than the recommended one |
 | `mods list <id>`, `add <id> <file>`, `enable`, `disable`, `remove` | Lists an installation's mods and changes them. `add` copies a `.jar` file in; a mod made for another loader needs `--anyway` |
 | `server create`, `list`, `accept-eula`, `properties`, `start`, `delete` | Makes a vanilla server on this computer and runs it in the terminal, where what you type goes to its console. It starts only after you have accepted Mojang's EULA for it yourself |
 | `launch <version> --offline <name>` | Downloads what is missing and starts the game; `--memory <MiB>` and `--game-dir <path>` change how, and `--installation <id>` in place of the version starts an installation |

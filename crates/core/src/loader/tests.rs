@@ -186,27 +186,33 @@ fn each_loader_has_prisms_uid_and_its_name() {
 }
 
 #[test]
-fn fabric_and_quilt_go_on_both_sides_and_the_others_on_none_yet() {
+fn forge_and_neoforge_go_on_a_players_game_from_their_first_version_on() {
     let manifest: VersionManifest =
         serde_json::from_str(fixture!("version_manifest_v2.json")).unwrap();
-    for game in ["1.20.1", "26.4.1", "1.7.10"] {
-        let game = manifest.find(game).unwrap();
+    // Forge begins with 1.17 here, and NeoForge with 1.20.1.
+    for (game, forge, neoforge) in [
+        ("1.7.10", false, false),
+        ("1.16.5", false, false),
+        ("1.17-rc2", false, false),
+        ("1.17", true, false),
+        ("1.17.1", true, false),
+        ("1.20", true, false),
+        ("1.20.1-rc1", true, false),
+        ("1.20.1", true, true),
+        ("1.21.1", true, true),
+        ("26.4.1", true, true),
+    ] {
+        let entry = manifest.find(game).unwrap();
         for (kind, on_a_client, on_a_server) in [
-            (LoaderKind::Fabric, LoaderSupport::Yes, LoaderSupport::Yes),
-            (LoaderKind::Quilt, LoaderSupport::Yes, LoaderSupport::Yes),
-            (
-                LoaderKind::Forge,
-                LoaderSupport::NotYet,
-                LoaderSupport::NotYet,
-            ),
-            (
-                LoaderKind::NeoForge,
-                LoaderSupport::NotYet,
-                LoaderSupport::NotYet,
-            ),
+            (LoaderKind::Fabric, true, true),
+            (LoaderKind::Quilt, true, true),
+            (LoaderKind::Forge, forge, false),
+            (LoaderKind::NeoForge, neoforge, false),
         ] {
-            assert_eq!(support(kind, Side::Client, game), on_a_client, "{kind:?}");
-            assert_eq!(support(kind, Side::Server, game), on_a_server, "{kind:?}");
+            for (side, wanted) in [(Side::Client, on_a_client), (Side::Server, on_a_server)] {
+                let answer = support(kind, side, entry) == LoaderSupport::Yes;
+                assert_eq!(answer, wanted, "{kind:?} on {game}, {side:?}");
+            }
         }
     }
 }

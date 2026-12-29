@@ -9,11 +9,12 @@ use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::libraries::{ResolvedLibraries, resolve};
-use super::{InstallOptions, InstallReport, install};
+use super::{InstallOptions, InstallReport, install, plan};
 use crate::build_info::user_agent;
 use crate::endpoints::Endpoints;
 use crate::error::{Error, ErrorKind};
 use crate::meta::manifest::{VersionManifest, VersionType};
+use crate::meta::merge::merge;
 use crate::meta::rules::{Features, RuleContext};
 use crate::meta::version::{RemoteFile, Version};
 use crate::net::client::{Client, ClientOptions};
@@ -26,6 +27,8 @@ const V1_7_10: &str = include_str!("../../tests/fixtures/versions/1.7.10.json");
 const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
 const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
 const V26_4_1: &str = include_str!("../../tests/fixtures/versions/26.4.1.json");
+const FORGE_26_4_1: &str =
+    include_str!("../../tests/fixtures/forge/forge-26.4.1-68.0.1/version.json");
 
 fn parse(text: &str) -> Version {
     serde_json::from_str(text).unwrap()
@@ -207,6 +210,32 @@ fn only_macos_gets_the_older_lwjgl_of_1_12_2() {
         );
         let natives = unpacked(&libraries).join(" ");
         assert!(!natives.contains(other), "{natives}");
+    }
+}
+
+/// Forge's own installer makes one jar of its profile, and gives it an empty address.
+#[test]
+fn a_jar_without_an_address_is_on_the_classpath_and_never_downloaded() {
+    let version = merge(parse(FORGE_26_4_1), parse(V26_4_1));
+    let folder = tempfile::tempdir().unwrap();
+    let paths = DataPaths::current(Some(folder.path().to_owned())).unwrap();
+    let endpoints = Endpoints::mock("http://127.0.0.1:9").unwrap();
+    let client = Client::new(endpoints, &user_agent(None), ClientOptions::default()).unwrap();
+    let index = serde_json::from_value(json!({"objects": {}})).unwrap();
+    let libraries = resolve(&version, &linux()).unwrap();
+    let plan = plan::build(&version, &libraries, &index, &paths, &client).unwrap();
+
+    let place = |name: &str| {
+        let own = paths
+            .libraries()
+            .join("net/minecraftforge/forge/26.4.1-68.0.1");
+        own.join(format!("forge-26.4.1-68.0.1-{name}.jar"))
+    };
+    let is_downloaded = |jar: &PathBuf| plan.items.iter().any(|item| item.dest == *jar);
+    for (name, wanted) in [("client", false), ("universal", true)] {
+        let jar = place(name);
+        assert!(plan.classpath.contains(&jar), "{name}");
+        assert_eq!(is_downloaded(&jar), wanted, "{name}");
     }
 }
 

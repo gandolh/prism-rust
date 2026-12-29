@@ -45,27 +45,23 @@ mod tests {
         let client = Client::new(endpoints, &user_agent(None), ClientOptions::default()).unwrap();
         let folder = tempfile::tempdir().unwrap();
         let paths = DataPaths::current(Some(folder.path().to_owned())).unwrap();
-        for (uid, name) in [
-            ("net.minecraftforge", "Forge"),
-            ("net.neoforged", "NeoForge"),
-            ("com.mumfrey.liteloader", "com.mumfrey.liteloader"),
-        ] {
-            let other = fabric.replace("net.fabricmc.fabric-loader", uid);
+        let liteloader = "com.mumfrey.liteloader";
+        let alone = fabric.replace("net.fabricmc.fabric-loader", liteloader);
+        let mut texts = vec![(alone, liteloader)];
+        for uid in ["net.minecraftforge", "net.neoforged", liteloader] {
             let beside = format!("{fabric}\n[[components]]\nuid = \"{uid}\"\nversion = \"1\"\n");
-            for (text, name) in [(other, name), (beside, uid)] {
-                let Ok(Parsed::Installation(one)) =
-                    Installation::parse("1a2b3c4d", text.as_bytes())
-                else {
-                    panic!("{text}");
-                };
-                let refused = resolve_version(&one, &client, &paths).await.unwrap_err();
-                assert_eq!(
-                    refused.sentence(),
-                    format!(
-                        "This version of Prism Rust can't start an installation with {name} yet."
-                    )
-                );
-            }
+            texts.push((beside, uid));
+        }
+        for (text, uid) in texts {
+            let Ok(Parsed::Installation(one)) = Installation::parse("1a2b3c4d", text.as_bytes())
+            else {
+                panic!("{text}");
+            };
+            let refused = resolve_version(&one, &client, &paths).await.unwrap_err();
+            assert_eq!(
+                refused.sentence(),
+                format!("This version of Prism Rust can't start an installation with {uid} yet.")
+            );
         }
     }
 }

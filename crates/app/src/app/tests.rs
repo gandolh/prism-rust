@@ -27,6 +27,7 @@ use crate::screens::accounts::tests::{self as made_up, CLIENT, Store, signed_in}
 use crate::screens::installations::tests::write as write_installations;
 
 mod find_page;
+mod forge;
 mod mods_page;
 
 const DEV: bool = cfg!(feature = "dev-offline");
@@ -899,6 +900,8 @@ fn an_installation_is_made_with_a_loader() {
         ("None".into(), true),
         ("Fabric".into(), false),
         ("Quilt".into(), false),
+        ("Forge".into(), false),
+        ("NeoForge".into(), false),
     ];
     assert_eq!(desk.rows(), rows);
     desk.wait_for_loaders();

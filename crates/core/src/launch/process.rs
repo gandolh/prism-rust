@@ -1,5 +1,6 @@
 //! The running game: how it is started, and how its end is noticed.
 
+use std::fs;
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, SystemTime};
@@ -23,6 +24,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// still holds the pipes, makes it take this long.
 const LAST_OUTPUT: Duration = Duration::from_secs(1);
 const LINES_WAITING: usize = 1024;
+/// In the natives folder, which is empty before a start and gone after the game's end.
+const ARGUMENT_FILE: &str = "java-arguments.txt";
 /// Stands for an end the system told us nothing about.
 const UNKNOWN_CODE: i32 = -1;
 
@@ -74,8 +77,8 @@ impl RunningGame {
     }
 }
 
-/// Starts the game. `output_path`'s folder must exist. `natives` is deleted after the exit, and `mark`
-/// is dropped before [`RunningGame::wait`] returns.
+/// Starts the game. `output_path`'s folder must exist, and `natives` too, which is deleted after the
+/// exit. `mark` is dropped before [`RunningGame::wait`] returns.
 pub async fn start(
     launch: &LaunchCommand,
     natives: PathBuf,
@@ -85,9 +88,15 @@ pub async fn start(
     let (path, mask) = (output_path.clone(), launch.mask.clone());
     let output = blocking(move || OutputFile::create(path, FILE_CAP, mask)).await?;
 
+    let (in_file, others) = launch.args.split_at(launch.args_in_file);
     let mut command = Command::new(&launch.program);
+    if !in_file.is_empty() {
+        let (file, text) = (natives.join(ARGUMENT_FILE), argument_file(in_file));
+        command.arg(format!("@{}", file.display()));
+        blocking(move || fs::write(&file, text).map_err(|err| Error::io(&file, err))).await?;
+    }
     command
-        .args(&launch.args)
+        .args(others)
         .current_dir(&launch.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -129,6 +138,16 @@ pub async fn start(
         output_path,
         verdict: reader,
     })
+}
+
+/// The arguments as Java reads them from a file: one on each line, in quotes, where `\` stands before
+/// a quote and before itself.
+fn argument_file(args: &[String]) -> String {
+    let quoted = args.iter().map(|arg| {
+        let arg = arg.replace('\\', r"\\").replace('"', r#"\""#);
+        format!("\"{arg}\"\n")
+    });
+    quoted.collect()
 }
 
 /// For an end whose files nobody could look at.

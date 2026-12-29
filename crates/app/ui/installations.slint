@@ -1,6 +1,6 @@
 import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
 import { Look } from "look.slint";
-import { Choice, Picker, TextButton, Toggle, Trouble } from "controls.slint";
+import { Choice, Picker, TextButton, TextLink, Toggle, Trouble } from "controls.slint";
 
 export struct InstallationRow {
     id: string,
@@ -44,6 +44,9 @@ export global InstallationsView {
     in property <bool> can-pick-loader-version;
     in property <string> loader-problem;
     in property <bool> can-retry-loader;
+    // Both empty, or a line about the picked loader and the link beside it.
+    in property <string> loader-note;
+    in property <string> loader-link;
     in property <string> memory-text;
     in property <[Choice]> memories;
     in property <int> memory-chosen;
@@ -64,6 +67,7 @@ export global InstallationsView {
     callback pick-loader(string);
     callback pick-loader-version(string);
     callback retry-loader();
+    callback open-forge-page();
     callback pick-memory(string);
     callback retry();
     callback save();
@@ -360,6 +364,25 @@ component Form inherits VerticalLayout {
                     picked(version) => {
                         InstallationsView.pick-loader-version(version);
                     }
+                }
+            }
+        }
+
+        if InstallationsView.loader-note != "": HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+
+            Text {
+                text: InstallationsView.loader-note;
+                font-size: 13px;
+                color: Look.quiet;
+                vertical-alignment: center;
+            }
+
+            TextLink {
+                text: InstallationsView.loader-link;
+                clicked => {
+                    InstallationsView.open-forge-page();
                 }
             }
         }

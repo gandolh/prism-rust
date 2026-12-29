@@ -20,6 +20,9 @@ pub const NO_VERSIONS: &str = "No versions";
 pub const NO_LOADER: &str = "None";
 /// Beside a loader in its picker, which can't be picked then.
 pub const NOT_FOR_THIS_VERSION: &str = "not for this version";
+/// Under Forge in the form, with a link to that page.
+pub const FORGE_IS_FREE: &str = "Forge is free and funded by its download page.";
+pub const SUPPORT_FORGE: &str = "Support Forge";
 pub const LOADING: &str = "Loading...";
 pub const NO_INSTALLATIONS: &str = "No installations yet.";
 pub const NOTHING_TO_PLAY: &str = "No installations";

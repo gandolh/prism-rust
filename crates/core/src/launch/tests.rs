@@ -7,7 +7,7 @@ use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::args::{Launch, LaunchCommand, build};
-use super::{LaunchProfile, PlayRequest, Source, offline, play};
+use super::{LaunchProfile, PlayRequest, Source, classpath, offline, play};
 use crate::build_info::{BuildInfo, user_agent};
 use crate::endpoints::Endpoints;
 use crate::error::{Error, ErrorKind};
@@ -26,12 +26,19 @@ const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
 const V1_13: &str = include_str!("../../tests/fixtures/versions/1.13.json");
 const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
 const V1_20_1: &str = include_str!("../../tests/fixtures/versions/1.20.1.json");
+const V1_21_1: &str = include_str!("../../tests/fixtures/versions/1.21.1.json");
 const V26_4_1: &str = include_str!("../../tests/fixtures/versions/26.4.1.json");
 
 const FABRIC_1_20_1: &str = include_str!("../../tests/fixtures/loader/fabric/profile-1.20.1.json");
 const FABRIC_26_4_1: &str = include_str!("../../tests/fixtures/loader/fabric/profile-26.4.1.json");
 const QUILT_1_20_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-1.20.1.json");
 const QUILT_26_4_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-26.4.1.json");
+const FORGE_1_20_1: &str =
+    include_str!("../../tests/fixtures/forge/forge-1.20.1-47.4.32/version.json");
+const FORGE_26_4_1: &str =
+    include_str!("../../tests/fixtures/forge/forge-26.4.1-68.0.1/version.json");
+const NEOFORGE_21_1_268: &str =
+    include_str!("../../tests/fixtures/forge/neoforge-21.1.268/version.json");
 
 fn client(server: &str) -> Client {
     let endpoints = Endpoints::mock(server).unwrap();
@@ -98,6 +105,16 @@ fn command_of(
     computer: &Computer,
     memory_mb: Option<u32>,
 ) -> Result<LaunchCommand, Error> {
+    command_logging_to(version, computer, memory_mb, None)
+}
+
+/// [`command_of`] with this in place of the version's own argument for its log.
+fn command_logging_to(
+    version: &Version,
+    computer: &Computer,
+    memory_mb: Option<u32>,
+    log: Option<&str>,
+) -> Result<LaunchCommand, Error> {
     let paths = DataPaths {
         root: PathBuf::from(&computer.root),
         cache: PathBuf::from(&computer.root),
@@ -106,7 +123,8 @@ fn command_of(
     let libraries = libraries::resolve(version, &computer.rule_ctx).unwrap();
     let index = serde_json::from_value(json!({"objects": {}})).unwrap();
     let client = client("http://127.0.0.1:9");
-    let plan = plan::build(version, &libraries, &index, &paths, &client).unwrap();
+    let mut plan = plan::build(version, &libraries, &index, &paths, &client).unwrap();
+    classpath::rename_game_jar(version, &computer.rule_ctx, &paths, &mut plan.classpath);
     build(&Launch {
         version,
         rule_ctx: &computer.rule_ctx,
@@ -117,7 +135,7 @@ fn command_of(
         memory_mb,
         automatic_mb: 4096,
         classpath: &plan.classpath,
-        log_argument: plan.log_argument.as_deref(),
+        log_argument: log.or(plan.log_argument.as_deref()),
     })
 }
 
@@ -166,6 +184,30 @@ fn snapshot_fabric_1_20_1_on_linux() {
 #[test]
 fn snapshot_fabric_1_20_1_on_windows() {
     let command = modded(FABRIC_1_20_1, V1_20_1, &windows());
+    insta::assert_snapshot!(listing(&command, ';'));
+}
+
+#[test]
+fn snapshot_forge_1_20_1_on_linux() {
+    let command = modded(FORGE_1_20_1, V1_20_1, &linux());
+    insta::assert_snapshot!(listing(&command, ':'));
+}
+
+#[test]
+fn snapshot_forge_1_20_1_on_windows() {
+    let command = modded(FORGE_1_20_1, V1_20_1, &windows());
+    insta::assert_snapshot!(listing(&command, ';'));
+}
+
+#[test]
+fn snapshot_neoforge_21_1_268_on_linux() {
+    let command = modded(NEOFORGE_21_1_268, V1_21_1, &linux());
+    insta::assert_snapshot!(listing(&command, ':'));
+}
+
+#[test]
+fn snapshot_neoforge_21_1_268_on_windows() {
+    let command = modded(NEOFORGE_21_1_268, V1_21_1, &windows());
     insta::assert_snapshot!(listing(&command, ';'));
 }
 
@@ -248,6 +290,96 @@ fn a_loader_starts_in_the_games_place_with_every_library_once() {
             assert_eq!(intermediary, has_intermediary, "{id}");
         }
     }
+}
+
+/// The jars after a flag, with `/` between the folders.
+fn jars_after(command: &LaunchCommand, flag: &str, separator: char) -> Vec<String> {
+    let jars = after(command, flag).unwrap().split(separator);
+    jars.map(|jar| jar.replace('\\', "/")).collect()
+}
+
+/// FML looks for its own jars under `libraryDirectory`, and Java for the first ones on `-p`.
+#[test]
+fn a_forge_finds_its_modules_in_the_libraries_folder() {
+    for (profile, game, count) in [(FORGE_1_20_1, V1_20_1, 8), (NEOFORGE_21_1_268, V1_21_1, 8)] {
+        for (computer, separator) in [(linux(), ':'), (windows(), ';')] {
+            let command = modded(profile, game, &computer);
+            let left: Vec<_> = command.args.iter().filter(|a| a.contains("${")).collect();
+            assert!(left.is_empty(), "{left:?}");
+            let libraries = format!("{}/libraries", computer.root);
+            let modules = jars_after(&command, "-p", separator);
+            assert_eq!(modules.len(), count);
+            for module in &modules {
+                let is_one =
+                    module.starts_with(&format!("{libraries}/")) && module.ends_with(".jar");
+                assert!(
+                    is_one && module.matches(&*libraries).count() == 1,
+                    "{module}"
+                );
+            }
+            let folder = command
+                .args
+                .iter()
+                .find_map(|arg| arg.strip_prefix("-DlibraryDirectory="));
+            assert_eq!(
+                folder.map(|folder| folder.replace('\\', "/")),
+                Some(libraries)
+            );
+        }
+    }
+}
+
+/// Forge 1.20.1 and NeoForge 21.1 name in `-DignoreList` the jar to leave out. Forge 26 and Fabric
+/// have no such list.
+#[test]
+fn the_games_own_jar_has_the_loaders_name_where_an_ignore_list_asks_for_it() {
+    for (profile, game, name) in [
+        (FORGE_1_20_1, V1_20_1, "1.20.1-forge-47.4.32"),
+        (NEOFORGE_21_1_268, V1_21_1, "neoforge-21.1.268"),
+        (FORGE_26_4_1, V26_4_1, "26.4.1"),
+        (FABRIC_1_20_1, V1_20_1, "1.20.1"),
+    ] {
+        for (computer, separator) in [(linux(), ':'), (windows(), ';')] {
+            let command = modded(profile, game, &computer);
+            let jars = jars_after(&command, "-cp", separator);
+            let versions = format!("{}/versions/", computer.root);
+            let own: Vec<_> = jars
+                .iter()
+                .filter(|jar| jar.starts_with(&versions))
+                .collect();
+            assert_eq!(own, [&format!("{versions}{name}/{name}.jar")]);
+            assert_eq!(jars.last(), Some(own[0]));
+            let ignored = command
+                .args
+                .iter()
+                .find(|arg| arg.starts_with("-DignoreList="));
+            let is_ignored = ignored.is_some_and(|arg| arg.ends_with(&format!(",{name}.jar")));
+            assert_eq!(is_ignored, name.contains("forge"), "{ignored:?}");
+        }
+    }
+}
+
+/// An ignore list that names other jars says nothing about the game's.
+#[test]
+fn another_ignore_list_leaves_the_games_jar_where_it_is() {
+    let profile = FORGE_1_20_1.replace(",${version_name}.jar", ",${version_name}-extra.jar");
+    assert_ne!(profile, FORGE_1_20_1);
+    let command = modded(&profile, V1_20_1, &linux());
+    let jars = jars_after(&command, "-cp", ':');
+    assert_eq!(jars.last().unwrap(), "/data/versions/1.20.1/1.20.1.jar");
+}
+
+/// The game lists guava 33.8.0 and Forge 33.6.0. Two of them would stop the game at its start.
+#[test]
+fn a_library_of_forge_takes_the_place_of_the_games() {
+    let command = modded(FORGE_26_4_1, V26_4_1, &linux());
+    let jars = jars_after(&command, "-cp", ':');
+    let guava: Vec<_> = jars
+        .iter()
+        .filter(|jar| jar.contains("/guava/guava/"))
+        .collect();
+    let forges = "/data/libraries/com/google/guava/guava/33.6.0-jre/guava-33.6.0-jre.jar";
+    assert_eq!(guava, [forges]);
 }
 
 fn has(command: &LaunchCommand, arg: &str) -> bool {
@@ -402,16 +534,78 @@ fn the_access_token_is_never_in_what_is_logged() {
     );
 }
 
+/// What Windows counts: the program in quotes, then each argument after a space, in quotes when it
+/// has a space itself. None here has a quote in it.
+fn characters(command: &LaunchCommand) -> usize {
+    let program = command.program.to_str().unwrap().chars().count() + 2;
+    let args = command.args.iter().map(|arg| {
+        let quotes = if arg.contains(' ') { 2 } else { 0 };
+        1 + quotes + arg.chars().count()
+    });
+    program + args.sum::<usize>()
+}
+
+#[test]
+fn over_30_000_characters_java_reads_its_own_arguments_from_a_file() {
+    let version = merge(parsed(FORGE_1_20_1), parsed(V1_20_1));
+    let start = |computer: &Computer, log: &str| {
+        command_logging_to(&version, computer, None, Some(log)).unwrap()
+    };
+    let short = characters(&start(&windows(), "-"));
+    // The argument for the log makes up the rest.
+    let filled = |length: usize| "-".repeat(length - short + 1);
+    let longest = start(&windows(), &filled(30_000));
+    assert_eq!((characters(&longest), longest.args_in_file), (30_000, 0));
+    let longer = start(&windows(), &filled(30_001));
+    assert_eq!(characters(&longer), 30_001);
+
+    // The game's own hold the access token, so they stay on the command line.
+    let (in_file, others) = longer.args.split_at(longer.args_in_file);
+    assert!(in_file.last() == Some(&filled(30_001)));
+    assert_eq!(others[0], "cpw.mods.bootstraplauncher.BootstrapLauncher");
+    assert!(others.contains(&"--accessToken".to_owned()));
+    assert_eq!(start(&linux(), &filled(40_000)).args_in_file, 0);
+}
+
+/// Java reads the file in the letters of Windows' own language, and `é` isn't the same in all of them.
+#[test]
+fn a_path_with_other_letters_never_goes_through_a_file() {
+    let long = |letters: usize| {
+        let root = format!("C:/José/{}", "d".repeat(letters));
+        command(V26_4_1, &computer(Os::Windows, "10.0.19045", &root), None)
+    };
+    let mut lengths = (1..400).map_while(|letters| long(letters).ok());
+    let longest = lengths.by_ref().last().unwrap();
+    assert!((31_800..=32_000).contains(&characters(&longest)));
+    assert_eq!(longest.args_in_file, 0);
+    assert_eq!(long(400).unwrap_err().kind(), ErrorKind::Invalid);
+}
+
+/// A user's name on Windows has 20 letters at most.
+#[test]
+fn forge_1_20_1_is_far_from_what_windows_takes() {
+    let root = format!("C:/Users/{}/AppData/Local/PrismRust", "n".repeat(20));
+    let command = modded(
+        FORGE_1_20_1,
+        V1_20_1,
+        &computer(Os::Windows, "10.0.19045", &root),
+    );
+    let length = characters(&command);
+    assert!((10_000..20_000).contains(&length), "{length}");
+    assert_eq!(command.args_in_file, 0);
+}
+
 #[test]
 fn windows_refuses_a_command_line_that_is_too_long_for_it() {
-    // Mojang's classpath with a data folder of that many letters in front of every jar.
+    // Mojang's classpath for a Java that reads no files, with a data folder of that many letters in
+    // front of every jar.
     let long = |os, letters: usize| {
         let computer = computer(os, "10.0.19045", &"d".repeat(letters));
-        command(V26_4_1, &computer, None)
+        command(V1_16_5, &computer, None)
     };
     long(Os::Windows, 200).unwrap();
-    long(Os::Linux, 400).unwrap();
-    let err = long(Os::Windows, 400).unwrap_err();
+    long(Os::Linux, 800).unwrap();
+    let err = long(Os::Windows, 800).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::Invalid);
     assert_eq!(
         err.sentence(),

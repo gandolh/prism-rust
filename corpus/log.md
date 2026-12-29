@@ -311,3 +311,12 @@ are checked before the first one goes into `mods/`, and a cancel or a failure le
 install. The dev CLI has `mods search` and `mods install`. On Linux, on a virtual display, Mod Menu went into Fabric 1.21.1 with
 Fabric API and Text Placeholder API, and the game loaded all three; a second installation got the same three from the new files cache
 without a download. Modrinth sent no ETag, so [mod-platforms.md](wiki/mod-platforms.md) no longer counts on one. Next: brief 19.
+
+## [2026-12-29] done | Brief 31: playing Forge and NeoForge
+
+Forge (1.17 and newer) and NeoForge (1.20.1 and newer) are in the app's loader choice and the dev CLI's `--loader`, with a
+"Support Forge" link beside Forge. The launch fills the placeholders only loader profiles use, gives the vanilla jar the name an
+ignore list asks for, and on Windows puts Java's own arguments in a file past 30,000 characters. Forge 1.20.1-47.4.32 reached the title
+screen on Linux, and its second start ran no processor. Forge 26.4.1 and NeoForge were read and not started, and nothing was started
+on Windows. [mod-loaders-forge.md](wiki/mod-loaders-forge.md) says what each needs at launch, with what is read and not tried marked as
+such; [launching.md](wiki/launching.md) has the argument file. The rest of the installer pages still waits for its check. Next: brief 21.

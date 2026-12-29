@@ -199,6 +199,11 @@ async fn start(
     let installed = install(&version, &rule_ctx, &paths, &client, &options, &job_ctx).await?;
 
     job_ctx.start_stage(Stage::Starting, 0, 0);
+    let mut jars = installed.classpath;
+    if let Some((jar, renamed)) = classpath::rename_game_jar(&version, &rule_ctx, &paths, &mut jars)
+    {
+        blocking(move || classpath::link_game_jar(&jar, &renamed)).await?;
+    }
     let command = args::build(&Launch {
         version: &version,
         rule_ctx: &rule_ctx,
@@ -208,7 +213,7 @@ async fn start(
         player: &player,
         memory_mb: request.memory_mb,
         automatic_mb: automatic_memory_mb(total_mb),
-        classpath: &installed.classpath,
+        classpath: &jars,
         log_argument: installed.log_argument.as_deref(),
     })?;
     let logs = game_dir.join("logs");

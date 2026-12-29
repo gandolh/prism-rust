@@ -5,7 +5,7 @@ updated: 2026-12-29
 
 # Forge and NeoForge installers (1.13 and newer)
 
-Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. No server was set up, and no game was started. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
+Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. Forge 1.20.1-47.4.32 was also played to the title screen on Linux that day; the other three were not started. No server was set up. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
 
 ## Version lists
 
@@ -114,8 +114,9 @@ Forge 1.16.5 ships its universal and main jars only in `maven/` (`url: ""`); For
 Launch-time needs:
 
 - Forge 1.17 to 1.20.x and NeoForge up to 21.x: main class `cpw.mods.bootstraplauncher.BootstrapLauncher`, JVM args with a `-p` module path, `-DlibraryDirectory=${library_directory}` and `-DignoreList=...,${version_name}.jar`. FML finds the patched client, the universal jar and the language jars by maven path under `libraryDirectory`, so it must be the same L the processors wrote to.
-- The ignore list expects the vanilla client jar on the classpath under the file name `<version id>.jar` (the official launcher's `versions/<id>/<id>.jar`). A vanilla jar with any other name is loaded next to the patched one. Name it to match or leave it off the classpath, and launch-test both (not tested).
-- Forge 26.x: `net.minecraftforge.bootstrap.ForgeBootstrap`; NeoForge 26.x: `net.neoforged.fml.startup.Client` with a plain classpath.
+- The ignore list expects the vanilla client jar on the classpath under the file name `<version id>.jar` (the official launcher's `versions/<id>/<id>.jar`). So the launch gives it that name when the list asks for `${version_name}.jar`, and only then: `versions/<merged id>/<merged id>.jar` is a hard link to the game's own jar, or a copy where linking fails. Forge 1.20.1 reaches the title screen this way.
+- Any other name, or no jar at all: read in BootstrapLauncher 1.1.2, not tried. It leaves a file out when its name starts with an entry of the list. `1.20.1.jar` starts with none, so it would become a module beside the patched client, with the same packages. Without the jar the list has nothing to leave out, and FML looks for the patched client under `libraryDirectory`, so the game should start; nothing here depends on it.
+- Forge 26.x: `net.minecraftforge.bootstrap.ForgeBootstrap`; NeoForge 26.x: `net.neoforged.fml.startup.Client` with a plain classpath. Neither has an ignore list, so the game's jar keeps its own name. Read in the jars, not started: NeoForge 26.3 takes `minecraft-client-patched` from `libraryDirectory` and leaves the unmodified client jar unloaded; Forge 26.4.1 has its patched client and the vanilla jar both on the classpath, the patched one first.
 
 ## Server steps
 
@@ -140,7 +141,7 @@ Memory goes into `user_jvm_args.txt` as `-Xmx`; Forge's template suggests 4G for
 
 ## Sources
 
-- Installer jars from https://maven.minecraftforge.net/net/minecraftforge/forge/ and https://maven.neoforged.net/releases/net/neoforged/ (versions above), read 2026-12-21; four of them installed 2026-12-29
+- Installer jars from https://maven.minecraftforge.net/net/minecraftforge/forge/ and https://maven.neoforged.net/releases/net/neoforged/ (versions above), read 2026-12-21; four of them installed 2026-12-29, and Forge 1.20.1 started
 - https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json, https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml
 - https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge and the same path for `net.neoforged:forge`
 - Forge installer source, branch 2.0 at 87803a7: https://github.com/MinecraftForge/Installer (`PostProcessors.java`, `Util.java`, `Install.java` and `InstallV1.java` in the `json` package, `DownloadUtils.java`, `ServerInstall.java`, `ClientInstall.java`)

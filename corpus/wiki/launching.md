@@ -1,6 +1,6 @@
 ---
 summary: How to install and launch a vanilla Minecraft version from Mojang's own metadata, exact enough to build from - manifest, version JSON and inheritsFrom, the rule engine, libraries and natives in both eras, client jar, assets including the legacy layouts, logging config, every argument placeholder, classpath, spawning, crash detection, the offline development profile, Quick Play, a test set of versions and the traps found. Checked on 2026-12-21 against all 936 live version JSONs and Prism's source; 26.4.1 and 1.16.5 were launched on 2026-12-22, with the log lines that show they reached the title screen; 1.7.10 to 1.12.2 are installed and their command line is built since 2026-12-23, and none of them has been started yet. The Java runtime part is in java-runtime.md, sign-in in sign-in.md.
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 # Launching a vanilla version
 
@@ -184,7 +184,7 @@ Name: what the developer types. UUID: Java's `UUID.nameUUIDFromBytes("OfflinePla
 - Hashes: verify sha1 and size of every file; compare against the merged JSON, since Mojang republishes. A cheap launch-time check is existence plus size; full hashing on install and repair (index `36` alone is 5,404 files).
 - Duplicate libraries and shared asset hashes: dedupe by path and by hash, or parallel downloads race on one file. Write to a temp name, then rename.
 - Natives: old style extracts, new style does not; a missing extract gives `UnsatisfiedLinkError: no lwjgl in java.library.path`.
-- Windows: the command line limit is 32,767 characters. 26.4.1's 75 Windows classpath entries are about 5,000 characters plus 75 data-folder prefixes; loaders add more. Java 9+ accepts `@argfile`; Java 8 does not. Keep the data folder path short.
+- Windows: the command line limit is 32,767 characters. 26.4.1's 75 Windows classpath entries are about 5,000 characters plus 75 data-folder prefixes, and Forge 1.20.1's whole command is 12,640 when the data folder's path has 53. Past 30,000 core puts Java's own arguments in `java-arguments.txt`, in the natives folder, and passes `@<file>`. The game's arguments stay on the command line, so the access token is never in a file. Java 8 doesn't read such a file, and Java reads it in the system's code page, so for Java 8 or a path with letters outside ASCII a launch past 32,000 is refused in plain words. Keep the data folder path short.
 - Old JSONs lack fields; treat every field but `id`, `mainClass` and `libraries` as optional.
 - `old_alpha`/`old_beta` and snapshots are versions like any other; `${version_type}` passes the type through.
 - Never substitute before splitting; never join args with spaces.
