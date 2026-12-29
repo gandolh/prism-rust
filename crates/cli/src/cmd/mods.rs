@@ -6,7 +6,9 @@ use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::installation::{Installation, InstallationStore};
 use prism_rust_core::lock::DataLock;
 use prism_rust_core::modplatform::made_for;
-use prism_rust_core::modplatform::modrinth::{Kind, ModInstaller, Modrinth, Search};
+use prism_rust_core::modplatform::modrinth::{
+    Kind, ModInstaller, ModUpdater, Modrinth, Search, Update,
+};
 use prism_rust_core::mods::{Added, Allow, ModInfo, ModStore, Question, accepted_loaders, doubles};
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::net::download::DownloadOptions;
@@ -16,7 +18,7 @@ use tokio::runtime::Handle;
 use super::{Context, Told};
 use crate::messages;
 
-/// List, find, add, switch and remove an installation's mods
+/// List, find, add, switch, update and remove an installation's mods
 #[derive(clap::Args)]
 pub struct Args {
     #[command(subcommand)]
@@ -71,11 +73,23 @@ enum Action {
         #[arg(long, value_name = "ID")]
         version: Option<String>,
     },
+    /// Print the mods that Modrinth has a newer version of, and their files
+    Updates { installation: String },
+    /// Update a mod from Modrinth, or all of them, with the new mods they need
+    Update {
+        installation: String,
+        /// The mod's file, as `updates` prints it
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        file: Option<String>,
+        /// Every mod that `updates` prints
+        #[arg(long)]
+        all: bool,
+    },
 }
 
 pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
     let _lock = match args.action {
-        Action::List { .. } | Action::Search { .. } => None,
+        Action::List { .. } | Action::Search { .. } | Action::Updates { .. } => None,
         _ => Some(DataLock::acquire(&context.paths)?),
     };
     let installations = Arc::new(InstallationStore::new(&context.paths));
@@ -144,6 +158,26 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
         } => {
             let installation = installations.get(&installation).await?;
             install(&installation, &slug, version.as_deref(), mods, context).await?;
+        }
+        Action::Updates { installation } => {
+            let installation = installations.get(&installation).await?;
+            let checked = updater(mods, context)?.check(&installation).await?;
+            for one in &checked.updates {
+                println!("{}", update_line(one));
+            }
+            if checked.updates.is_empty() {
+                println!("{}", messages::NO_UPDATES);
+            }
+            if checked.unknown > 0 {
+                println!("Not from Modrinth: {} of the files", checked.unknown);
+            }
+        }
+        // `--all` when there is no file.
+        Action::Update {
+            installation, file, ..
+        } => {
+            let installation = installations.get(&installation).await?;
+            update(installation, file.as_deref(), mods, context).await?;
         }
     }
     Ok(())
@@ -226,6 +260,81 @@ async fn install(
         println!("{}", kept.sentence());
     }
     Ok(())
+}
+
+fn updater(mods: Arc<ModStore>, context: &Context) -> anyhow::Result<ModUpdater> {
+    let installer = ModInstaller::new(Arc::new(modrinth(context)?), Arc::clone(&mods));
+    Ok(ModUpdater::new(Arc::new(installer), mods))
+}
+
+/// Without a file, every mod that has an update.
+async fn update(
+    installation: Installation,
+    file: Option<&str>,
+    mods: Arc<ModStore>,
+    context: &Context,
+) -> anyhow::Result<()> {
+    let loaded = Settings::load(&context.paths)?;
+    if let Some(warning) = loaded.warning {
+        eprintln!("{}", messages::settings_warning(warning));
+    }
+    let updater = updater(mods, context)?;
+    let mut updates = updater.check(&installation).await?.updates;
+    match file {
+        Some(file) => {
+            updates.retain(|one| one.file == file);
+            if updates.is_empty() {
+                eprintln!("There is no update for {file}.");
+                return Err(Told.into());
+            }
+        }
+        None if updates.is_empty() => {
+            println!("{}", messages::NO_UPDATES);
+            return Ok(());
+        }
+        None => println!("{}", messages::FROM_A_PACK),
+    }
+    for one in &updates {
+        println!("To update: {}", update_line(one));
+    }
+    let options = DownloadOptions::new(&context.paths, loaded.settings.concurrent_downloads);
+    let job = updater.apply(installation, updates, options, &Handle::current());
+    let done = job.wait().await?;
+    for one in &done.updated {
+        println!("Updated: {} is {} now.", one.old, one.new);
+    }
+    for file in &done.added {
+        println!("Added {file}.");
+    }
+    for one in &done.failed {
+        let why = one.error.sentence();
+        eprintln!("Not updated: {} ({}). {why}", one.mod_name, one.file);
+    }
+    if let Some(err) = done.stopped {
+        return Err(err.into());
+    }
+    if !done.failed.is_empty() {
+        return Err(Told.into());
+    }
+    Ok(())
+}
+
+/// "Sodium  0.5.8 → 0.6.1  sodium-0.5.8.jar", then the new mods it needs.
+fn update_line(one: &Update) -> String {
+    let (name, old, new, file) = (
+        &one.mod_name,
+        &one.from_version,
+        one.to_version(),
+        &one.file,
+    );
+    let mut line = format!("{name}  {old} → {new}  {file}");
+    for new in &one.new_deps {
+        line += &format!("\n  needs {} {}", new.title, new.version.version_number);
+    }
+    for off in &one.switch_on {
+        line += &format!("\n  needs {}, which is off", off.title);
+    }
+    line
 }
 
 fn line(one: &ModInfo) -> String {

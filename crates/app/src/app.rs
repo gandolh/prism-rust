@@ -145,6 +145,7 @@ pub struct App {
     modrinth: Arc<OnceCell<Arc<Modrinth>>>,
     installer: Arc<OnceCell<Arc<ModInstaller>>>,
     install_job: RefCell<Option<CancellationToken>>,
+    update_job: RefCell<Option<CancellationToken>>,
     pack_job: RefCell<Option<CancellationToken>>,
     /// Runs out when the player stops typing.
     typing: Timer,
@@ -275,6 +276,7 @@ impl App {
             modrinth: Arc::default(),
             installer: Arc::default(),
             install_job: RefCell::default(),
+            update_job: RefCell::default(),
             pack_job: RefCell::default(),
             typing: Timer::default(),
             store,

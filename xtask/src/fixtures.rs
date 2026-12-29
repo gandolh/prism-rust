@@ -250,22 +250,24 @@ async fn record_modrinth(
     let versions = Value::from(versions);
     fixtures.write_json(&format!("modrinth/versions-{MOD}.json"), &versions)?;
 
-    let files = versions[0]["files"].as_array().context("no files")?;
-    let file = files.iter().find(|file| file["primary"] == true);
-    let hash = &file.context("no primary file")?["hashes"]["sha512"];
-    let body = json!({ "hashes": [hash], "algorithm": "sha512" });
-    let request = client.request("POST".parse()?, &base.join("version_files")?)?;
-    let request = request
-        .header("content-type", "application/json")
-        .body(body.to_string());
-    let answer = client.send(request).await?.error_for_status()?;
-    let mut found: Value = serde_json::from_slice(&answer.bytes().await?)?;
-    let versions = found.as_object_mut().context("no versions")?;
-    for version in versions.values_mut() {
-        // This call has no way to leave it out.
-        version["changelog"] = Value::Null;
-    }
+    let hash_of = |version: &Value| -> anyhow::Result<Value> {
+        let files = version["files"].as_array().context("no files")?;
+        let file = files.iter().find(|file| file["primary"] == true);
+        Ok(file.context("no primary file")?["hashes"]["sha512"].clone())
+    };
+    let body = json!({ "hashes": [hash_of(&versions[0])?], "algorithm": "sha512" });
+    let found = by_hash(client, &base.join("version_files")?, &body).await?;
     fixtures.write_json("modrinth/version-files.json", &found)?;
+
+    let body = json!({
+        "hashes": [hash_of(&versions[1])?],
+        "algorithm": "sha512",
+        "loaders": ["fabric"],
+        "game_versions": [MOD_GAME],
+        "version_types": ["release"],
+    });
+    let found = by_hash(client, &base.join("version_files/update")?, &body).await?;
+    fixtures.write_json("modrinth/version-files-update.json", &found)?;
 
     let facets = json!([["project_type:modpack"]]);
     let search = ask(
@@ -291,6 +293,22 @@ async fn record_modrinth(
     let mut versions: Vec<Value> = client.get_json(&url).await?;
     versions.truncate(MOD_VERSIONS_KEPT);
     fixtures.write_json(&format!("modrinth/versions-{PACK}.json"), &versions.into())
+}
+
+/// Asks for the versions that these files belong to, or could be updated to.
+async fn by_hash(client: &Client, url: &Url, body: &Value) -> anyhow::Result<Value> {
+    let request = client.request("POST".parse()?, url)?;
+    let request = request
+        .header("content-type", "application/json")
+        .body(body.to_string());
+    let answer = client.send(request).await?.error_for_status()?;
+    let mut found: Value = serde_json::from_slice(&answer.bytes().await?)?;
+    let versions = found.as_object_mut().context("no versions")?;
+    for version in versions.values_mut() {
+        // These calls have no way to leave it out.
+        version["changelog"] = Value::Null;
+    }
+    Ok(found)
 }
 
 /// Keeps the first few of each of these long lists.

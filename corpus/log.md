@@ -374,3 +374,13 @@ none. A pack for a loader that isn't built yet says so before its file downloads
 Old School Minecraft for Fabric 1.21.1 reached the first page of the title screen on Linux with all of its 19 mods, and installed a second time without
 a download. Nothing was started on Windows, which is the owner's step. [mod-platforms.md](wiki/mod-platforms.md) was read against the live
 answers and corrected: nothing of a pack is recorded, and an empty `game_versions` means none. Next: brief 21.
+
+## [2026-12-29] done | Brief 23: mod updates from Modrinth
+
+"Check for updates" on the Mods screen asks Modrinth about every jar by what is in it, the switched-off ones too, and a mod with a newer
+version gets "0.5.8 → 0.6.1" and an Update button; "Update all" takes the rest. A mod on a release gets releases only. The new file is
+checked and in place before the old one is deleted, and if the old one can't go, the new one does, so there is never none and never two.
+A mod that is off stays off. New mods that an update needs are named in the question and come in the same job. Nothing is recorded, so
+the launcher can't tell which mods a pack brought: "Update all" says that updating a modpack's mods can break it. The dev CLI has
+`mods updates` and `mods update`. Fabric API went from 0.116.17 to 0.116.19 with Modrinth's own answers and files; the game wasn't
+started with it. [mod-platforms.md](wiki/mod-platforms.md) was corrected: another version than the installed one can be an older one.

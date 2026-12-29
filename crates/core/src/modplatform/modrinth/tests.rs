@@ -28,6 +28,8 @@ use crate::net::download::{DownloadOptions, Hash};
 use crate::paths::DataPaths;
 use crate::task::Stage;
 
+mod updates;
+
 const RELEASE: &str = "release";
 const FABRIC: &str = "Minecraft 1.21.1 with Fabric";
 
@@ -103,6 +105,33 @@ impl Shelf {
                     if let Some(version) = self.versions.iter().find(of_file) {
                         let hash = hash.as_str().unwrap().to_owned();
                         found.insert(hash, version.clone());
+                    }
+                }
+                Some(Value::Object(found))
+            }
+            ["version_files", "update"] => {
+                let body: Value = request.body_json().unwrap();
+                assert_eq!(body["algorithm"], "sha512");
+                let asked = |key: &str| -> Vec<String> {
+                    serde_json::from_value(body[key].clone()).unwrap()
+                };
+                let (loaders, games) = (asked("loaders"), asked("game_versions"));
+                let types = asked("version_types");
+                let mut found = serde_json::Map::new();
+                for hash in asked("hashes") {
+                    let of_file = |one: &&Value| one["files"][0]["hashes"]["sha512"] == *hash;
+                    let Some(own) = self.versions.iter().find(of_file) else {
+                        continue;
+                    };
+                    // The last one that was put on the shelf is the newest.
+                    let newest = self.versions.iter().rfind(|one| {
+                        one["project_id"] == own["project_id"]
+                            && has(one, "loaders", &loaders)
+                            && has(one, "game_versions", &games)
+                            && types.iter().any(|kind| one["version_type"] == *kind)
+                    });
+                    if let Some(newest) = newest {
+                        found.insert(hash, newest.clone());
                     }
                 }
                 Some(Value::Object(found))
@@ -587,6 +616,17 @@ fn recorded_answers_are_read() {
 
     let files: std::collections::HashMap<String, Version> = fixture("version-files.json");
     assert_eq!(files[&file.hashes.sha512], *newest);
+
+    let newer: std::collections::HashMap<String, Version> = fixture("version-files-update.json");
+    let old = &versions[1];
+    let file = old.files.iter().find(|file| file.primary).unwrap();
+    let new = &newer[&file.hashes.sha512];
+    // Not the whole version: each call lists the dependencies in an order of its own.
+    assert_eq!(
+        (newer.len(), &new.id, &new.files),
+        (1, &newest.id, &newest.files)
+    );
+    assert!(new.id != old.id && new.date_published > old.date_published);
 }
 
 #[test]
