@@ -50,3 +50,22 @@ them. Each is as the builder reported it; the named lines were read again that d
 ## What to do then
 
 Read each again in the code, then file briefs for the ones that hold. The two word changes wait for a drawing.
+
+## From briefs 29 and 23
+
+Read in the code by their builders; none was tried against a real server or a started game.
+
+- **An operator picked in the new-server form is not in the Operators tab until the first start.** `pending_op`
+  (`crates/core/src/server/model.rs`) is written into `ops.json` only then, and the Players panel reads the file.
+- **What an operator changes from the game's chat shows only when the Players panel is opened again.** Nothing reads
+  the lists while the panel is open.
+- **Before 1.13 `list` is said to print the names on a second line,** so the Online tab would show the count without
+  the names there. The pre-1.13 words in `crates/core/src/server/players.rs` are from memory and marked so in
+  [servers.md](../wiki/servers.md); a real old server's console would settle both.
+- **A window test that waits in vain says only "no message came"** (`receive` in `crates/app/src/app/tests.rs`). What
+  the app was showing at that moment would have named the cause of the race mended with brief 29 at once.
+- **`docs/getting-started.md`, the dev CLI's table, has no row for `mods updates`, `mods update` or `modpack`.**
+- **A new version's `incompatible` list is not checked against the installed mods** when an update is offered
+  (`crates/core/src/modplatform/modrinth/updates.rs`). Modrinth's own data on it is thin, so this may stay.
+- **`to_download` in `updates.rs` repeats about 25 lines that are private in `install.rs`.** One shared function would
+  do for both.
