@@ -66,6 +66,21 @@ Read in the code by their builders; none was tried against a real server or a st
 - **`to_download` in `updates.rs` repeats about 25 lines that are private in `install.rs`.** One shared function would
   do for both.
 
+## From brief 22
+
+- **`loaders install` prints a log path that doesn't exist when no program ran** (`crates/cli/src/messages.rs:125`,
+  `installed.log`). Old Forge runs no processor, so every install of 1.7.10 to 1.12.2 names a file nobody wrote.
+- **Every start of old Forge reads its libraries again to compare checksums**, about 28 MB by the builder's estimate
+  (`check` in `crates/core/src/loader/forge/legacy.rs`). A record of size and time per file, as the vanilla libraries
+  have, would spare it; measure a start first.
+- **The `mcp_config` zip of late 1.12.2 is downloaded although Forge's own installer leaves it out** when there are no
+  processors. It is 421 kB, and the condition in `Libraries::put` can go with it; removing the condition alone leaves
+  `side` unread, which clippy refuses.
+- **Which `scala-continuations` old FML wants is not known:** the old lists say `1.0.2` and build 2859's says
+  `1.0.2_mc`, and each is followed. The first real start settles it.
+- **`.disabled` on old Forge is still unverified** in [mod-files.md](../wiki/mod-files.md): put a small mod for 1.12.2
+  into `mods/`, start, rename it to `<name>.jar.disabled`, and start again.
+
 ## What to do then
 
 Read each again in the code, then file briefs for the ones that hold. The two word changes wait for a drawing.
