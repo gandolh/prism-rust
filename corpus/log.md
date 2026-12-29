@@ -267,3 +267,13 @@ development build makes one offline profile at its first start, named from `offl
 start's warnings show at the foot of Play and no longer only in the log. On Linux a development build went from two empty
 folders to the title screen of 26.4.1, on a virtual display. No real account has signed in, and the Windows launch
 wasn't run. Next: brief 16.
+
+## [2026-12-29] done | Brief 20: installing Forge and NeoForge
+
+The dev CLI lists Forge and NeoForge and `loaders install` puts either in the data folder: the game, its Java, the libraries,
+what the installer's processors make, the profile and a marker, after which another install does nothing and asks nobody. Forge
+26.4.1-68.0.1 and 1.20.1-47.4.32 and NeoForge 26.3.0.119 and 1.20.1-47.1.106 installed on Linux; a deleted file sent the processors
+to run again. No game was started with one, nothing real was installed on Windows, and the app offers neither yet.
+[mod-loaders-forge.md](wiki/mod-loaders-forge.md) is checked for installer spec 1 on the client side and corrected: Forge and NeoForge
+for 1.20.1 write the same files, so processors run one at a time in the whole launcher. The older installers and the server steps
+still wait for their check. Next: brief 31.

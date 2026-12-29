@@ -17,6 +17,9 @@ use crate::net::download::Hash;
 /// with no network gets to its copy at once.
 pub(super) const NO_ETAG: &str = "\"none\"";
 
+/// How a file's bytes become its value. Whatever isn't the expected file is an error.
+pub(crate) type Parse<T> = fn(&[u8]) -> Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
 /// A JSON file on a server, and the copy of it on disk. Beside the copy, `<name>.etag.toml` holds
 /// what the server needs to say whether it is still right.
 #[derive(Debug, Clone)]
@@ -66,9 +69,19 @@ impl CachedJson {
     where
         T: DeserializeOwned + Send + 'static,
     {
+        self.load_as(client, json, instead).await
+    }
+
+    /// [`CachedJson::load_or`] for a file that isn't JSON.
+    pub(crate) async fn load_as<T: Send + 'static>(
+        &self,
+        client: &Client,
+        parse: Parse<T>,
+        instead: Instead,
+    ) -> Result<T, Error> {
         let (file, beside) = (self.file.clone(), self.validators_file());
         let (saved, validators) = blocking(move || {
-            let saved = read_saved::<T>(&file)?;
+            let saved = read_saved_as(&file, parse)?;
             let sha1 = saved.as_ref().and_then(|saved| saved.sha1);
             Ok((saved, sha1.and_then(|sha1| read_validators(&beside, sha1))))
         })
@@ -84,7 +97,7 @@ impl CachedJson {
                 bytes,
                 etag,
                 last_modified,
-            }) => self.keep(bytes, etag, last_modified).await,
+            }) => self.keep(bytes, parse, etag, last_modified).await,
             Ok(Conditional::NotModified) => match saved {
                 Some(saved) => return Ok(saved.value),
                 None => Err(Error::new(ErrorKind::ServerDown, self.url.as_str())),
@@ -95,19 +108,17 @@ impl CachedJson {
         or_saved(fetched, saved, &name.to_string_lossy())
     }
 
-    async fn keep<T>(
+    async fn keep<T: Send + 'static>(
         &self,
         bytes: Vec<u8>,
+        parse: Parse<T>,
         etag: Option<String>,
         last_modified: Option<String>,
-    ) -> Result<T, Error>
-    where
-        T: DeserializeOwned + Send + 'static,
-    {
+    ) -> Result<T, Error> {
         let (file, beside, url) = (self.file.clone(), self.validators_file(), self.url.clone());
         blocking(move || {
             // Before anything is written: a hotel's sign-in page also comes as a good answer.
-            let value = serde_json::from_slice(&bytes)
+            let value = parse(&bytes)
                 .map_err(|err| Error::new(ErrorKind::Corrupted, url.as_str()).with_source(err))?;
             let mut files = vec![(file, bytes)];
             if etag.is_some() || last_modified.is_some() {
@@ -142,13 +153,18 @@ fn read_validators(file: &Path, sha1: Hash) -> Option<Validators> {
 
 /// `None` when there is no copy, or none that parses.
 pub(crate) fn read_saved<T: DeserializeOwned>(file: &Path) -> Result<Option<Saved<T>>, Error> {
-    let parse = |bytes: &[u8]| {
-        serde_json::from_slice(bytes).map(|value| Saved {
+    read_saved_as(file, json)
+}
+
+/// [`read_saved`] for a file that isn't JSON.
+pub(crate) fn read_saved_as<T>(file: &Path, parse: Parse<T>) -> Result<Option<Saved<T>>, Error> {
+    let with_sha1 = |bytes: &[u8]| {
+        parse(bytes).map(|value| Saved {
             value,
             sha1: Some(sha1_of(bytes)),
         })
     };
-    Ok(match read_with_backup(file, parse)? {
+    Ok(match read_with_backup(file, with_sha1)? {
         Stored::Main(saved) => Some(saved),
         Stored::Backup(saved) => Some(Saved {
             sha1: None,
@@ -160,6 +176,10 @@ pub(crate) fn read_saved<T: DeserializeOwned>(file: &Path) -> Result<Option<Save
             None
         }
     })
+}
+
+fn json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Box<dyn std::error::Error + Send + Sync>> {
+    Ok(serde_json::from_slice(bytes)?)
 }
 
 /// Writes the files in order, stopping at one that fails. A full disk or a file in use costs the

@@ -3,7 +3,7 @@ use prism_rust_core::loader::LoaderKind;
 use prism_rust_core::lock::DataLock;
 
 use super::Context;
-use super::loaders::{Loader, recommended};
+use super::loaders::{one_of, recommended};
 
 /// List, make and delete installations
 #[derive(clap::Args)]
@@ -23,8 +23,8 @@ enum Action {
         #[arg(long, value_name = "VERSION")]
         version: String,
         /// A mod loader to put on it at the first launch
-        #[arg(long)]
-        loader: Option<Loader>,
+        #[arg(long, value_parser = one_of(&[LoaderKind::Fabric, LoaderKind::Quilt]))]
+        loader: Option<LoaderKind>,
         /// One that `loaders` lists, in place of the recommended one
         #[arg(long, value_name = "VERSION", requires = "loader")]
         loader_version: Option<String>,
@@ -56,7 +56,7 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
             memory,
         } => {
             let _lock = DataLock::acquire(&context.paths)?;
-            let loader = match (loader.map(LoaderKind::from), loader_version) {
+            let loader = match (loader, loader_version) {
                 (None, _) => None,
                 (Some(kind), Some(own)) => Some((kind, own)),
                 (Some(kind), None) => Some((kind, recommended(kind, &version, context).await?)),

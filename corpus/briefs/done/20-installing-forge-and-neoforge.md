@@ -132,3 +132,81 @@ and its meta server; mod-loaders.md says why we don't).
       deleting one recorded file makes the next install run the processors again and end with the file back and the
       marker rewritten.
 - [ ] `bash corpus/lint.sh` passes.
+
+## Outcome (2026-12-29)
+
+**The dev CLI lists Forge and NeoForge and installs either one for a player: the game, its Java, the loader's libraries, what
+its processors make, the profile and the marker.** Installer spec 1 only: Forge 1.17 and newer, every NeoForge. Four real versions
+installed on Linux, and a second install of each did nothing. No game was started with one, and nothing real was installed on
+Windows; both are brief 31's. `support()` still answers `NotYet`, so the app offers neither.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes, 589 tests. New: 13 in `loader/forge/tests.rs` and `versions.rs` (one is the ignored `live_forge_lists`), 13 in `processors/tests.rs`, 9 whole installs in `crates/core/tests/forge.rs` with a script in Java's place, 2 of the dev CLI |
+| `live_forge_lists` | yes. For 1.20.1: Forge 47.4.32, NeoForge 47.1.106. For 26.4.1: Forge 68.0.2 (only a "latest"), NeoForge 26.4.1.7-beta (it has no finished one) |
+| Four real installs with `loaders install` | yes, the table below |
+| Re-run: no processor, no download, the log gains nothing | yes, with every request sent to a port where nobody answers: exit 0 in a second at most, the log's size and time as before |
+| One recorded file deleted: the processors run again | yes, for each: exit 0, the file back, the marker rewritten |
+| The corpus lint passes | yes |
+| `cargo xtask win --build-only`, and core's tests on Windows | both pass |
+
+| Version | Profile id | Steps for a player, from the log | Files in the marker |
+|---|---|---|---|
+| Forge 26.4.1-68.0.1 | `26.4.1-forge-68.0.1` | 1, exit status 0 | 1 |
+| NeoForge 26.3.0.119, the newest stable | `neoforge-26.3.0.119` | 1, exit status 0 | 1 |
+| Forge 1.20.1-47.4.32 | `1.20.1-forge-47.4.32` | 6, each exit status 0 | 7 |
+| NeoForge 1.20.1-47.1.106 | `1.20.1-forge-47.1.106` | 6: 5 with exit status 0, jarsplitter skipped | 7 |
+
+Each marker is `versions/<profile id>/processors-client.toml`. NeoForge's jarsplitter was skipped because Forge had just made the
+same two jars. The patched client has the SHA-1 that the installer's `PATCHED_SHA` gives, in the three installers that have one.
+Forge 1.20.1 names that hash in no `outputs`, so nothing in the install checks it.
+
+**What later briefs call** (`prism_rust_core::loader`):
+
+```rust
+install(kind, version, game, &Client, &DataPaths, &InstallOptions, &JobContext)     // Forge and NeoForge too, player's side
+versions(kind, game, &Client, &DataPaths)      default_version(&[LoaderVersion])    // Forge: only the promoted one is `stable`
+forge::installed(kind, version, game, &DataPaths) -> Result<Installed, Error>       // async, no network: { profile_id, log }
+Stage::InstallingLoader(name)                  Stage::PreparingLoader(name)         // the second when the profile was there
+```
+
+Inside `loader/forge/`: `installer::parse_profile` is where spec 0 joins (brief 21), and where every other shape gets its sentence.
+`installer::Libraries { side, rule_ctx, folder }.put(..)` and `processors::Setup { .. }.run(..)` take a `Side` and the folder that is
+`ROOT`, for the servers (briefs 28 and 33). `Processor::jar`'s `Main-Class` is read by `main_class_in`, a small private reader: a
+shared reader of mod files can take its place.
+
+**For brief 31:** `loader::stored_profile` still refuses Forge and NeoForge, and `resolve_version` calls it. Its arm needs
+`forge::installed(..)`'s `profile_id`. The brief's list of files names only the arms of `support()`.
+
+**What the servers and the installers do, against what was written down** ([mod-loaders-forge.md](../../wiki/mod-loaders-forge.md) is
+corrected):
+
+- NeoForge's versions for snapshots say so after a `+`, and four parts alone would have put them on the finished game. Its list for
+  1.20.1 has a `47.1.82` without a file.
+- Forge and NeoForge for 1.20.1 have nine profile ids in common. The marker holds the installer's SHA-1, so installing
+  one after the other runs the processors again and replaces the profile. An installation of each, for the same number, would do that at
+  every switch between them.
+- `MC_UNPACKED` has a value for a player and no processor makes that file.
+
+**Decided here:**
+
+- **One processor run at a time in the whole launcher**, and one install at a time of one version. The brief asked for a lock per
+  profile id, but installers for one version of the game write the same files, such as `client-1.20.1-...-srg.jar`.
+- **Fewer files in the marker than "every `[...]` value of the side":** those that a processor of the side names. The rest are never made.
+- **A changed time alone is no change.** The file is read, and the marker gets the new time. Otherwise Forge and NeoForge for 1.20.1 would
+  send each other back to the processors.
+- **What a run makes is deleted before it**, unless its SHA-1 is known and right, so no program writes over a file that a running game
+  has open.
+- The profile is stored last, after the marker, so a half-made install isn't taken for a finished one.
+- `DOWNLOAD_MOJMAPS` that fails is called "needs the internet" only when Mojang's server can't be reached at that moment.
+- For Forge only the promoted version is `stable`. The rest aren't betas, and nothing marks them so.
+
+**Files beside the brief's list:**
+
+- `loader/forge/versions.rs`, for the lists.
+- `task.rs`, for the stage "Preparing Forge"; its words are in both `messages.rs`. `meta/cache.rs`, so a list that isn't JSON can be kept.
+- `installation.rs` and `launch.rs` in the dev CLI: one parser for a loader's name, and the progress lines for `loaders install`.
+- The brief's sentences are in `loader/forge/`, as Fabric's are in `loader/`.
+- `docs/getting-started.md`, `architecture.md` and the fixtures' `icon` keys, left out for size.
+
+**Tests on Windows:** the 25 unit tests of `loader/forge/` run there and pass; the 26th asks the real servers. The nine whole installs need a shell script as Java and run on Linux x86_64 only.

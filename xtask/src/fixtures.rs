@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, ensure};
@@ -15,6 +16,7 @@ use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::net::download::Hash;
 use serde_json::{Map, Value, json};
 use sha1::{Digest, Sha1};
+use zip::ZipArchive;
 
 /// Pinned, so that recording again changes contents and never names.
 const VERSIONS: [&str; 10] = [
@@ -43,6 +45,21 @@ const RUNTIMES: [(&str, &str); 3] = [
 const LOADER_GAMES: [&str; 3] = ["1.20.1", "1.21.1", "26.4.1"];
 const FABRIC: &str = "0.20.1";
 const QUILT: &str = "0.30.1";
+/// Forge's installers, by their version in its Maven repository.
+const FORGE: [&str; 4] = [
+    "26.4.1-68.0.1",
+    "1.20.1-47.4.32",
+    "1.18.2-40.3.0",
+    "1.17.1-37.1.1",
+];
+/// NeoForge's, by their artifact and its version.
+const NEOFORGE: [(&str, &str); 3] = [
+    ("neoforge", "26.3.0.119"),
+    ("neoforge", "21.1.268"),
+    ("forge", "1.20.1-47.1.106"),
+];
+/// The versions of the game whose Forge versions stay in the list.
+const FORGE_GAMES: [&str; 4] = ["1.7.10", "1.17.1", "1.20.1", "26.4.1"];
 const RUNTIME_FILES_KEPT: usize = 40;
 const RUNTIME_LINKS_KEPT: usize = 10;
 
@@ -114,8 +131,67 @@ async fn record_all() -> anyhow::Result<()> {
             fixtures.write_json(&name, &client.get_json(&profile).await?)?;
         }
     }
+    record_forge(&client, &mut fixtures).await?;
     eprintln!("{} files changed", fixtures.changed);
     Ok(())
+}
+
+/// The lists of versions, and what each installer says. The jar itself stays out.
+async fn record_forge(client: &Client, fixtures: &mut Fixtures) -> anyhow::Result<()> {
+    let endpoints = client.endpoints();
+    let forge = endpoints.forge_maven.join("net/minecraftforge/forge/")?;
+    let neoforge = endpoints.neoforge_maven.join("releases/net/neoforged/")?;
+    let list = client.get_bytes(&forge.join("maven-metadata.xml")?).await?;
+    let list = trim_forge_versions(std::str::from_utf8(&list)?);
+    fixtures.write("forge/maven-metadata.xml", list.as_bytes())?;
+    let promotions = "net/minecraftforge/forge/promotions_slim.json";
+    let promotions = client
+        .get_bytes(&endpoints.forge_files.join(promotions)?)
+        .await?;
+    fixtures.write("forge/promotions_slim.json", &promotions)?;
+    for artifact in ["neoforge", "forge"] {
+        let list = format!("api/maven/versions/releases/net/neoforged/{artifact}");
+        let list = client
+            .get_bytes(&endpoints.neoforge_maven.join(&list)?)
+            .await?;
+        fixtures.write(&format!("forge/neoforged-{artifact}.json"), &list)?;
+    }
+
+    let mut installers = Vec::new();
+    for version in FORGE {
+        let jar = forge.join(&format!("{version}/forge-{version}-installer.jar"))?;
+        installers.push((format!("forge-{version}"), jar));
+    }
+    for (artifact, version) in NEOFORGE {
+        let jar = format!("{artifact}/{version}/{artifact}-{version}-installer.jar");
+        installers.push((format!("neoforge-{version}"), neoforge.join(&jar)?));
+    }
+    for (name, url) in installers {
+        let jar = client.get_bytes(&url).await?;
+        let mut jar = ZipArchive::new(Cursor::new(jar)).with_context(|| name.clone())?;
+        for entry in ["install_profile.json", "version.json"] {
+            let mut text = String::new();
+            jar.by_name(entry)?.read_to_string(&mut text)?;
+            let mut value: Value = serde_json::from_str(&text)?;
+            // A picture for the installer's own window, larger than all the rest.
+            value.as_object_mut().context("no object")?.remove("icon");
+            fixtures.write_json(&format!("forge/{name}/{entry}"), &value)?;
+        }
+    }
+    Ok(())
+}
+
+/// The list's own lines, without the versions for the other versions of the game.
+fn trim_forge_versions(list: &str) -> String {
+    let is_kept = |line: &&str| {
+        let version = line.trim().strip_prefix("<version>");
+        version.is_none_or(|version| {
+            let game = version.split('-').next();
+            game.is_some_and(|game| FORGE_GAMES.contains(&game))
+        })
+    };
+    let lines: Vec<&str> = list.lines().filter(is_kept).collect();
+    format!("{}\n", lines.join("\n"))
 }
 
 async fn get_checked(client: &Client, url: &Url, sha1: Hash) -> anyhow::Result<Vec<u8>> {

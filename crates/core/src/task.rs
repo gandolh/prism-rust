@@ -29,6 +29,8 @@ pub enum Stage {
     DownloadingJava,
     /// Holds the loader's display name.
     InstallingLoader(&'static str),
+    /// The loader is there, but something its setup made is missing or changed, so that runs again.
+    PreparingLoader(&'static str),
     Starting,
 }
 

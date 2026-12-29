@@ -1,6 +1,6 @@
 ---
 summary: How the launcher installs Fabric, Quilt, Forge and NeoForge for clients and local servers, which versions to support and why, and how a loader profile merges onto the vanilla version. Fabric and Quilt are covered in full here; modern Forge/NeoForge and legacy Forge have their own linked pages. What core does with Fabric and Quilt since brief 16 is here too. Read before any brief that adds a loader, lists loader versions, launches a modded installation or sets up a modded server.
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Mod loaders
@@ -118,7 +118,7 @@ We do not copy this because: it needs a converted metadata feed, which we ruled 
 - Fabric's JVM arg `-DFabricMcEmu= net.minecraft.client.main.Main ` contains spaces. Pass it as one argv element; never build a shell string or split on spaces.
 - An empty Fabric/Quilt loader list means "loader not available for this game version", not an error. It doesn't arrive as `200 []`: Fabric sends HTTP 400 with `[]`, Quilt HTTP 404. Map both to an empty list before any generic HTTP error handling.
 - 26.x is unobfuscated: no intermediary for Fabric, no mapping processors for Forge 26.x. Never hard-code mapping steps.
-- Version strings differ per loader: Forge `1.7.10-10.13.4.1614-1.7.10` has a branch suffix; NeoForge 26.x has four parts (`26.3.0.119`); NeoForge for 1.20.1 is `net.neoforged:forge:1.20.1-47.1.106`. Take the game version from the profile (`inheritsFrom` or `minecraft`), never from a position in the loader version.
+- Version strings differ per loader: Forge `1.7.10-10.13.4.1614-1.7.10` has a branch suffix; NeoForge 26.x has four parts (`26.3.0.119`); NeoForge for 1.20.1 is `net.neoforged:forge:1.20.1-47.1.106`. A list needs the game version from the number, because it gives nothing else ([mod-loaders-forge.md](mod-loaders-forge.md)); an install checks it against the profile (`inheritsFrom` and `minecraft`) and stops when they differ.
 - Forge 26.x JVM args include `-XX:+UseCompactObjectHeaders`, which older runtimes reject at JVM start. Always launch with the vanilla version's runtime component.
 - Duplicate libraries across parent and child: dedupe (merge rule 3), or the classpath order silently decides which version loads.
 

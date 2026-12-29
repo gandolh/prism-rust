@@ -129,7 +129,7 @@ fn ending(verdict: &Verdict) -> String {
 
 /// Prints each stage as it starts, how far a download is once a second, and the job's events, until
 /// the job ends.
-async fn follow<T>(job: &mut JobHandle<T>) {
+pub async fn follow<T>(job: &mut JobHandle<T>) {
     let second = Duration::from_secs(1);
     let mut seconds = interval_at(Instant::now() + second, second);
     let mut shown = None;
@@ -162,6 +162,7 @@ fn stage_words(stage: Stage) -> String {
         Stage::DownloadingGame => "Downloading the game".to_owned(),
         Stage::DownloadingJava => "Downloading Java".to_owned(),
         Stage::InstallingLoader(name) => format!("Installing {name}"),
+        Stage::PreparingLoader(name) => format!("Preparing {name}"),
         Stage::Starting => "Starting the game".to_owned(),
     }
 }
