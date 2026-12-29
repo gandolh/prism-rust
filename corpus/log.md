@@ -349,3 +349,11 @@ crash holds the token or the profile ID, it now offers a masked copy, `logs/laun
 crash report too. If the copy can't be written, no report is offered. Mojang's Java 8 and 25 were made to crash with a made-up token:
 both cut `java_command:` after 1,998 characters, which can be inside the token, so a piece of it is hidden as well, in the game's
 output too. [engineering.md](wiki/engineering.md) has what was seen. The todo is closed. Next: brief 21.
+
+## [2026-12-29] done | Brief 21: Forge 1.13 to 1.16.5
+
+Forge can be picked for any version from 1.13 on. Its installers up to 1.16.5 are spec 0, which for a player's game says the same as
+spec 1, so the engine that was there runs them, on Mojang's Java 8. Forge 1.16.5-36.2.34 and 1.14.4-28.2.26 were installed on Linux
+and reached the title screen on a virtual display; a second install of each ran no processor. 1.16.5's command on Windows has 7,819
+characters. [mod-loaders-forge.md](wiki/mod-loaders-forge.md) has what they need at launch, and
+[launching.md](wiki/launching.md) the other name of 1.14.4's atlas line. Next: task 38.

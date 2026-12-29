@@ -24,6 +24,8 @@ use crate::platform::{Arch, Os, Platform};
 const V1_7_10: &str = include_str!("../../tests/fixtures/versions/1.7.10.json");
 const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
 const V1_13: &str = include_str!("../../tests/fixtures/versions/1.13.json");
+const V1_13_2: &str = include_str!("../../tests/fixtures/versions/1.13.2.json");
+const V1_14_4: &str = include_str!("../../tests/fixtures/versions/1.14.4.json");
 const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
 const V1_19_4: &str = include_str!("../../tests/fixtures/versions/1.19.4.json");
 const V1_20_1: &str = include_str!("../../tests/fixtures/versions/1.20.1.json");
@@ -34,6 +36,12 @@ const FABRIC_1_20_1: &str = include_str!("../../tests/fixtures/loader/fabric/pro
 const FABRIC_26_4_1: &str = include_str!("../../tests/fixtures/loader/fabric/profile-26.4.1.json");
 const QUILT_1_20_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-1.20.1.json");
 const QUILT_26_4_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-26.4.1.json");
+const FORGE_1_13_2: &str =
+    include_str!("../../tests/fixtures/forge/forge-1.13.2-25.0.223/version.json");
+const FORGE_1_14_4: &str =
+    include_str!("../../tests/fixtures/forge/forge-1.14.4-28.2.26/version.json");
+const FORGE_1_16_5: &str =
+    include_str!("../../tests/fixtures/forge/forge-1.16.5-36.2.34/version.json");
 const FORGE_1_20_1: &str =
     include_str!("../../tests/fixtures/forge/forge-1.20.1-47.4.32/version.json");
 const FORGE_26_4_1: &str =
@@ -188,6 +196,18 @@ fn snapshot_fabric_1_20_1_on_linux() {
 #[test]
 fn snapshot_fabric_1_20_1_on_windows() {
     let command = modded(FABRIC_1_20_1, V1_20_1, &windows());
+    insta::assert_snapshot!(listing(&command, ';'));
+}
+
+#[test]
+fn snapshot_forge_1_16_5_on_linux() {
+    let command = modded(FORGE_1_16_5, V1_16_5, &linux());
+    insta::assert_snapshot!(listing(&command, ':'));
+}
+
+#[test]
+fn snapshot_forge_1_16_5_on_windows() {
+    let command = modded(FORGE_1_16_5, V1_16_5, &windows());
     insta::assert_snapshot!(listing(&command, ';'));
 }
 
@@ -622,18 +642,41 @@ fn a_path_with_other_letters_never_goes_through_a_file() {
     assert_eq!(long(400).unwrap_err().kind(), ErrorKind::Invalid);
 }
 
-/// A user's name on Windows has 20 letters at most.
+/// A user's name on Windows has 20 letters at most. The Java of 1.16.5 reads no file.
 #[test]
-fn forge_1_20_1_is_far_from_what_windows_takes() {
+fn forge_is_far_from_what_windows_takes() {
     let root = format!("C:/Users/{}/AppData/Local/PrismRust", "n".repeat(20));
-    let command = modded(
-        FORGE_1_20_1,
-        V1_20_1,
-        &computer(Os::Windows, "10.0.19045", &root),
-    );
-    let length = characters(&command);
-    assert!((10_000..20_000).contains(&length), "{length}");
-    assert_eq!(command.args_in_file, 0);
+    let computer = computer(Os::Windows, "10.0.19045", &root);
+    for (profile, game) in [(FORGE_1_16_5, V1_16_5), (FORGE_1_20_1, V1_20_1)] {
+        let command = modded(profile, game, &computer);
+        let length = characters(&command);
+        assert!((5_000..20_000).contains(&length), "{length}");
+        assert_eq!(command.args_in_file, 0);
+    }
+}
+
+/// They have no ignore list, so nothing asks for the game's jar under another name.
+#[test]
+fn forge_before_1_17_starts_on_java_8_with_the_games_own_jar_on_the_classpath() {
+    for (profile, game, version) in [
+        (FORGE_1_13_2, V1_13_2, "1.13.2"),
+        (FORGE_1_14_4, V1_14_4, "1.14.4"),
+        (FORGE_1_16_5, V1_16_5, "1.16.5"),
+    ] {
+        let merged = merge(parsed(profile), parsed(game));
+        let java = merged.java_version.map(|java| java.component);
+        assert_eq!(java.as_deref(), Some("jre-legacy"), "{version}");
+
+        let command = modded(profile, game, &linux());
+        let ignores = |arg: &String| arg.contains("ignoreList");
+        assert!(!command.args.iter().any(ignores) && !has(&command, "-p"));
+        let jars = after(&command, "-cp").unwrap();
+        let own = format!(":/data/versions/{version}/{version}.jar");
+        assert!(jars.ends_with(&own), "{version}");
+        assert!(has(&command, "cpw.mods.modlauncher.Launcher"));
+        assert_eq!(after(&command, "--launchTarget"), Some("fmlclient"));
+        assert_eq!(after(&command, "--fml.mcVersion"), Some(version));
+    }
 }
 
 #[test]

@@ -4,6 +4,7 @@
 
 pub(crate) mod installer;
 pub(crate) mod processors;
+mod spec0;
 mod versions;
 
 #[cfg(test)]

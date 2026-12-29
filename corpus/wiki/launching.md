@@ -133,7 +133,7 @@ How a crash report names a mod, read in the sources on 2026-12-27:
 
 Nothing in the game's log names the title screen, so a launch counts as good when all of this holds:
 
-- this start's `logs/latest.log` has `Setting user: <name>` and at least one line with `Created: ` and `minecraft:textures/atlas/`;
+- this start's `logs/latest.log` has `Setting user: <name>` and at least one line with `Created: ` and `minecraft:textures/atlas/` (1.14.4 names it otherwise: `Created: 512x512 textures-atlas`);
 - there is no new file in `crash-reports/` (the folder doesn't exist before the first crash) and no `hs_err_pid*.log`;
 - the game was still running when it was asked to stop.
 

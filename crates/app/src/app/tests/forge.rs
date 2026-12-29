@@ -15,7 +15,7 @@ fn opened(width: u32, height: u32, installations: &[(&str, &str, &str)]) -> Desk
     desk.serve_versions();
     desk.serve_loaders("26.4.1", (200, FABRIC_LIST), (200, QUILT_LIST));
     desk.serve_loaders("1.20.1", (200, FABRIC_LIST), (200, QUILT_LIST));
-    desk.serve_loaders("1.16.5", (200, FABRIC_LIST), (400, "[]"));
+    desk.serve_loaders("1.12.2", (200, FABRIC_LIST), (400, "[]"));
     desk.serve_forges();
     desk.save_two_players();
     write_installations(&desk.app.paths, installations);
@@ -171,10 +171,10 @@ fn forge_fits_the_smallest_window() {
 fn offer_neither(width: u32, height: u32, suffix: &str) {
     let mut desk = opened(width, height, &TWO);
     desk.do_click("New installation");
-    desk.pick_version("1.16.5");
+    desk.pick_version("1.12.2");
     desk.do_click("Loader");
     desk.wait_for_loaders();
-    desk.screen.picture(&format!("form-1.16.5{suffix}"));
+    desk.screen.picture(&format!("form-1.12.2{suffix}"));
     let names: Vec<_> = desk.rows().into_iter().map(|(name, _)| name).collect();
     assert_eq!(names, ["None", "Fabric", "Quilt"]);
 }
