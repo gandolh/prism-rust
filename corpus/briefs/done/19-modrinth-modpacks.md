@@ -121,3 +121,59 @@ dependency refusal), `launcher/InstanceTask.cpp` and `launcher/InstanceImportTas
 
 In a dev build on the Windows PC: install a modpack from the browser and one from a `.mrpack` file, play each, and say
 how it felt.
+
+## Outcome (2026-12-29)
+
+Built as asked: reading and installing a pack in core, the "Add a modpack" view, and `modpack search`, `modpack install` and
+`modpack open` in the dev CLI. Nobody has used it on Windows yet; that is the owner's step.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check`, and the brief's tests | the tests pass: 18 of packs in core, one of the dev CLI's command, 7 of the view and 8 of the window. rustfmt and clippy pass for all four crates. Not run here: `cargo xtask check` as a whole, the other test modules of core and of the app, clippy with `dev-offline`, and the Windows build |
+| `live_mrpack_index` | yes, with Old School Minecraft (`old-school-minecraft`), version 1.6 for Fabric 1.21.1: 19 files, all on `cdn.modrinth.com`, and no Sodium, Iris or Embeddium |
+| A real install, a launch, and the same file again | yes, on Linux, the lines are below. The game ran on a virtual X display that no screen shows, not in a WSLg window |
+| A pack whose loader isn't built yet | yes, with `parasites-reloaded`, for Forge 1.12.2. Only its list of versions was asked for: no `.mrpack` in the cache folder, and no `installations/` folder |
+| The corpus lint passes | yes |
+
+**Seen for real**, with Modrinth's own answers:
+
+- `modpack install old-school-minecraft` made an installation in 3 seconds. `launch --offline` got to the title's first-start page
+  (Narrator, Accessibility, Language). `logs/latest.log` lists 22 mods at its top level: the pack's 19 jars, the loader, Java and the
+  game. `Loading 88 mods` counts what the jars hold too.
+- `modpack open` on the same `.mrpack` made "Old School Minecraft (2)". The launcher's log has `<file> is taken from the files cache`
+  for each of the 19, and the only request was for Mojang's list of versions, which hadn't changed.
+- `modpack install parasites-reloaded` said "This modpack needs Forge for Minecraft 1.12.2, which this version of Prism Rust can't
+  install yet."
+
+The view was drawn into memory and looked at there, at 1280 x 720 and 960 x 600.
+
+**What later briefs use:**
+
+```text
+// prism_rust_core::modplatform::modrinth
+read_index(&Path) -> PackIndex                                    // every check of the file; blocks
+plan(PackIndex, &VersionManifest, support) -> PackPlan            // no network
+    .foreign_hosts(&[optional path]) -> Vec<String>   PackPlan::hosts_question(&hosts) -> String
+PackInstaller::new(Arc<Modrinth>, Arc<InstallationStore>, &DataPaths, loader::support)
+    .versions(project, Option<game>) -> Vec<Version>              // the one to recommend first
+    .fetch(Version, DownloadOptions, &Handle) -> JobHandle<Pack>  .open(PathBuf) -> Pack
+    .install(Pack, Choices { optional, hosts }, DownloadOptions, &Handle) -> JobHandle<Installation>
+delete_unfinished(&DataPaths)                                     // at a start, by whoever holds the lock; blocks
+// crates/app: App::modrinth(), the one client of every page; ModPicker::ask(Wanted::{Mod, Modpack}, window)
+```
+
+**Different from the brief:**
+
+- `api.rs` was to be called only. Its `Hit` got two fields, `versions` and `categories`, because a row says the pack's Minecraft
+  version and loader and nothing else in the answer has them.
+- The refusals and the question about hosts live in core, because the dev CLI prints them too. The rest is in the app's `messages.rs`.
+- "Any request" in the test for `NotYet` leaves out Mojang's list of versions: `support` needs the version's entry in it.
+- Only `.jar` and `.zip` files go through the files cache, not every file of a pack. A cached file can be the same file in two
+  installations, and the game writes into its settings.
+- A path with a control character is refused too, and so is an entry that unpacks to more than the archive says.
+- Sentences the brief doesn't have: two loaders, more than 8 GB, a damaged `.mrpack`, a project without a version this build plays.
+- Without a version filter, Modrinth is asked for every release this build plays: it takes an empty list for none.
+- Other versions are listed in two steps, as brief 18 does it.
+
+**Left as it is:** a file can't be dropped on the window, since brief 17 built no drops. A pack for several loaders is offered with its
+newest version, whatever that is for. A pack's own server files are left out (brief 27).

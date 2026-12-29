@@ -17,19 +17,30 @@ pub enum Picked {
 
 pub type Answer = Pin<Box<dyn Future<Output = Picked> + Send>>;
 
-/// Asks for a mod's file.
+/// What the file is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    Mod,
+    Modpack,
+}
+
+/// Asks for a mod's file, or a modpack's.
 pub trait ModPicker {
     /// The dialog belongs to this window.
-    fn ask(&self, window: &slint::Window) -> Answer;
+    fn ask(&self, wanted: Wanted, window: &slint::Window) -> Answer;
 }
 
 pub struct SystemPicker;
 
 impl ModPicker for SystemPicker {
-    fn ask(&self, window: &slint::Window) -> Answer {
+    fn ask(&self, wanted: Wanted, window: &slint::Window) -> Answer {
+        let (title, files, ending) = match wanted {
+            Wanted::Mod => ("Add a mod", "Mods", "jar"),
+            Wanted::Modpack => ("Open a modpack file", "Modrinth modpacks", "mrpack"),
+        };
         let dialog = AsyncFileDialog::new()
-            .set_title("Add a mod")
-            .add_filter("Mods", &["jar"])
+            .set_title(title)
+            .add_filter(files, &[ending])
             .set_parent(&window.window_handle());
         Box::pin(async move {
             if !can_open().await {

@@ -66,6 +66,8 @@ const MOD: &str = "sodium-extra";
 const MOD_GAME: &str = "1.21.1";
 const HITS_KEPT: usize = 3;
 const MOD_VERSIONS_KEPT: usize = 4;
+/// A small modpack for the same version of the game.
+const PACK: &str = "old-school-minecraft";
 const RUNTIME_FILES_KEPT: usize = 40;
 const RUNTIME_LINKS_KEPT: usize = 10;
 
@@ -258,7 +260,32 @@ async fn record_modrinth(
         // This call has no way to leave it out.
         version["changelog"] = Value::Null;
     }
-    fixtures.write_json("modrinth/version-files.json", &found)
+    fixtures.write_json("modrinth/version-files.json", &found)?;
+
+    let facets = json!([["project_type:modpack"]]);
+    let search = ask(
+        "search",
+        &[("facets", &facets.to_string()), ("index", "downloads")],
+    )?;
+    let mut page: Value = client.get_json(&search).await?;
+    let hits = page["hits"].as_array_mut().context("no hits")?;
+    hits.truncate(HITS_KEPT);
+    for hit in hits {
+        shorten(hit, &["versions", "gallery"])?;
+    }
+    fixtures.write_json("modrinth/search-modpacks.json", &page)?;
+
+    let url = ask(
+        &format!("project/{PACK}/version"),
+        &[
+            ("loaders", r#"["fabric"]"#),
+            ("game_versions", &json!([MOD_GAME]).to_string()),
+            ("include_changelog", "false"),
+        ],
+    )?;
+    let mut versions: Vec<Value> = client.get_json(&url).await?;
+    versions.truncate(MOD_VERSIONS_KEPT);
+    fixtures.write_json(&format!("modrinth/versions-{PACK}.json"), &versions.into())
 }
 
 /// Keeps the first few of each of these long lists.

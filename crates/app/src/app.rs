@@ -6,6 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -21,7 +22,7 @@ use prism_rust_core::installation::{Entry, Installation, InstallationStore};
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play_with_accounts};
 use prism_rust_core::loader::{self, LoaderKind};
 use prism_rust_core::meta::manifest::VersionManifest;
-use prism_rust_core::modplatform::modrinth::{ModInstaller, Modrinth};
+use prism_rust_core::modplatform::modrinth::{ModInstaller, Modrinth, delete_unfinished};
 use prism_rust_core::mods::ModStore;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
@@ -46,6 +47,7 @@ use crate::screens::about::PARAGRAPHS;
 use crate::screens::accounts::sign_in::SignInFlow;
 use crate::screens::accounts::{self, AccountsScreen, Listed};
 use crate::screens::installations::{self, FORGE_PAGE, InstallationsScreen, Row, Versions};
+use crate::screens::modpacks::{self, ModpacksScreen};
 use crate::screens::mods::{self, ModsScreen, find};
 use crate::screens::play::{self, Effect, Event, PlayScreen};
 use crate::screens::servers::{self, ServersScreen};
@@ -53,6 +55,7 @@ use crate::screens::settings::{self, SettingsScreen};
 use crate::screens::{self, PAGES, about};
 
 mod find_page;
+mod modpacks_page;
 mod mods_page;
 mod servers_page;
 
@@ -64,7 +67,8 @@ mod ui {
 use servers_page::ServerWork;
 use ui::{
     AboutView, AccountRow, AccountsView, Choice, FindView, InstallationRow, InstallationsView,
-    MainWindow, ModsView, NoticeWindow, Paint, Paragraph, PlayView, ServersView, SettingsView,
+    MainWindow, ModpacksView, ModsView, NoticeWindow, Paint, Paragraph, PlayView, ServersView,
+    SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -75,6 +79,7 @@ pub enum Message {
     Installations(installations::Event),
     Mods(mods::Event),
     FindMods(find::Event),
+    Modpacks(modpacks::Event),
     Settings(settings::Event),
     Accounts(accounts::Event),
     Servers(servers::Event),
@@ -136,14 +141,17 @@ pub struct App {
     endpoints: Endpoints,
     store: Arc<InstallationStore>,
     mod_store: Arc<ModStore>,
-    /// Made with the client, which it uses.
+    /// Made with the client, which it uses, as the installer is made with it.
+    modrinth: Arc<OnceCell<Arc<Modrinth>>>,
     installer: Arc<OnceCell<Arc<ModInstaller>>>,
     install_job: RefCell<Option<CancellationToken>>,
+    pack_job: RefCell<Option<CancellationToken>>,
     /// Runs out when the player stops typing.
     typing: Timer,
     picker: Box<dyn ModPicker>,
     screen: RefCell<PlayScreen>,
     installations: RefCell<InstallationsScreen>,
+    modpacks: RefCell<ModpacksScreen>,
     mods: RefCell<ModsScreen>,
     settings: RefCell<SettingsScreen>,
     settings_file: Arc<SettingsFile>,
@@ -264,8 +272,10 @@ impl App {
             servers: RefCell::new(ServersScreen::new(servers::System::THIS)),
             server_work: ServerWork::new(&setup.paths),
             mod_store: Arc::new(ModStore::new(Arc::clone(&store))),
+            modrinth: Arc::default(),
             installer: Arc::default(),
             install_job: RefCell::default(),
+            pack_job: RefCell::default(),
             typing: Timer::default(),
             store,
             picker: setup.picker,
@@ -273,6 +283,7 @@ impl App {
             endpoints: setup.endpoints,
             screen: RefCell::new(screen),
             installations: RefCell::new(InstallationsScreen::new()),
+            modpacks: RefCell::default(),
             mods: RefCell::default(),
             settings_file: Arc::new(SettingsFile {
                 newest: Mutex::new(settings.clone()),
@@ -297,6 +308,9 @@ impl App {
 
     /// Opens the first window and starts loading what it shows.
     pub fn start(self: &Rc<Self>) -> Result<(), PlatformError> {
+        let paths = self.paths.clone();
+        self.runtime
+            .spawn_blocking(move || delete_unfinished(&paths));
         self.open_window()?;
         self.load();
         let messages = self.messages.clone();
@@ -340,6 +354,7 @@ impl App {
             Message::Installations(event) => self.installations_screen(event),
             Message::Mods(event) => self.mods_screen(event),
             Message::FindMods(event) => self.find_screen(event),
+            Message::Modpacks(event) => self.modpacks_screen(event),
             Message::Servers(event) => self.servers_screen(event),
             Message::ServerRuns(server) => self.server_runs(server),
             Message::ServerPrints => self.print_console(),
@@ -392,6 +407,10 @@ impl App {
                         let latest = versions.latest_release().map(str::to_owned);
                         latest.ok_or_else(|| Failure::plain(messages::NO_VERSIONS))
                     });
+                if let Ok(versions) = &versions {
+                    let games = versions.releases().map(str::to_owned).collect();
+                    self.modpacks_screen(modpacks::Event::Games(games));
+                }
                 self.installations_screen(installations::Event::Versions(versions));
                 self.play_screen(Event::Latest(latest));
             }
@@ -441,6 +460,8 @@ impl App {
             self.with_window(|window| self.show_accounts(window));
             self.servers.borrow_mut().set_game_starts(starts);
             self.with_window(|window| self.show_servers(window));
+            self.modpacks.borrow_mut().set_game_starts(starts);
+            self.with_window(|window| self.show_modpacks(window));
         }
         self.mods_follow_play();
     }
@@ -448,6 +469,7 @@ impl App {
     fn is_changing(&self) -> bool {
         self.installations.borrow().is_busy()
             || self.mods.borrow().is_busy()
+            || self.modpacks.borrow().is_busy()
             || self.accounts.borrow().is_busy()
     }
 
@@ -748,15 +770,22 @@ impl App {
         }
     }
 
-    fn installer(&self) -> impl Future<Output = Result<Arc<ModInstaller>, Error>> + Send + 'static {
-        let installer = Arc::clone(&self.installer);
+    /// The one that every page asks: it remembers the last searches. Boxed, since a future holds the
+    /// ones it waits for more than once, and those of a few layers would fill the stack.
+    fn modrinth(&self) -> Pin<Box<dyn Future<Output = Result<Arc<Modrinth>, Error>> + Send>> {
+        let modrinth = Arc::clone(&self.modrinth);
         let (client, paths) = (self.client(), self.paths.clone());
+        Box::pin(async move {
+            let make = || async { Ok(Arc::new(Modrinth::new(client.await?, &paths))) };
+            modrinth.get_or_try_init(make).await.cloned()
+        })
+    }
+
+    fn installer(&self) -> impl Future<Output = Result<Arc<ModInstaller>, Error>> + Send + 'static {
+        let (installer, modrinth) = (Arc::clone(&self.installer), self.modrinth());
         let mods = Arc::clone(&self.mod_store);
         async move {
-            let make = || async {
-                let modrinth = Arc::new(Modrinth::new(client.await?, &paths));
-                Ok(Arc::new(ModInstaller::new(modrinth, mods)))
-            };
+            let make = || async { Ok(Arc::new(ModInstaller::new(modrinth.await?, mods))) };
             installer.get_or_try_init(make).await.cloned()
         }
     }
@@ -825,6 +854,7 @@ impl App {
         self.show_play(&window);
         self.show_name(&window);
         self.show_installations(&window);
+        self.show_modpacks(&window);
         self.show_mods(&window);
         self.show_settings(&window);
         self.show_offline_name(&window);
@@ -913,6 +943,7 @@ impl App {
         let to = sender();
         view.on_open_forge_page(move || to(Message::OpenLink(FORGE_PAGE.to_owned())));
         self.connect_installations(&view);
+        self.connect_modpacks(&window.global::<ModpacksView>());
         self.connect_accounts(&window.global::<AccountsView>());
         self.connect_mods(&window.global::<ModsView>());
         self.connect_find(&window.global::<FindView>());

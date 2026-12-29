@@ -3,6 +3,7 @@
 pub mod about;
 pub mod accounts;
 pub mod installations;
+pub mod modpacks;
 pub mod mods;
 pub mod play;
 pub mod servers;
