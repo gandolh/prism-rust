@@ -37,6 +37,13 @@ them. Each is as the builder reported it; the named lines were read again that d
 - **The dev CLI's `server list` doesn't say whether a server runs** (brief 32).
 - **`docs/architecture.md` names only Fabric and Quilt** in its drawing and its first step (brief 31).
 
+## Tests
+
+- **`the_last_installation_gone_leaves_the_way_to_a_new_one` failed once** in the dev build's whole suite, on a busy
+  machine: after the click on the question's Delete the list still had its installation, and "No installations yet."
+  was not shown. It passed in the next 34 runs of the suite and alone. The click is made by the button's place on the
+  screen, so a question that is still being laid out is the first thing to look at.
+
 ## What to do then
 
 Read each again in the code, then file briefs for the ones that hold. The two word changes wait for a drawing.
