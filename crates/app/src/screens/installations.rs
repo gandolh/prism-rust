@@ -136,6 +136,12 @@ impl Versions {
         version.map(|version| version.id.as_str())
     }
 
+    /// The finished ones, newest first.
+    pub fn releases(&self) -> impl Iterator<Item = &str> {
+        let releases = self.all.iter().filter(|version| !version.snapshot);
+        releases.map(|version| version.id.as_str())
+    }
+
     fn loaders(&self, id: &str) -> impl Iterator<Item = LoaderKind> {
         let version = self.place(id).map(|place| self.all[place].loaders);
         version.into_iter().flatten().flatten()

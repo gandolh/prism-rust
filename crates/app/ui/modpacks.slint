@@ -1,0 +1,429 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Choice, Picker, Problem, TextButton, Toggle, Trouble } from "controls.slint";
+
+export struct PackRow {
+    // A row that only asks for the next ones.
+    more: bool,
+    id: string,
+    title: string,
+    // Who made it and what it is for, or what is being done with it.
+    about: string,
+    description: string,
+    failed: bool,
+    at-work: bool,
+    version: string,
+    versions: [Choice],
+    // The place of `version` in `versions`.
+    chosen: int,
+}
+
+// A file the player may have or leave.
+export struct OptionalFile {
+    path: string,
+    text: string,
+    on: bool,
+}
+
+// What the view that adds a modpack shows. The state behind it is Rust's: a callback only says what was
+// asked.
+export global ModpacksView {
+    // Whether it is there, in place of the list of installations.
+    in property <bool> shown;
+    in-out property <string> text;
+    in property <[Choice]> games;
+    in property <int> game-chosen;
+    in property <string> game-text;
+    in property <bool> searching;
+    // What the rows are for. It changes with every new list.
+    in property <string> searched-for;
+    in property <[PackRow]> rows;
+    // Where the rows would be, when there are none.
+    in property <string> in-their-place;
+    // Why there is no answer.
+    in property <string> lost;
+    in property <string> lost-details;
+    in property <bool> can-install;
+    in property <bool> can-cancel;
+    // The next three are for the list of installations too.
+    // What is being installed, unless a row says it.
+    in property <string> at-work;
+    // Why a pack wasn't installed.
+    in property <string> problem;
+    in property <string> details;
+    // Which one was.
+    in property <string> note;
+    // The optional files are to be ticked.
+    in property <bool> chooses;
+    in property <string> choose-text;
+    in property <[OptionalFile]> optional;
+    in property <bool> asks;
+    in property <string> question;
+    in property <bool> can-agree;
+
+    callback open();
+    callback back();
+    callback open-file();
+    callback type(string);
+    callback pick-game(string);
+    callback retry();
+    callback more();
+    callback pick-version(string, string);
+    callback install(string);
+    callback cancel();
+    callback tick(string, bool);
+    callback answer(bool);
+}
+
+// How the last pack went, and how the one that is being installed does.
+export component PackNews inherits VerticalLayout {
+    vertical-stretch: 0;
+    spacing: 18px;
+
+    if ModpacksView.at-work != "": HorizontalLayout {
+        padding-right: 12px;
+        spacing: 16px;
+
+        Text {
+            horizontal-stretch: 1;
+            text: ModpacksView.at-work;
+            font-size: 14px;
+            color: Look.quiet;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                text: "Cancel";
+                enabled: ModpacksView.can-cancel;
+                clicked => {
+                    ModpacksView.cancel();
+                }
+            }
+        }
+    }
+
+    if ModpacksView.problem != "": Trouble {
+        words: ModpacksView.problem;
+        details: ModpacksView.details;
+    }
+
+    if ModpacksView.note != "": Text {
+        text: ModpacksView.note;
+        font-size: 14px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+}
+
+component Row inherits Rectangle {
+    in property <PackRow> entry;
+    // Whether the list of versions opens under its button.
+    in property <bool> down;
+
+    border-radius: 8px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+    accessible-role: list-item;
+    accessible-label: root.entry.title;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        spacing: 14px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.entry.title;
+                font-size: 16px;
+                color: Look.text;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.entry.about;
+                font-size: 13px;
+                color: root.entry.failed ? Look.warning : root.entry.at-work ? Look.text : Look.quiet;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.entry.description;
+                font-size: 13px;
+                color: Look.quiet;
+                overflow: elide;
+            }
+        }
+
+        if !root.entry.at-work: VerticalLayout {
+            alignment: center;
+
+            Picker {
+                width: 170px;
+                label: "Version of " + root.entry.title;
+                text: root.entry.version;
+                choices: root.entry.versions;
+                chosen: root.entry.chosen;
+                down: root.down;
+                // The note says what the version is for.
+                list-width: 266px;
+                enabled: ModpacksView.can-install;
+                picked(id) => {
+                    ModpacksView.pick-version(root.entry.id, id);
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                width: 82px;
+                text: root.entry.at-work ? "Cancel" : "Install";
+                enabled: root.entry.at-work ? ModpacksView.can-cancel : ModpacksView.can-install;
+                clicked => {
+                    if root.entry.at-work {
+                        ModpacksView.cancel();
+                    } else {
+                        ModpacksView.install(root.entry.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Modpacks inherits VerticalLayout {
+    private property <string> searched-for: ModpacksView.searched-for;
+
+    padding: 32px;
+    spacing: 18px;
+
+    changed searched-for => {
+        list.content-y = 0;
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        // As wide as the rows, which leave room for the scroll bar.
+        padding-right: 12px;
+        spacing: 16px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+
+            Text {
+                text: "Add a modpack";
+                font-size: 28px;
+                color: Look.text;
+            }
+
+            Text {
+                text: "It becomes an installation of its own.";
+                font-size: 15px;
+                color: Look.quiet;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                TextButton {
+                    text: "Open a modpack file";
+                    enabled: ModpacksView.can-install;
+                    clicked => {
+                        ModpacksView.open-file();
+                    }
+                }
+
+                TextButton {
+                    text: "Back to installations";
+                    clicked => {
+                        ModpacksView.back();
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        padding-right: 12px;
+        spacing: 12px;
+
+        LineEdit {
+            height: 38px;
+            font-size: 15px;
+            text <=> ModpacksView.text;
+            placeholder-text: "Search Modrinth";
+            accessible-label: "Search Modrinth";
+            edited(text) => {
+                ModpacksView.type(text);
+            }
+            init => {
+                self.focus();
+            }
+        }
+
+        Picker {
+            width: 190px;
+            label: "Minecraft version";
+            down: true;
+            text: ModpacksView.game-text;
+            choices: ModpacksView.games;
+            chosen: ModpacksView.game-chosen;
+            picked(game) => {
+                ModpacksView.pick-game(game);
+            }
+        }
+    }
+
+    if ModpacksView.at-work != "" || ModpacksView.problem != "" || ModpacksView.note != "": PackNews { }
+
+    if ModpacksView.lost != "": HorizontalLayout {
+        vertical-stretch: 0;
+        padding-right: 12px;
+
+        Problem {
+            words: ModpacksView.lost;
+            details: ModpacksView.lost-details;
+            can-retry: true;
+            retry => {
+                ModpacksView.retry();
+            }
+        }
+    }
+
+    if ModpacksView.in-their-place != "": Text {
+        vertical-stretch: 0;
+        text: ModpacksView.in-their-place;
+        font-size: 15px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    list := ListView {
+        vertical-stretch: 1;
+
+        for entry in ModpacksView.rows: item := Rectangle {
+            height: entry.more ? 56px : 98px;
+
+            if entry.more: TextButton {
+                x: 0;
+                y: 4px;
+                width: 160px;
+                text: ModpacksView.searching ? "Getting more" : "More results";
+                enabled: !ModpacksView.searching;
+                clicked => {
+                    ModpacksView.more();
+                }
+            }
+
+            if !entry.more: Row {
+                x: 0;
+                y: 0;
+                width: parent.width - 12px;
+                height: 88px;
+                entry: entry;
+                down: item.absolute-position.y + 65px + 286px < root.absolute-position.y + root.height || item.absolute-position.y + 25px < 286px;
+            }
+        }
+    }
+}
+
+// Over the page until it is answered. Cancel has the keyboard, and Escape is Cancel.
+export component PackQuestion inherits Rectangle {
+    private property <length> row-height: 34px;
+
+    background: Look.back.with-alpha(0.75);
+
+    init => {
+        no.focus();
+    }
+
+    TouchArea { }
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                ModpacksView.answer(false);
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            width: min(460px, root.width - 48px);
+            height: content.preferred-height;
+            border-radius: 10px;
+            background: Look.card;
+            border-width: 1px;
+            border-color: Look.quiet;
+
+            content := VerticalLayout {
+                padding: 20px;
+                spacing: 18px;
+
+                Text {
+                    text: ModpacksView.chooses ? ModpacksView.choose-text : ModpacksView.question;
+                    font-size: 15px;
+                    color: Look.text;
+                    wrap: word-wrap;
+                }
+
+                // Many files scroll, and the buttons stay in sight.
+                if ModpacksView.chooses: ListView {
+                    height: min(ModpacksView.optional.length, 8) * root.row-height;
+
+                    for file in ModpacksView.optional: Rectangle {
+                        height: root.row-height;
+                        clip: true;
+
+                        Toggle {
+                            x: 2px;
+                            text: file.text;
+                            on: file.on;
+                            toggled(on) => {
+                                ModpacksView.tick(file.path, on);
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+
+                    TextButton {
+                        text: ModpacksView.chooses ? "Install" : "Download";
+                        primary: true;
+                        enabled: ModpacksView.can-agree;
+                        clicked => {
+                            ModpacksView.answer(true);
+                        }
+                    }
+
+                    no := TextButton {
+                        text: "Cancel";
+                        clicked => {
+                            ModpacksView.answer(false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

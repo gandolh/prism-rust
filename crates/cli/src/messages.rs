@@ -33,6 +33,10 @@ pub fn settings_warning(warning: SettingsWarning) -> &'static str {
 /// For an installation in which no mod runs.
 pub const ADD_A_LOADER: &str = "Add a loader to this installation to use mods.";
 
+pub fn no_pack_version(slug: &str) -> String {
+    format!("{slug} has no version for a Minecraft that Prism Rust plays.")
+}
+
 /// For a server that lets everybody in under any name.
 pub const ONLINE_MODE_OFF: &str = "Anyone who can reach this computer can join under any name, \
      including yours as an operator. Only use this to test.";

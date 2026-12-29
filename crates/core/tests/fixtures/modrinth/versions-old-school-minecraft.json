@@ -1,0 +1,153 @@
+[
+  {
+    "author_id": "CDsRHflw",
+    "changelog_url": null,
+    "date_published": "2025-12-07T03:07:12.340464Z",
+    "dependencies": [
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "P7dR8mSH",
+        "version_id": "m6zu1K31"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "4q52b4lD",
+        "version_id": "Rc2GYSO7"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "flwl1qw1",
+        "version_id": "ZM3fYr8T"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "l1rj36Ob",
+        "version_id": "z9xtzBS1"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "9s6osm5g",
+        "version_id": "HpMb5wGb"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "oyIUwq4g",
+        "version_id": "jdSGRfFJ"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "73IDb6tB",
+        "version_id": "smLmld4y"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "qPhGj08K",
+        "version_id": "oUGtgG9M"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "4NoveVAN",
+        "version_id": "rvtfFcgr"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "kZsnfSFQ",
+        "version_id": "qM88jbi7"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "lhGA9TYQ",
+        "version_id": "Wto0RchG"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "sGezPIC1",
+        "version_id": "JiM2rbN4"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "HhcsfmGU",
+        "version_id": "durYijhx"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "xkrdwmh2",
+        "version_id": "O5IyOTuD"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "dZ1APLkO",
+        "version_id": "1aRfHzwQ"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "hg77g4Pw",
+        "version_id": "OwTaGd6A"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "qQyHxfxd",
+        "version_id": "D8K0KJXM"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "Ha28R6CL",
+        "version_id": "LcgnDDmT"
+      },
+      {
+        "dependency_type": "embedded",
+        "file_name": null,
+        "project_id": "JbKK7zp1",
+        "version_id": "iEFv1gPU"
+      }
+    ],
+    "downloads": 8497,
+    "environment": "client_and_server",
+    "featured": false,
+    "files": [
+      {
+        "file_type": null,
+        "filename": "Old School Minecraft.mrpack",
+        "hashes": {
+          "sha1": "6d288ef60a3860f46842715bb6886754035ce58b",
+          "sha512": "19110a16abd97dbc2396a6d783c86848e0a2f817350d22c52676e10d107f0381146a71b29cb16936c5c834cd9997172bcb52db7c7b32cb22c6901549ee5629c2"
+        },
+        "id": "qJbdXneQ",
+        "primary": true,
+        "size": 3342,
+        "url": "https://cdn.modrinth.com/data/whbsULaw/versions/ln9MqTZh/Old%20School%20Minecraft.mrpack"
+      }
+    ],
+    "game_versions": [
+      "1.21.1"
+    ],
+    "id": "ln9MqTZh",
+    "loaders": [
+      "fabric"
+    ],
+    "name": "1.21.1 Old School Minecraft 1.6 (Fabric)",
+    "project_id": "whbsULaw",
+    "requested_status": null,
+    "status": "listed",
+    "version_number": "1.6",
+    "version_type": "release"
+  }
+]

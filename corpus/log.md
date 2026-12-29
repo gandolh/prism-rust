@@ -364,3 +364,13 @@ Both archives get `RUST-LIBRARY-NOTICES.html`, Rust's own page about its library
 the mingw-w64 runtime, winpthreads, and LLVM's compiler-rt and libunwind. All come from the toolchains that build the program, and
 `dist` stops before it compiles when one is missing. No archive was built: the files that go into both were put together from the
 real toolchains, without the program. The todo is closed. [releasing.md](wiki/releasing.md) has the rule.
+## [2026-12-29] done | Brief 19: Modrinth modpacks
+
+"Add a modpack" on the Installations screen finds modpacks on Modrinth, or opens an `.mrpack` file, and makes a new installation of one,
+which Play then starts. A pack is a file anybody can have made, so all of it is checked before anything downloads: where each file would
+go, which hosts it wants, which loader it needs. Optional files are the player's to switch on, and hosts that aren't Modrinth's usual
+ones are asked about. The installation is built under a hidden name and renamed when it is whole; a failure, a cancel or a crash leaves
+none. A pack for a loader that isn't built yet says so before its file downloads. The dev CLI has `modpack search`, `install` and `open`.
+Old School Minecraft for Fabric 1.21.1 reached the first page of the title screen on Linux with all of its 19 mods, and installed a second time without
+a download. Nothing was started on Windows, which is the owner's step. [mod-platforms.md](wiki/mod-platforms.md) was read against the live
+answers and corrected: nothing of a pack is recorded, and an empty `game_versions` means none. Next: brief 21.

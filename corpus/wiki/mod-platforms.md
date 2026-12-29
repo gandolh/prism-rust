@@ -12,7 +12,7 @@ Checked on 2026-12-21 against Modrinth's OpenAPI file (v2.7.0), the `.mrpack` fo
 - Base URL `https://api.modrinth.com/v2`. Reads need no token.
 - A uniquely identifying `User-Agent` is mandatory. Modrinth's own scale: `User-Agent: okhttp/4.9.3` is bad, `User-Agent: project_name` good, `User-Agent: github_username/project_name/1.56.0` better, the same plus a site or contact in brackets best. Ours is `PrismRust/<version>`, plus ` (+<contact>)` from the build-time variable `PRISM_RUST_UA_CONTACT`, which release builds set to the repository URL ([architecture.md](architecture.md)); no email or other personal contact goes in, and the repo commits no account name.
 - Rate limit: 300 requests a minute per IP, token or not (confirmed live: `X-Ratelimit-Limit: 300`). Headers `X-Ratelimit-Remaining` and `X-Ratelimit-Reset` (seconds); over the limit expect HTTP 429 (not observed). Batch endpoints exist so that a 200-mod installation costs one request, not 200.
-- A retired API version answers 410. List parameters (`ids`, `loaders`, `game_versions`, `facets`) are JSON arrays in the query string, URL-encoded, not comma lists.
+- A retired API version answers 410. List parameters (`ids`, `loaders`, `game_versions`, `facets`) are JSON arrays in the query string, URL-encoded, not comma lists. An empty list means none, not all: `game_versions=[]` answers no version (2026-12-29), so leave the parameter out or name every one.
 - No ETag came with a search or a version list on 2026-12-29, so there is nothing to revalidate and each answer is asked for again. Core still sends an ETag back if one ever comes. Projects and versions are also kept on disk ([engineering.md](engineering.md)) and used when there is no network.
 
 ## Search
@@ -23,7 +23,7 @@ Checked on 2026-12-21 against Modrinth's OpenAPI file (v2.7.0), the `.mrpack` fo
 - Useful types: `project_type` (`mod`, `modpack`, `resourcepack`, `shader`), `categories` (loaders are categories here: `categories:fabric`), `versions` (game versions), `environment`, `open_source`.
 - `index` is `relevance`, `downloads`, `follows`, `newest` or `updated`; `limit` is at most 100.
 - Filtered to an installation: `[["project_type:mod"],["versions:1.20.1"],["categories:fabric","categories:quilt"]]` for a Quilt installation, since Quilt loads Fabric mods. Prism also lets a NeoForge 1.20.1 installation take Forge mods (`PackProfile::getSupportedModLoaders`); both are Prism's rules, not tested here.
-- Each hit carries `project_id`, `slug`, `title`, `description`, `icon_url`, `downloads`, `versions`, `categories` and `environment`.
+- Each hit carries `project_id`, `slug`, `title`, `author`, `description`, `icon_url`, `downloads`, `versions`, `categories` and `environment`. `versions` are versions of the game, and `categories` holds the loaders among the other words, so a modpack's row needs no second request.
 
 ## Projects and versions
 
@@ -109,19 +109,21 @@ A zip with `modrinth.index.json` at its root, MIME type `application/x-modrinth-
 
 - `formatVersion` 1 and `game` `minecraft` only; refuse anything else.
 - `dependencies` keys: `minecraft`, `forge`, `neoforge`, `fabric-loader`, `quilt-loader`. The format page says more may be added. Refuse a pack with an unknown key and name the key, as Prism does, rather than build a broken installation.
-- `path` is relative. Reject `..`, a leading `/` or `\`, and drive letters, and still check the joined path stays inside the target ([engineering.md](engineering.md), zip-slip).
-- `hashes` must hold both SHA-1 and SHA-512. Verify at least one strong hash (Prism checks SHA-512).
+- `path` is relative. We refuse the whole pack for a `\`, a `:` or a control character anywhere, for an empty, `.` or `..` part, for a part that ends in a dot or a space, and for one of Windows' device names, on every system and for files of the server too; then the joined path must still be inside the target ([engineering.md](engineering.md), zip-slip). What the overrides hold follows the same rules.
+- `hashes` must hold both SHA-1 and SHA-512. We check SHA-512 and the size, as Prism does the hash, and never read the SHA-1.
 - `env` is optional; each side is `required`, `optional` or `unsupported`, and `server` means the dedicated server. A file with no `env` goes on both sides (Prism reads it so).
 - `downloads` lists mirrors to try in order. Follow at least three redirects.
 - Allowed hosts. Packs uploaded to Modrinth may only point at `cdn.modrinth.com`, `github.com`, `raw.githubusercontent.com` and `gitlab.com`; other implementations SHOULD keep their own allowed list. Prism keeps none. We check that list and ask the player before fetching from any other host (packs opened from a file can name anything).
 
 ### Installing a pack
 
-1. Read the index; create an installation with the `minecraft` version and the loader from `dependencies`.
+1. Read the index and check all of it before anything downloads. The loader must be one that this build installs (`loader::support`); on Modrinth the version's own `loaders` and `game_versions` say so before its file downloads. A Forge version can start with `<minecraft>-`, which goes.
 2. For a client, take every file whose `env.client` is not `unsupported`. Show the `optional` ones in a list to tick, as the format page recommends; Prism shows them unticked.
-3. Download, check the size and hash, write to `path` inside the game folder.
-4. Extract `overrides/` into the game folder, then `client-overrides/` on top of it.
-5. Keep the index and the pack's version id with the installation, for a later pack update.
+3. Download into a folder of its own, `installations/.pack-<random>/`, which the list doesn't show. Check the size and the hash.
+4. Extract `overrides/` into it, then `client-overrides/` on top. Links are left out, all of it together may be 8 GiB, and no entry may unpack to more than the archive says.
+5. Write `installation.toml`, then rename the folder to the installation's id. A failure or a cancel deletes it, and the next start deletes one that a crash left. Nothing of the pack is recorded: updating a pack in place is left out ([overview.md](overview.md)).
+
+An override replaces a file and never writes into it, because a downloaded one can be the same file as in the files cache and in another installation (a hard link). For the same reason only `.jar` and `.zip` files go through that cache: the game may write into any other.
 
 A server built from a pack uses `env.server`, then `overrides/` and `server-overrides/` (brief 27).
 
@@ -133,11 +135,12 @@ A server built from a pack uses `env.server`, then `overrides/` and `server-over
 4. Loaders are `categories` in search but `loaders` on versions. A Quilt installation must ask for `fabric` as well.
 5. Overrides can hold jars that are not in `files`, with no hashes. They are part of the pack; install them as files, never look them up.
 6. Pack mods pinned by the pack must not be offered for update one by one without saying the pack pinned them.
+7. Modrinth's name for a pack's file can hold a `:` ("Yet Another Bingo: Ultimate-3.0.0.mrpack"). Ours is always `pack.mrpack`, in a folder of its own.
 
 ## Sources
 
 - Modrinth API documentation, OpenAPI file v2.7.0 (`docs.modrinth.com`), sections on User-Agent, rate limits, search facets, version files.
 - Modrinth's `.mrpack` format page (`support.modrinth.com`, "Modrinth Modpack format").
 - Modrinth blog, 2025-08-28, on the new environment field.
-- Live calls on 2026-12-21: `/search` with facets (12,181 hits for a loader and game version query), `/project/fabric-api/version`, rate-limit headers.
+- Live calls on 2026-12-21: `/search` with facets (12,181 hits for a loader and game version query), `/project/fabric-api/version`, rate-limit headers. On 2026-12-29: modpack searches (19,666 in all), the versions of `old-school-minecraft` and `parasites-reloaded`, and three packs' indexes.
 - Prism Launcher source (commit 4ecd732, 2026-12-20): `launcher/modplatform/modrinth/`, `launcher/minecraft/PackProfile.cpp`, `launcher/modplatform/modrinth/ModrinthInstanceCreationTask.cpp`, `launcher/ui/pages/modplatform/OptionalModDialog.cpp`.

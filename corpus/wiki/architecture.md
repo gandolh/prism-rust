@@ -43,7 +43,7 @@ a toolkit, and the toolkit stays swappable.
 | `loader/` (`mod.rs`, `fabric_like.rs`) | what every loader brief goes through: `LoaderKind`, `support` (which ones this build installs, for a client or a server), `versions` and `default_version`, `install` and `stored_profile`, `accepted_mod_loaders`, and the player's sentences; Fabric and Quilt behind them. A new loader adds its arms there, and `resolve_version`, the launch job and the app's form need no change | 16 |
 | `mods/` (`mod.rs`, `jar_meta.rs`, `folder.rs`) | what a mod's jar says about itself (`ModInfo`, `Fit`); `ModStore` (`list`, `set_enabled`, `remove`, `add_file`), the one way to an installation's `mods/` folder, which refuses every change while its game runs; `add_file` asks (`Question`) before it writes, and later briefs install downloaded jars through it; `accepted_loaders`, `doubles` | 17 |
 | `modplatform/` (`mod.rs`, `file_name.rs`), `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | `Modrinth`, the one way to its API; `ModInstaller` (`plan_install`, then `run_install`, all or nothing); `safe_file_name` and `is_device_name`, which every file name from a mod site goes through; the files cache, so a mod file downloads once ([mod-platforms.md](mod-platforms.md)) | 18 |
-| `modplatform/modrinth/mrpack.rs` | Modrinth modpacks | 19 |
+| `modplatform/modrinth/mrpack.rs` | Modrinth modpacks: `read_index` and `plan`, which check a file anybody can have made; `PackInstaller` (`versions`, `fetch` or `open`, then `install`, all or nothing); `delete_unfinished`, which every start of the app calls ([mod-platforms.md](mod-platforms.md)) | 19 |
 | `loader/forge/` (`versions.rs`, `installer.rs`, `processors.rs`) | installing Forge 1.17 and newer and every NeoForge (installer spec 1): version lists, the installer, the processors and their marker | 20 |
 | `launch/args.rs`, `launch/classpath.rs`, `launch/process.rs` (changes only) | playing Forge and NeoForge: loader placeholders, the vanilla jar under the merged name, the `@argfile` on Windows | 31 |
 | `loader/forge/spec0.rs` | Forge 1.13 to 1.16.5 | 21 |
@@ -74,14 +74,14 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 | File | Holds |
 |---|---|
 | `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
-| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out. `mods/find.rs` is the Mods page's other view, which finds and installs mods |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out. `mods/find.rs` is the Mods page's other view, which finds and installs mods, and `modpacks.rs` the Installations page's, which does the same for modpacks |
 | `src/screens/accounts/sign_in.rs` | `SignInFlow`, a sign-in as the dialog sees it, and `CoreSignIn`, which runs core's |
-| `src/app.rs`, `src/app/mods_page.rs`, `src/app/find_page.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window; the Mods page's two views have a file each |
-| `src/picker.rs` | the system's file dialog behind the `ModPicker` trait. Tests use a stand-in: a real dialog would open on the screen of whoever runs them |
+| `src/app.rs`, `src/app/mods_page.rs`, `src/app/find_page.rs`, `src/app/modpacks_page.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window; the views for mods and modpacks have a file each. A future that others wait for is boxed (`App::modrinth`): each layer holds the one inside it more than once, and three layers filled the 2 MB stack of a debug build |
+| `src/picker.rs` | the system's file dialog for a mod or a modpack (`Wanted`), behind the `ModPicker` trait. Tests use a stand-in: a real dialog would open on the screen of whoever runs them |
 | `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings to the Play screen and the launcher's log, its log lines to the log alone |
 | `src/messages.rs` | the app's own sentences. The words for an error kind are core's `Error::sentence()` |
 | `src/panics.rs` | `logs/panic-<time>.txt` for each panic, and the path of the newest log |
-| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `mods.slint`, `find.slint`, `accounts.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
+| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `modpacks.slint`, `mods.slint`, `find.slint`, `accounts.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
 | `src/app/tests.rs`, `tests/start.rs` | the window drawn into memory by Slint's CPU renderer; the program itself, with no display |
 
 - **One channel.** A click and a worker's result are both a `Message`, read by one `spawn_local` task, so the state
