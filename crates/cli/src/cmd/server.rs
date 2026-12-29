@@ -448,6 +448,7 @@ fn stage_words(stage: Stage) -> String {
         Stage::Downloading | Stage::DownloadingGame => "Downloading the server".to_owned(),
         Stage::DownloadingJava => "Downloading Java".to_owned(),
         Stage::InstallingLoader(name) => format!("Installing {name}"),
+        Stage::PreparingLoader(name) => format!("Preparing {name}"),
         Stage::Starting => "Starting the server".to_owned(),
     }
 }
