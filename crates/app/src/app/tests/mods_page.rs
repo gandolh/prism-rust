@@ -9,7 +9,7 @@ use super::ui::ModRow;
 use super::*;
 use crate::screens::mods as state;
 
-const FABRIC: [(&str, &str, &str); 2] = [
+pub(super) const FABRIC: [(&str, &str, &str); 2] = [
     ("00000001", "Old world", "1.20.1"),
     ("00000002", "Survival", "1.21.1 with Fabric 0.16.10"),
 ];
@@ -39,7 +39,7 @@ const SEVEN: [(&str, &str, &str, &str); 7] = [
 ];
 
 /// A jar with this file in it, whose mod's id is made of its name.
-fn jar(file: &str, name: &str, version: &str) -> Vec<u8> {
+pub(super) fn jar(file: &str, name: &str, version: &str) -> Vec<u8> {
     let id = name.to_lowercase().replace(' ', "-");
     let mut text =
         format!(r#"{{"id": "{id}", "modid": "{id}", "name": "{name}", "version": "{version}"}}"#);
@@ -55,7 +55,7 @@ fn jar(file: &str, name: &str, version: &str) -> Vec<u8> {
 
 impl Desk {
     /// With the Mods page open on Survival, which has these files.
-    fn with_mods(width: u32, height: u32, files: &[(&str, &str, &str, &str)]) -> Self {
+    pub(super) fn with_mods(width: u32, height: u32, files: &[(&str, &str, &str, &str)]) -> Self {
         let mut desk = Self::ready_with(width, height, &FABRIC);
         let folder = desk.mods_folder();
         std::fs::create_dir_all(&folder).unwrap();
@@ -68,23 +68,23 @@ impl Desk {
         desk
     }
 
-    fn mods_folder(&self) -> PathBuf {
+    pub(super) fn mods_folder(&self) -> PathBuf {
         self.app.store.game_folder("00000002").join("mods")
     }
 
-    fn open_mods(&mut self) {
+    pub(super) fn open_mods(&mut self) {
         self.click("Mods");
         self.screen.picture("mods-loading");
         self.wait_until(|app| app.mods.borrow().can_change());
     }
 
-    fn mods<T>(&self, read: impl FnOnce(ModsView<'_>) -> T) -> T {
+    pub(super) fn mods<T>(&self, read: impl FnOnce(ModsView<'_>) -> T) -> T {
         let window = self.app.window.borrow();
         read(window.as_ref().unwrap().global::<ModsView>())
     }
 
     /// The names of the files, by name.
-    fn files(&self) -> Vec<String> {
+    pub(super) fn files(&self) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.mods_folder())
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -158,8 +158,8 @@ fn a_mod_is_switched_with_the_mouse_and_with_the_keyboard() {
     assert_eq!(desk.files()[0], off);
     assert!(!desk.mods(|view| view.get_rows().row_data(0).unwrap().on));
 
-    // Six pages, the chip, three buttons, then the first row's switch, which keeps the keyboard.
-    for _ in 0..11 {
+    // Six pages, the chip, four buttons, then the first row's switch, which keeps the keyboard.
+    for _ in 0..12 {
         desk.press(Key::Tab);
     }
     for expected in [on, off, on] {

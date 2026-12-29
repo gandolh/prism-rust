@@ -1,13 +1,22 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use prism_rust_core::installation::InstallationStore;
+use prism_rust_core::build_info::{BuildInfo, user_agent};
+use prism_rust_core::endpoints::Endpoints;
+use prism_rust_core::installation::{Installation, InstallationStore};
 use prism_rust_core::lock::DataLock;
-use prism_rust_core::mods::{Added, Allow, ModInfo, ModStore, Question, doubles};
+use prism_rust_core::modplatform::made_for;
+use prism_rust_core::modplatform::modrinth::{Kind, ModInstaller, Modrinth, Search};
+use prism_rust_core::mods::{Added, Allow, ModInfo, ModStore, Question, accepted_loaders, doubles};
+use prism_rust_core::net::client::{Client, ClientOptions};
+use prism_rust_core::net::download::DownloadOptions;
+use prism_rust_core::settings::Settings;
+use tokio::runtime::Handle;
 
 use super::{Context, Told};
+use crate::messages;
 
-/// List, add, switch and remove an installation's mods
+/// List, find, add, switch and remove an installation's mods
 #[derive(clap::Args)]
 pub struct Args {
     #[command(subcommand)]
@@ -47,15 +56,30 @@ enum Action {
         #[arg(long)]
         anyway: bool,
     },
+    /// Find mods on Modrinth that run in the installation
+    Search {
+        installation: String,
+        /// Empty for the most downloaded ones
+        text: String,
+    },
+    /// Install a mod from Modrinth, with the mods it needs
+    Install {
+        installation: String,
+        /// The mod's name in its address, as `search` prints it
+        slug: String,
+        /// The id of a version that runs in the installation, for another than the newest
+        #[arg(long, value_name = "ID")]
+        version: Option<String>,
+    },
 }
 
 pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
     let _lock = match args.action {
-        Action::List { .. } => None,
+        Action::List { .. } | Action::Search { .. } => None,
         _ => Some(DataLock::acquire(&context.paths)?),
     };
     let installations = Arc::new(InstallationStore::new(&context.paths));
-    let mods = ModStore::new(Arc::clone(&installations));
+    let mods = Arc::new(ModStore::new(Arc::clone(&installations)));
     match args.action {
         Action::List { installation } => {
             let installation = installations.get(&installation).await?;
@@ -109,6 +133,97 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
                 }
             }
         }
+        Action::Search { installation, text } => {
+            let installation = installations.get(&installation).await?;
+            search(&installation, text, context).await?;
+        }
+        Action::Install {
+            installation,
+            slug,
+            version,
+        } => {
+            let installation = installations.get(&installation).await?;
+            install(&installation, &slug, version.as_deref(), mods, context).await?;
+        }
+    }
+    Ok(())
+}
+
+fn modrinth(context: &Context) -> anyhow::Result<Modrinth> {
+    let agent = user_agent(BuildInfo::current().ua_contact);
+    let client = Client::new(Endpoints::live()?, &agent, ClientOptions::default())?;
+    Ok(Modrinth::new(client, &context.paths))
+}
+
+async fn search(
+    installation: &Installation,
+    text: String,
+    context: &Context,
+) -> anyhow::Result<()> {
+    let loaders = accepted_loaders(installation).to_vec();
+    if loaders.is_empty() {
+        eprintln!("{}", messages::ADD_A_LOADER);
+        return Err(Told.into());
+    }
+    let search = Search {
+        kind: Kind::Mod,
+        text,
+        game: Some(installation.minecraft().to_owned()),
+        loaders,
+        offset: 0,
+    };
+    let page = modrinth(context)?.search(&search).await?;
+    if page.hits.is_empty() {
+        let target = made_for(installation);
+        println!("No mods match \"{}\" for {target}.", search.text);
+    }
+    for hit in &page.hits {
+        println!(
+            "{}  {}  by {}  {} downloads",
+            hit.slug, hit.title, hit.author, hit.downloads
+        );
+    }
+    Ok(())
+}
+
+async fn install(
+    installation: &Installation,
+    slug: &str,
+    version: Option<&str>,
+    mods: Arc<ModStore>,
+    context: &Context,
+) -> anyhow::Result<()> {
+    let loaded = Settings::load(&context.paths)?;
+    if let Some(warning) = loaded.warning {
+        eprintln!("{}", messages::settings_warning(warning));
+    }
+    let installer = ModInstaller::new(Arc::new(modrinth(context)?), mods);
+    let installer = Arc::new(installer);
+    let plan = installer.plan_install(installation, slug, version).await?;
+    for one in &plan.add {
+        let (title, number) = (&one.title, &one.version.version_number);
+        println!("To install: {title} {number}, {} bytes", one.size);
+    }
+    for one in &plan.already_there {
+        println!("Already installed: {} ({})", one.title, one.file_name);
+    }
+    for one in &plan.switch_on {
+        println!("Will be switched on: {} ({})", one.title, one.file_name);
+    }
+    if plan.add.is_empty() && plan.switch_on.is_empty() {
+        return Ok(());
+    }
+    let options = DownloadOptions::new(&context.paths, loaded.settings.concurrent_downloads);
+    let job = installer.run_install(plan, options, &Handle::current());
+    let done = job.wait().await?;
+    for file in &done.added {
+        println!("Added {file}.");
+    }
+    for file in &done.switched_on {
+        println!("On: {file}");
+    }
+    for kept in &done.kept {
+        println!("{}", kept.sentence());
     }
     Ok(())
 }

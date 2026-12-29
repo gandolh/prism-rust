@@ -4033,6 +4033,7 @@ dependencies = [
  "prism-rust-core",
  "rfd",
  "serde_json",
+ "sha2",
  "slint",
  "slint-build",
  "tempfile",

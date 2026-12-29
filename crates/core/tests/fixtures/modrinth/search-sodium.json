@@ -1,0 +1,160 @@
+{
+  "hits": [
+    {
+      "all_project_types": [
+        "mod"
+      ],
+      "author": "jellysquid3",
+      "author_id": "TEZXhE2U",
+      "categories": [
+        "fabric",
+        "neoforge",
+        "optimization",
+        "quilt"
+      ],
+      "client_side": "required",
+      "color": 8703084,
+      "date_created": "2021-01-03T00:53:34.185936+00:00",
+      "date_modified": "2026-12-08T17:00:43.905879+00:00",
+      "description": "A high-performance rendering engine replacement for Minecraft, which greatly improves frame rates and reduces micro-stutter.",
+      "disclosure_types": [],
+      "display_categories": [
+        "fabric",
+        "neoforge",
+        "optimization",
+        "quilt"
+      ],
+      "downloads": 271427062,
+      "environment": [
+        "client_only"
+      ],
+      "featured_gallery": null,
+      "follows": 44172,
+      "gallery": [
+        "https://cdn.modrinth.com/data/AANobbMI/images/d84313e6f57dc9e7896961dbd2dfc2689d482758_350.webp",
+        "https://cdn.modrinth.com/data/AANobbMI/images/6b0e58705156ba67a6d97a74b9f9ac05da69f502_350.webp",
+        "https://cdn.modrinth.com/data/AANobbMI/images/b681a9e87daa53a0e85336a894db70427007149b_350.webp"
+      ],
+      "icon_url": "https://cdn.modrinth.com/data/AANobbMI/295862f4724dc3f78df3447ad6072b2dcd3ef0c9_96.webp",
+      "latest_version": "P6SEPTir",
+      "license": "LicenseRef-Polyform-Shield-1.0.0",
+      "organization": "CaffeineMC",
+      "organization_id": "LjcZDkRW",
+      "project_id": "AANobbMI",
+      "project_type": "mod",
+      "server_side": "unsupported",
+      "slug": "sodium",
+      "title": "Sodium",
+      "versions": [
+        "1.16.3",
+        "1.16.4",
+        "1.16.5"
+      ]
+    },
+    {
+      "all_project_types": [
+        "mod"
+      ],
+      "author": "FlashyReese",
+      "author_id": "QXAY01zS",
+      "categories": [
+        "cursed",
+        "fabric",
+        "neoforge",
+        "optimization",
+        "quilt",
+        "utility"
+      ],
+      "client_side": "required",
+      "color": 16577485,
+      "date_created": "2021-02-17T04:37:04.928784+00:00",
+      "date_modified": "2026-12-18T01:57:56.812490+00:00",
+      "description": "A Sodium addon that adds features that shouldn't be in Sodium.",
+      "disclosure_types": [],
+      "display_categories": [
+        "cursed",
+        "fabric",
+        "neoforge",
+        "optimization",
+        "quilt",
+        "utility"
+      ],
+      "downloads": 115281532,
+      "environment": [
+        "client_only"
+      ],
+      "featured_gallery": null,
+      "follows": 14232,
+      "gallery": [],
+      "icon_url": "https://cdn.modrinth.com/data/PtjYWJkn/0df4fb22a11e1dcb5e83cb0aadd275b571aca7a9_96.webp",
+      "latest_version": "UsLjElKS",
+      "license": "LGPL-3.0-only",
+      "organization": null,
+      "organization_id": null,
+      "project_id": "PtjYWJkn",
+      "project_type": "mod",
+      "server_side": "unsupported",
+      "slug": "sodium-extra",
+      "title": "Sodium Extra",
+      "versions": [
+        "1.16.2",
+        "1.16.3",
+        "1.16.4"
+      ]
+    },
+    {
+      "all_project_types": [
+        "mod"
+      ],
+      "author": "FlashyReese",
+      "author_id": "QXAY01zS",
+      "categories": [
+        "fabric",
+        "neoforge",
+        "quilt",
+        "utility"
+      ],
+      "client_side": "required",
+      "color": 6978040,
+      "date_created": "2021-08-21T06:10:10.242065+00:00",
+      "date_modified": "2026-12-09T09:12:19.623061+00:00",
+      "description": "Alternative Options Menu for Sodium",
+      "disclosure_types": [],
+      "display_categories": [
+        "fabric",
+        "neoforge",
+        "quilt",
+        "utility"
+      ],
+      "downloads": 94241292,
+      "environment": [
+        "client_only"
+      ],
+      "featured_gallery": null,
+      "follows": 9208,
+      "gallery": [
+        "https://cdn.modrinth.com/data/Bh37bMuy/images/ef92f9dbadd953c9acfbc0a5246921a8226dac1c_350.webp",
+        "https://cdn.modrinth.com/data/Bh37bMuy/images/0d3a148aad2cc5e33ea77308e533f432567b49db_350.webp",
+        "https://cdn.modrinth.com/data/Bh37bMuy/images/3537476814a78b92bad8e258af3a87408b8f5617_350.webp"
+      ],
+      "icon_url": "https://cdn.modrinth.com/data/Bh37bMuy/icon.png",
+      "latest_version": "LY0HYKHO",
+      "license": "MIT",
+      "organization": null,
+      "organization_id": null,
+      "project_id": "Bh37bMuy",
+      "project_type": "mod",
+      "server_side": "unsupported",
+      "slug": "reeses-sodium-options",
+      "title": "Reese's Sodium Options",
+      "versions": [
+        "1.16.5",
+        "1.17",
+        "1.17.1"
+      ]
+    }
+  ],
+  "limit": 10,
+  "offset": 0,
+  "total_hits": 55
+}

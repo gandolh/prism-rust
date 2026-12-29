@@ -293,3 +293,11 @@ Where two of them added a sentence of the same name, the Mods screen's became `r
 before Play now counts installations, mods and accounts. [status.md](wiki/status.md) has their three rows, and
 [architecture.md](wiki/architecture.md) lost three lines to stay under the lint's limit, with nothing taken out.
 
+## [2026-12-29] done | Brief 18: mods from Modrinth
+
+"Find mods" on the Mods page opens a search of Modrinth for the installation on Play, the most downloaded mods first. Install looks up
+what the mod needs, names every new mod with its version and size in a question, and downloads nothing before the yes. All of the files
+are checked before the first one goes into `mods/`, and a cancel or a failure leaves that folder as it was. Play waits for a running
+install. The dev CLI has `mods search` and `mods install`. On Linux, on a virtual display, Mod Menu went into Fabric 1.21.1 with
+Fabric API and Text Placeholder API, and the game loaded all three; a second installation got the same three from the new files cache
+without a download. Modrinth sent no ETag, so [mod-platforms.md](wiki/mod-platforms.md) no longer counts on one. Next: brief 19.

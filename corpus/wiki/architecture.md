@@ -42,7 +42,7 @@ a toolkit, and the toolkit stays swappable.
 | `auth/accounts/` (`mod.rs`, `file.rs`), `auth/secret_store.rs`; `launch/` (`account.rs`, `mask.rs`) | `AccountList`, the one way to the accounts: `accounts.toml`, the active account, the offline rule, signing in again before a launch, the player's sentences; the `SecretStore` trait with the system's keyring or memory behind it; who a launch plays as; hiding tokens in the log and the game's output (the Accounts screen is the app's) | 14 |
 | `loader/` (`mod.rs`, `fabric_like.rs`) | what every loader brief goes through: `LoaderKind`, `support` (which ones this build installs, for a client or a server), `versions` and `default_version`, `install` and `stored_profile`, `accepted_mod_loaders`, and the player's sentences; Fabric and Quilt behind them. A new loader adds its arms there, and `resolve_version`, the launch job and the app's form need no change | 16 |
 | `mods/` (`mod.rs`, `jar_meta.rs`, `folder.rs`) | what a mod's jar says about itself (`ModInfo`, `Fit`); `ModStore` (`list`, `set_enabled`, `remove`, `add_file`), the one way to an installation's `mods/` folder, which refuses every change while its game runs; `add_file` asks (`Question`) before it writes, and later briefs install downloaded jars through it; `accepted_loaders`, `doubles` | 17 |
-| `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | Modrinth search and mod installs; the files cache, so a mod file downloads once | 18 |
+| `modplatform/` (`mod.rs`, `file_name.rs`), `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | `Modrinth`, the one way to its API; `ModInstaller` (`plan_install`, then `run_install`, all or nothing); `safe_file_name` and `is_device_name`, which every file name from a mod site goes through; the files cache, so a mod file downloads once ([mod-platforms.md](mod-platforms.md)) | 18 |
 | `modplatform/modrinth/mrpack.rs` | Modrinth modpacks | 19 |
 | `loader/forge/` (`installer.rs`, `processors.rs`) | installing Forge 1.17 and newer and every NeoForge (installer spec 1): version lists, the installer, the processors and their marker | 20 |
 | `launch/args.rs`, `launch/classpath.rs`, `launch/process.rs` (changes only) | playing Forge and NeoForge: loader placeholders, the vanilla jar under the merged name, the `@argfile` on Windows | 31 |
@@ -74,14 +74,14 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 | File | Holds |
 |---|---|
 | `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
-| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out. `mods/find.rs` is the Mods page's other view, which finds and installs mods |
 | `src/screens/accounts/sign_in.rs` | `SignInFlow`, a sign-in as the dialog sees it, and `CoreSignIn`, which runs core's |
-| `src/app.rs`, `src/app/mods_page.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window; the Mods page's glue has the second file |
+| `src/app.rs`, `src/app/mods_page.rs`, `src/app/find_page.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window; the Mods page's two views have a file each |
 | `src/picker.rs` | the system's file dialog behind the `ModPicker` trait. Tests use a stand-in: a real dialog would open on the screen of whoever runs them |
 | `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings to the Play screen and the launcher's log, its log lines to the log alone |
 | `src/messages.rs` | the app's own sentences. The words for an error kind are core's `Error::sentence()` |
 | `src/panics.rs` | `logs/panic-<time>.txt` for each panic, and the path of the newest log |
-| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `mods.slint`, `accounts.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
+| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `mods.slint`, `find.slint`, `accounts.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
 | `src/app/tests.rs`, `tests/start.rs` | the window drawn into memory by Slint's CPU renderer; the program itself, with no display |
 
 - **One channel.** A click and a worker's result are both a `Message`, read by one `spawn_local` task, so the state

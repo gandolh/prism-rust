@@ -1,0 +1,278 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Choice, Picker, Problem, TextButton, Trouble } from "controls.slint";
+
+export struct FindRow {
+    // A row that only asks for the next ones.
+    more: bool,
+    id: string,
+    title: string,
+    // Who made it, or what is being done with it.
+    about: string,
+    description: string,
+    failed: bool,
+    at-work: bool,
+    installed: bool,
+    version: string,
+    versions: [Choice],
+    // The place of `version` in `versions`.
+    chosen: int,
+}
+
+// What the view that finds mods shows. The state behind it is Rust's: a callback only says what was
+// asked.
+export global FindView {
+    // Whether it is there, in place of the list of the installation's mods.
+    in property <bool> shown;
+    in property <string> heading;
+    in property <bool> can-search;
+    in-out property <string> text;
+    in property <bool> searching;
+    // The text the rows are for.
+    in property <string> searched-for;
+    in property <[FindRow]> rows;
+    // Where the rows would be, when there are none.
+    in property <string> in-their-place;
+    // Why there is no answer.
+    in property <string> lost;
+    in property <string> lost-details;
+    // Why a mod wasn't installed.
+    in property <string> problem;
+    in property <string> details;
+    // What an install left as it was.
+    in property <string> notes;
+    in property <bool> can-install;
+    in property <bool> can-cancel;
+    in property <bool> asks;
+    in property <string> question;
+    in property <bool> can-agree;
+
+    callback open();
+    callback back();
+    callback type(string);
+    callback retry();
+    callback more();
+    callback pick-version(string, string);
+    callback install(string);
+    callback cancel();
+    callback answer(bool);
+}
+
+component Row inherits Rectangle {
+    in property <FindRow> entry;
+    // Whether the list of versions opens under its button.
+    in property <bool> down;
+
+    border-radius: 8px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+    accessible-role: list-item;
+    accessible-label: root.entry.title;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        spacing: 14px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.entry.title;
+                font-size: 16px;
+                color: Look.text;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.entry.about;
+                font-size: 13px;
+                color: root.entry.failed ? Look.warning : root.entry.at-work ? Look.text : Look.quiet;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.entry.description;
+                font-size: 13px;
+                color: Look.quiet;
+                overflow: elide;
+            }
+        }
+
+        if root.entry.installed: Text {
+            text: "Installed";
+            font-size: 13px;
+            color: Look.quiet;
+            vertical-alignment: center;
+        }
+
+        if !root.entry.installed && !root.entry.at-work: VerticalLayout {
+            alignment: center;
+
+            Picker {
+                width: 170px;
+                label: "Version of " + root.entry.title;
+                text: root.entry.version;
+                choices: root.entry.versions;
+                chosen: root.entry.chosen;
+                down: root.down;
+                // A version's number is long.
+                list-width: 280px;
+                enabled: FindView.can-install;
+                picked(id) => {
+                    FindView.pick-version(root.entry.id, id);
+                }
+            }
+        }
+
+        if !root.entry.installed: VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                width: 82px;
+                text: root.entry.at-work ? "Cancel" : "Install";
+                enabled: root.entry.at-work ? FindView.can-cancel : FindView.can-install;
+                clicked => {
+                    if root.entry.at-work {
+                        FindView.cancel();
+                    } else {
+                        FindView.install(root.entry.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FindMods inherits VerticalLayout {
+    private property <string> searched-for: FindView.searched-for;
+
+    padding: 32px;
+    spacing: 18px;
+
+    changed searched-for => {
+        list.content-y = 0;
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        // As wide as the rows, which leave room for the scroll bar.
+        padding-right: 12px;
+        spacing: 16px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+
+            Text {
+                text: "Find mods";
+                font-size: 28px;
+                color: Look.text;
+            }
+
+            Text {
+                text: FindView.heading;
+                font-size: 15px;
+                color: Look.quiet;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            TextButton {
+                text: "Back to your mods";
+                clicked => {
+                    FindView.back();
+                }
+            }
+        }
+    }
+
+    if FindView.can-search: HorizontalLayout {
+        vertical-stretch: 0;
+        padding-right: 12px;
+
+        LineEdit {
+            height: 38px;
+            font-size: 15px;
+            text <=> FindView.text;
+            placeholder-text: "Search Modrinth";
+            accessible-label: "Search Modrinth";
+            edited(text) => {
+                FindView.type(text);
+            }
+            init => {
+                self.focus();
+            }
+        }
+    }
+
+    if FindView.lost != "": HorizontalLayout {
+        vertical-stretch: 0;
+        padding-right: 12px;
+
+        Problem {
+            words: FindView.lost;
+            details: FindView.lost-details;
+            can-retry: true;
+            retry => {
+                FindView.retry();
+            }
+        }
+    }
+
+    if FindView.problem != "": Trouble {
+        vertical-stretch: 0;
+        words: FindView.problem;
+        details: FindView.details;
+    }
+
+    if FindView.notes != "": Text {
+        vertical-stretch: 0;
+        text: FindView.notes;
+        font-size: 14px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    if FindView.in-their-place != "": Text {
+        vertical-stretch: 0;
+        text: FindView.in-their-place;
+        font-size: 15px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    list := ListView {
+        vertical-stretch: 1;
+
+        for entry in FindView.rows: item := Rectangle {
+            height: entry.more ? 56px : 98px;
+
+            if entry.more: TextButton {
+                x: 0;
+                y: 4px;
+                width: 160px;
+                text: FindView.searching ? "Getting more" : "More results";
+                enabled: !FindView.searching;
+                clicked => {
+                    FindView.more();
+                }
+            }
+
+            if !entry.more: Row {
+                x: 0;
+                y: 0;
+                width: parent.width - 12px;
+                height: 88px;
+                entry: entry;
+                down: item.absolute-position.y + 65px + 286px < root.absolute-position.y + root.height || item.absolute-position.y + 25px < 286px;
+            }
+        }
+    }
+}

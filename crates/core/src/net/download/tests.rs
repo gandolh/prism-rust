@@ -729,3 +729,91 @@ async fn an_executable_file_gets_its_mode_even_when_it_was_there() {
     assert_eq!(result.unwrap().files_downloaded, 0);
     assert_eq!(mode(), 0o755);
 }
+
+/// The file as every installation that wants it asks for it.
+fn shared(dest: PathBuf) -> DownloadItem {
+    let hash = Hash::from_hex(HELLO_SHA512).unwrap();
+    hello(dest).hash(hash).use_files_cache(true)
+}
+
+#[tokio::test]
+async fn a_file_that_two_places_want_is_downloaded_once() {
+    let folders = Folders::new();
+    let server = MockServer::start().await;
+    mount(&server, "hello", 1, ok(HELLO)).await;
+    let (first, second) = (folders.file("first.jar"), folders.file("second.jar"));
+    let (result, _) = folders
+        .run(&server.uri(), vec![shared(first.clone())])
+        .await;
+    assert_eq!(result.unwrap().files_downloaded, 1);
+    let kept = format!("sha512/87/{HELLO_SHA512}");
+    let kept = folders.paths.cache_files().join(kept);
+    assert_eq!(fs::read_to_string(&kept).unwrap(), HELLO);
+
+    // The first is gone by then: the file isn't its installation's.
+    fs::remove_file(&first).unwrap();
+    let (result, progress) = folders
+        .run(&server.uri(), vec![shared(second.clone())])
+        .await;
+    assert_eq!(result.unwrap().bytes_downloaded, 0);
+    assert_eq!((progress.files_done, progress.files_total), (1, 1));
+    assert_eq!((progress.bytes_done, progress.bytes_total), (12, 12));
+    assert_eq!(fs::read_to_string(&second).unwrap(), HELLO);
+    assert_eq!(folders.names(), ["second.jar"]);
+}
+
+#[tokio::test]
+async fn a_cached_file_that_changed_is_downloaded_again() {
+    let folders = Folders::new();
+    let server = MockServer::start().await;
+    mount(&server, "hello", 2, ok(HELLO)).await;
+    let (first, second) = (folders.file("first.jar"), folders.file("second.jar"));
+    let (result, _) = folders.run(&server.uri(), vec![shared(first)]).await;
+    result.unwrap();
+    let kept = folders.paths.cache_files().join("sha512/87");
+    fs::write(kept.join(HELLO_SHA512), "hello, wurld").unwrap();
+    let (result, _) = folders
+        .run(&server.uri(), vec![shared(second.clone())])
+        .await;
+    assert_eq!(result.unwrap().files_downloaded, 1);
+    assert_eq!(fs::read_to_string(&second).unwrap(), HELLO);
+    let mended = fs::read_to_string(kept.join(HELLO_SHA512)).unwrap();
+    assert_eq!(mended, HELLO);
+}
+
+#[tokio::test]
+async fn only_whole_files_that_ask_for_it_are_kept() {
+    let folders = Folders::new();
+    let server = MockServer::start().await;
+    mount(&server, "hello", 1, ok(HELLO)).await;
+    let (result, _) = folders
+        .run(&server.uri(), vec![hello(folders.file("library.jar"))])
+        .await;
+    result.unwrap();
+    mount(&server, "hello", 2, ok("hello, wurld")).await;
+    let damaged = shared(folders.file("mod.jar"));
+    let (result, _) = folders.run(&server.uri(), vec![damaged]).await;
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::Corrupted);
+    let cache = folders.paths.cache_files();
+    assert!(!cache.exists() || names_in(&cache).is_empty());
+}
+
+#[tokio::test]
+async fn a_cancelled_download_keeps_nothing_for_others() {
+    let folders = Folders::new();
+    let server = serve(|_, _, stream| {
+        send(stream, "200 OK", 600_000, &digits(400_000));
+        stall();
+    });
+    let item = huge(folders.file("mod.jar")).use_files_cache(true);
+    let mut job = folders.start(client(&server), vec![item], folders.options());
+    job.progress
+        .wait_for(|progress| progress.bytes_done == 400_000)
+        .await
+        .unwrap();
+    job.cancel.cancel();
+    assert_eq!(job.wait().await.unwrap_err().kind(), ErrorKind::Cancelled);
+    assert_eq!(folders.names(), [""; 0]);
+    let cache = folders.paths.cache_files();
+    assert!(!cache.exists() || names_in(&cache).is_empty());
+}

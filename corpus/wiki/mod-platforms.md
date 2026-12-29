@@ -1,6 +1,6 @@
 ---
 summary: How the launcher talks to Modrinth (API v2 with a named User-Agent, facet search, project and version lookups, dependencies, hash lookups and updates, the environment field) and how it installs a Modrinth modpack (.mrpack index, side rules, overrides, hash checks, allowed hosts). CurseForge has its own page and mod jars and the mods folder have another. Read before building Modrinth mods, mod updates or Modrinth modpacks.
-updated: 2026-12-21
+updated: 2026-12-29
 ---
 
 # Mod platforms: Modrinth and the .mrpack format
@@ -13,7 +13,7 @@ Checked on 2026-12-21 against Modrinth's OpenAPI file (v2.7.0), the `.mrpack` fo
 - A uniquely identifying `User-Agent` is mandatory. Modrinth's own scale: `User-Agent: okhttp/4.9.3` is bad, `User-Agent: project_name` good, `User-Agent: github_username/project_name/1.56.0` better, the same plus a site or contact in brackets best. Ours is `PrismRust/<version>`, plus ` (+<contact>)` from the build-time variable `PRISM_RUST_UA_CONTACT`, which release builds set to the repository URL ([architecture.md](architecture.md)); no email or other personal contact goes in, and the repo commits no account name.
 - Rate limit: 300 requests a minute per IP, token or not (confirmed live: `X-Ratelimit-Limit: 300`). Headers `X-Ratelimit-Remaining` and `X-Ratelimit-Reset` (seconds); over the limit expect HTTP 429 (not observed). Batch endpoints exist so that a 200-mod installation costs one request, not 200.
 - A retired API version answers 410. List parameters (`ids`, `loaders`, `game_versions`, `facets`) are JSON arrays in the query string, URL-encoded, not comma lists.
-- Cache answers with their ETag and revalidate ([engineering.md](engineering.md)).
+- No ETag came with a search or a version list on 2026-12-29, so there is nothing to revalidate and each answer is asked for again. Core still sends an ETag back if one ever comes. Projects and versions are also kept on disk ([engineering.md](engineering.md)) and used when there is no network.
 
 ## Search
 
@@ -51,6 +51,16 @@ A version, trimmed (Fabric API for 1.20.1, as served on 2026-12-21; a dependency
 - Install the file with `primary: true`; Prism falls back to the last file when none is primary. Verify the SHA-512 (or SHA-1) after download.
 - `version_type` is `release`, `beta` or `alpha`. Order by `date_published`, never by parsing `version_number`.
 - `dependency_type` is `required`, `optional`, `incompatible` or `embedded`. A `version_id` pins a version; when it is null, pick the newest version of `project_id` that fits the installation's loader and game version. Resolve required ones recursively with a visited set, install optional ones only when asked, refuse on `incompatible`, ignore `embedded`.
+
+### How core installs a mod
+
+`modplatform/modrinth/install.rs` makes a plan first, which downloads nothing, and then carries it out.
+
+- The version: the newest release that fits the game version and an accepted loader, else the newest beta, else the newest alpha. The player can take any other fitting one.
+- What it needs comes from that version's own `dependencies`, followed at most eight mods deep. Two versions of one project never go in: the first one chosen stays.
+- What is there is found by the SHA-512 of every jar in `mods/`, in one `version_files` request. A project that is there is left alone, whatever its version, and is switched on if it was off. A jar Modrinth doesn't know counts by the mod id inside it: if a new file holds the same id, the player's own stays.
+- `incompatible` with something that is there, or with something in the plan, refuses the install. With a `version_id` it speaks of that version only. The list of a mod that is already installed isn't read.
+- Every file is downloaded and checked before the first one goes into `mods/`. When one can't go in, the others come out again.
 
 ## The environment field
 

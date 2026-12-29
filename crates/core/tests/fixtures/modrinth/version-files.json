@@ -1,0 +1,76 @@
+{
+  "18b5056217aa58d2660004ce4b4fd7074401bde1dd5aa4eb0be6b82905d0f025c9f9401b11d9dda41d23e34ca2fab851ebcc9f3545c943d009023038af9bb256": {
+    "author_id": "QXAY01zS",
+    "changelog": null,
+    "changelog_url": null,
+    "date_published": "2026-12-08T17:22:04.273663Z",
+    "dependencies": [
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "EE4vxUHj",
+        "version_id": null
+      },
+      {
+        "dependency_type": "required",
+        "file_name": null,
+        "project_id": "AANobbMI",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "Bh37bMuy",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "YL57xq9U",
+        "version_id": null
+      }
+    ],
+    "downloads": 103614,
+    "environment": "client_only",
+    "featured": true,
+    "files": [
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.7+mc1.21.1.jar",
+        "hashes": {
+          "sha1": "9d0cc39450b436230f7902619273111734ec27cb",
+          "sha512": "18b5056217aa58d2660004ce4b4fd7074401bde1dd5aa4eb0be6b82905d0f025c9f9401b11d9dda41d23e34ca2fab851ebcc9f3545c943d009023038af9bb256"
+        },
+        "id": "tX4dJOHK",
+        "primary": true,
+        "size": 492969,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/UsLjElKS/sodium-extra-fabric-0.9.7%2Bmc1.21.1.jar"
+      },
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.7+mc1.21.1-dev-shadow.jar",
+        "hashes": {
+          "sha1": "e483538757cb6117ad666db7bfe799ac564959b9",
+          "sha512": "47a2a32752ecaa60bd6fc6f203ef1eaea08d452af73a2af77b017aeb8146c2478faeb82d69329ecef7e04483f0c30f533ad24590b0a8f15c3adfb3aee0bf73ba"
+        },
+        "id": "2ZI0h9WS",
+        "primary": false,
+        "size": 491504,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/UsLjElKS/sodium-extra-fabric-0.9.7%2Bmc1.21.1-dev-shadow.jar"
+      }
+    ],
+    "game_versions": [
+      "1.21.1"
+    ],
+    "id": "UsLjElKS",
+    "loaders": [
+      "fabric"
+    ],
+    "name": "[Fabric] mc1.21.1-0.9.7",
+    "project_id": "PtjYWJkn",
+    "requested_status": null,
+    "status": "listed",
+    "version_number": "mc1.21.1-0.9.7+fabric",
+    "version_type": "release"
+  }
+}

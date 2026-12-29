@@ -1,6 +1,7 @@
 import { AccountRow, AccountsPage, AccountsView } from "accounts.slint";
 import { Look, Paint } from "look.slint";
 import { Choice, TextButton } from "controls.slint";
+import { FindRow, FindView } from "find.slint";
 import { InstallationRow, InstallationsPage, InstallationsView } from "installations.slint";
 import { ModRow, ModsPage, ModsView } from "mods.slint";
 import { AboutView, Paragraph, PlainPage } from "pages.slint";
@@ -8,7 +9,7 @@ import { PlayPage, PlayView } from "play.slint";
 import { SettingsPage, SettingsView } from "settings.slint";
 import { Sidebar } from "sidebar.slint";
 
-export { AboutView, AccountRow, AccountsView, Choice, InstallationRow, InstallationsView, ModRow, ModsView, Paint, Paragraph, PlayView, SettingsView }
+export { AboutView, AccountRow, AccountsView, Choice, FindRow, FindView, InstallationRow, InstallationsView, ModRow, ModsView, Paint, Paragraph, PlayView, SettingsView }
 
 export component MainWindow inherits Window {
     in property <string> name;

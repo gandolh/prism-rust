@@ -141,9 +141,10 @@ mod whole_start {
         LaunchProfile, PlayRequest, Source, is_running, play, play_with_accounts,
     };
     use prism_rust_core::loader::LoaderKind;
+    use prism_rust_core::modplatform::modrinth::{InstallPlan, ModInstaller, Modrinth, PresentMod};
     use prism_rust_core::mods::{Allow, ModStore};
     use prism_rust_core::net::client::{Client, ClientOptions};
-    use prism_rust_core::net::download::Hash;
+    use prism_rust_core::net::download::{DownloadOptions, Hash};
     use prism_rust_core::paths::DataPaths;
     use prism_rust_core::settings::Settings;
     use prism_rust_core::task::JobEvent;
@@ -410,7 +411,9 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
         let installed = Installed::new(&server);
         let made = installed.store.create("Mods", "26.9", None).await.unwrap();
         let store = Arc::new(InstallationStore::new(&installed.paths));
-        let mods = ModStore::new(store);
+        let mods = Arc::new(ModStore::new(store));
+        let modrinth = Modrinth::new(installed.client.clone(), &installed.paths);
+        let installer = Arc::new(ModInstaller::new(Arc::new(modrinth), Arc::clone(&mods)));
         let yes = Allow {
             replace: true,
             misfit: true,
@@ -437,7 +440,21 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
         let game = job.wait().await.unwrap();
         let game_dir = installed.store.game_folder(&made.id);
         let source = installed.folder.path().join("wires.jar");
+        let wires = PresentMod {
+            title: "Wires".to_owned(),
+            file_name: off.clone(),
+        };
+        let plan = InstallPlan {
+            installation: made.clone(),
+            title: "Wires".to_owned(),
+            add: Vec::new(),
+            already_there: Vec::new(),
+            switch_on: vec![wires],
+        };
+        let options = DownloadOptions::new(&installed.paths, 1);
+        let install = installer.run_install(plan, options, &Handle::current());
         for refused in [
+            install.wait().await.err(),
             mods.set_enabled(&made, "lamps.jar", false).await.err(),
             mods.set_enabled(&made, &off, true).await.err(),
             mods.remove(&made, "lamps.jar").await.err(),
