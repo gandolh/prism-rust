@@ -3,43 +3,39 @@
 A launcher for Minecraft: Java Edition, written from zero in Rust. It's for a casual player who wants to press Play, add
 a few mods, and run a small server for friends, on any computer that runs the game, old laptops included.
 
-**Status:** Early. There is a window with a Play button, and a command-line tool for development. Both download and start
-Minecraft 1.7.10 and newer on Linux and Windows, alone or with Fabric or Quilt; nobody has started 1.7.10 to 1.12.2 with
-it yet. No account can sign in, so only a development build of the window plays. The
+![Prism Rust's window: a sidebar with Play, Installations, Mods, Servers, Accounts and Settings, a sunset over purple mountains, and a large Play button beside the chosen installation](docs/images/play.webp)
+
+**Status:** Early, with no release to download yet. On Linux the window has taken a new version from nothing to the game's
+title screen; on Windows only the command-line tool has. It plays Minecraft 1.7.10 and newer, alone or with Fabric or
+Quilt, but nobody has started 1.7.10 to 1.12.2 with it yet. Mojang has to approve a launcher before its players can sign
+in, and this one still waits for that, so only a development build plays, offline. The
 [status page](corpus/wiki/status.md) says what is built and what comes next.
-
-```console
-$ prism-rust-cli --help
-Drives Prism Rust's core library without a window
-
-Usage: prism-rust-cli [OPTIONS] <COMMAND>
-
-Commands:
-  paths         Print where the data folder and its cache are, and what may go wrong there
-  versions      List Mojang's versions, newest first, and whether this build can play them
-  loaders       List a mod loader's versions for a version of the game, newest first
-  install       Download a version's game files, everything it needs but Java
-  java          Download the Java a version needs, and say where it is
-  installation  List, make and delete installations
-  launch        Download what a version or an installation needs and start it
-  sign-in       Sign in with a Microsoft account by typing a code on Microsoft's page. Nothing is saved
-  accounts      List, add, choose and remove accounts
-```
 
 ## What it does
 
-Today, from the command line:
+- **Installs the game by itself.** Pick a version and press Play. It downloads the game and the Java that version needs,
+  checks every file, and picks up where a broken download stopped.
+- **Keeps installations apart.** Each has its own version, mod loader, worlds, mods and memory.
+- **Takes mods.** Put Fabric or Quilt on an installation, add a mod from a file, switch it off without deleting it.
+- **Says why the game crashed,** in plain words and with what to try next: too little memory, a graphics driver, or the
+  mod that the crash report names.
+- **Makes a server on your own computer.** For now that is a vanilla server, from the command line.
 
-- Lists Mojang's versions and says which of them this build can play.
-- Downloads a version, checks every file, and picks up where a broken download stopped.
-- Fetches the Java that the version needs, so you don't install one.
-- Puts Fabric or Quilt on it, when you pick one for an installation.
-- Starts the game with a memory limit of your choice.
+It wants to cost little: one download of each file, and no window while you play. Finding mods and modpacks on Modrinth,
+Forge and NeoForge, and a Servers screen with a list of who may join come next, in that order.
+[The overview](corpus/wiki/overview.md) describes the finished launcher, and what it leaves out on purpose: news, a store,
+versions older than 1.7.10, and updating itself.
 
-Planned, in this order: sign-in with a Microsoft account, mods and modpacks, and a server on your own computer with a list
-of who may join. [The overview](corpus/wiki/overview.md) describes the finished launcher, and what it leaves out on purpose.
+## Screenshots
 
-It wants to cost little: one download of each file, and no window while you play.
+| Installations | A new installation |
+|---|---|
+| ![Four installations in a list, each with its version, its loader and buttons for Play, Edit, Open folder and Delete](docs/images/installations.webp) | ![The form for a new installation: name, version, snapshots, loader and memory](docs/images/new-installation.webp) |
+| **Mods** | **After a crash** |
+| ![The mods of one installation, each with its version, whether it fits the loader, and a switch; one is off](docs/images/mods.webp) | ![A notice on the Play screen: the game ran out of memory, give it more or remove some mods, with buttons for the crash report and the game's output](docs/images/crash.webp) |
+
+The mods and installations are invented, and the landscape is the launcher's own.
+[How each picture was made](docs/images/shots.md).
 
 ## Run it locally
 
@@ -48,13 +44,19 @@ You need [rustup](https://rustup.rs), which fetches the right version of Rust by
 ```bash
 git clone https://github.com/gandolh/prism-rust.git
 cd prism-rust
+cargo run -p prism-rust --features dev-offline
+```
+
+That opens the window as a development build, which plays offline without an account. The first build takes several
+minutes. The same launcher without a window, to list the versions and start one:
+
+```bash
 cargo run -p prism-rust-cli -- versions
 cargo run -p prism-rust-cli -- launch 1.16.5 --offline Player
 ```
 
-`--offline` starts the game without an account, for trying a build. Sign-in has only run against a stand-in for
-Microsoft's servers, because Mojang has to approve a launcher first. Add `--data-dir <folder>` to keep everything in one
-place that you can delete.
+`prism-rust-cli --help` lists the other commands, for installations, mods, servers and accounts. Add
+`--data-dir <folder>` to keep everything in one place that you can delete.
 
 The checks are `cargo xtask check`. They need cargo-deny once: `cargo install --locked cargo-deny`.
 
@@ -62,10 +64,10 @@ The checks are `cargo xtask check`. They need cargo-deny once: `cargo install --
 
 | Path | What lives there |
 |---|---|
-| `crates/core` | Everything but the screens: versions, downloads, Java, sign-in, starting the game |
+| `crates/core` | Everything but the screens: versions, downloads, Java, loaders, mods, servers, accounts, starting the game |
 | `crates/cli` | The command-line tool |
 | `crates/app` | The window, drawn with Slint |
-| `xtask` | The checks, and the Windows builds |
+| `xtask` | The checks, the Windows builds and the release archives |
 | `corpus/` | The project's wiki: decisions, research and the work briefs |
 
 ## Prism Launcher is the reference
@@ -79,7 +81,8 @@ Prism Rust is **not** Prism Launcher. It is not affiliated with, or endorsed by,
 ## Docs
 
 - [docs/getting-started.md](docs/getting-started.md): every command, where files go, the checks and Windows builds
-- [docs/architecture.md](docs/architecture.md): from `launch` to a running game, on one screen
+- [docs/architecture.md](docs/architecture.md): from Play to a running game, on one screen
+- [docs/release.md](docs/release.md): how to build the two archives a player downloads
 - [docs/README.md](docs/README.md): the index, with the wiki page for each question
 - [corpus/index.md](corpus/index.md): the wiki, with every page listed
 - [corpus/wiki/architecture.md](corpus/wiki/architecture.md): how the core, the tool and the window fit together
