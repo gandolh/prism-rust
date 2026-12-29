@@ -7,7 +7,7 @@ a few mods, and run a small server for friends, on any computer that runs the ga
 
 **Status:** Early, with no release to download yet. On Linux the window has taken a new version from nothing to the game's
 title screen; on Windows only the command-line tool has. It plays Minecraft 1.7.10 and newer, alone or with a mod loader:
-Fabric, Quilt, Forge from 1.17 on, or NeoForge from 1.20.1 on. Nobody has started NeoForge or 1.7.10 to 1.12.2 with it yet,
+Fabric, Quilt, Forge from 1.13 on, or NeoForge from 1.20.1 on. Nobody has started NeoForge or 1.7.10 to 1.12.2 with it yet,
 or run a server past Mojang's EULA. Mojang has to approve a launcher before its players can sign in, and this one still
 waits for that, so only a development build plays, offline. The [status page](corpus/wiki/status.md) says what is built and
 what comes next.
@@ -19,13 +19,14 @@ what comes next.
 - **Keeps installations apart.** Each has its own version, mod loader, worlds, mods and memory.
 - **Takes mods.** Find one on Modrinth and it comes with the mods it needs, or add one from a file. Switch a mod off without
   deleting it.
+- **Takes modpacks.** Pick one on Modrinth or open an `.mrpack` file, and it becomes an installation of its own.
 - **Says why the game crashed,** in plain words and with what to try next: too little memory, a graphics driver, or the
   mod that the crash report names.
 - **Makes a server on your own computer.** For now that is a vanilla server, with the address your friends on the network
   join with.
 
-It wants to cost little: one download of each file, and no window while you play. Modpacks from Modrinth, Forge for versions
-older than 1.17, servers with mods and a list of who may join come next.
+It wants to cost little: one download of each file, and no window while you play. Forge for versions older than 1.13,
+servers with mods and a list of who may join come next.
 [The overview](corpus/wiki/overview.md) describes the finished launcher, and what it leaves out on purpose: news, a store,
 versions older than 1.7.10, and updating itself.
 

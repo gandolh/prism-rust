@@ -5,7 +5,7 @@ updated: 2026-12-29
 
 # Forge and NeoForge installers (1.13 and newer)
 
-Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. Forge 1.20.1-47.4.32 was also played to the title screen on Linux that day; the other three were not started. No server was set up. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
+Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. Forge 1.20.1-47.4.32 was also played to the title screen on Linux that day; the other three were not started. The same day it installed Forge 1.16.5-36.2.34 and 1.14.4-28.2.26 on Linux and played both to the title screen; 1.13.2 was read and not installed. No server was set up. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
 
 ## Version lists
 
@@ -22,10 +22,10 @@ Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.
 | Shape | Keys | Seen in |
 |---|---|---|
 | legacy | `install`, `versionInfo` | Forge 1.7.10 to 1.12.2 build 2847 |
-| spec 0 | `spec: 0`, `json`, `path`, `processors`, `data` | Forge 1.12.2 build 2851+, 1.13.2, 1.16.5 |
+| spec 0 | `spec: 0`, `json`, `path`, `processors`, `data` | Forge 1.12.2 build 2851+, 1.13.2, 1.14.4, 1.16.5 |
 | spec 1 | `spec: 1`, `serverJarPath` | Forge 1.17.1+, every NeoForge |
 
-Detect by keys, never by game version: 1.12.2 has two shapes.
+Detect by keys, never by game version: 1.12.2 has two shapes. For a player's game, spec 0 and spec 1 say the same under the same names. Build 2860 for 1.12.2 is spec 0 with an empty `data` and no processors.
 
 ## install_profile.json (spec 0 and 1)
 
@@ -59,7 +59,7 @@ A key can name a file that no processor of the side makes: `MC_UNPACKED` has a c
 ```
 
 - `sides` absent means both sides. `jar` and `classpath` are artifacts in the libraries folder, all listed in `libraries`.
-- Tasks seen: installertools `EXTRACT_FILES` (server scripts), `BUNDLER_EXTRACT` (1.18+ servers: unpack the bundled server jar, `--libraries` then `--jar-only`), `MCP_DATA`, `DOWNLOAD_MOJMAPS` (downloads Mojang's mappings, so it needs the network), `MERGE_MAPPING`; jarsplitter; SpecialSource (1.13 to 1.16), vignette (1.17.1), ForgeAutoRenamingTool or NeoForge AutoRenamingTool (1.18+); binarypatcher. Forge 26.x only binpatches (26.x is unobfuscated). NeoForge 26.x has one step, installertools `PROCESS_MINECRAFT_JAR` with `--extract-libraries-to {ROOT}/libraries/ --apply-patches {BINPATCH}`, on both sides.
+- Tasks seen: installertools `EXTRACT_FILES` (server scripts), `BUNDLER_EXTRACT` (1.18+ servers: unpack the bundled server jar, `--libraries` then `--jar-only`), `MCP_DATA`, `DOWNLOAD_MOJMAPS` (downloads Mojang's mappings, so it needs the network), `MERGE_MAPPING`; `CREATE_PARENTS` (1.13.2: makes the folder SpecialSource writes to); jarsplitter; SpecialSource (1.13 to 1.16), vignette (1.17.1), ForgeAutoRenamingTool or NeoForge AutoRenamingTool (1.18+); binarypatcher. Forge 26.x only binpatches (26.x is unobfuscated). NeoForge 26.x has one step, installertools `PROCESS_MINECRAFT_JAR` with `--extract-libraries-to {ROOT}/libraries/ --apply-patches {BINPATCH}`, on both sides.
 
 ## Running the processors with a downloaded Java
 
@@ -84,7 +84,7 @@ The official installer runs every processor inside its own JVM, each through a f
 
 ## What core does
 
-`loader/forge/`: `versions.rs` (the lists), `installer.rs` (the jar, its two JSON files, the libraries), `processors.rs` (the run and the marker), for spec 1 and the client side.
+`loader/forge/`: `versions.rs` (the lists), `installer.rs` (the jar, its two JSON files, the libraries), `spec0.rs` (the list of 1.13 to 1.16.5), `processors.rs` (the run and the marker), for the client side.
 
 - **Lists** are kept in `meta/forge/` and `meta/neoforge/` and used from there without a connection. Recommended: Forge's promoted version, NeoForge's newest that isn't a beta, else the newest.
 - **The installer** stays at its maven path in `libraries/` with its `.sha1` beside it, so an installed version needs no network.
@@ -102,7 +102,7 @@ Install every library in `version.json` plus, when the side has processors, ever
 3. Otherwise download `downloads.artifact.url` and check sha1.
 4. `url` is `""` and the installer has no copy: a processor makes it (Forge 26.4.1 `forge:26.4.1-68.0.1:client`, whose sha1 equals `PATCHED_SHA`; the only one in the eleven installers read). Skip the download; it is checked after the processors.
 
-Forge 1.16.5 ships its universal and main jars only in `maven/` (`url: ""`); Forge 1.20.1 and 26.4.1 have a URL and a `maven/` copy; NeoForge downloads everything. Forge 1.20.1 lists `fmlcore`, `javafmllanguage`, `lowcodelanguage` and `mclanguage` only in `install_profile.json`, yet FML loads them from the libraries folder at launch, so never treat that list as processor-only scratch.
+Forge 1.13.2, 1.14.4 and 1.16.5 ship their universal and main jars only in `maven/` (`url: ""`), and `version.json` doesn't name the patched client, which the processors make; Forge 1.20.1 and 26.4.1 have a URL and a `maven/` copy; NeoForge downloads everything. Forge 1.20.1 lists `fmlcore`, `javafmllanguage`, `lowcodelanguage` and `mclanguage` only in `install_profile.json`, yet FML loads them from the libraries folder at launch, so never treat that list as processor-only scratch.
 
 ## Installation (client) steps
 
@@ -113,6 +113,7 @@ Forge 1.16.5 ships its universal and main jars only in `maven/` (`url: ""`); For
 
 Launch-time needs:
 
+- Forge 1.13 to 1.16.5: main class `cpw.mods.modlauncher.Launcher` on Java 8, a plain classpath with the game's own jar last under its own name, and `--launchTarget fmlclient` with four `--fml.*` arguments. There is no ignore list and no loader placeholder. FML finds the patched client in the libraries folder by itself. 1.16.5 also has `--add-exports` and `--add-opens`, which Java 8 doesn't know, and `-XX:+IgnoreUnrecognizedVMOptions` in front makes it skip them. Java 8 reads no argument file, so the whole command has to fit on Windows: 7,819 characters for 1.16.5, with a user's name of 20 letters.
 - Forge 1.17 to 1.20.x and NeoForge up to 21.x: main class `cpw.mods.bootstraplauncher.BootstrapLauncher`, JVM args with a `-p` module path, `-DlibraryDirectory=${library_directory}` and `-DignoreList=...,${version_name}.jar`. FML finds the patched client, the universal jar and the language jars by maven path under `libraryDirectory`, so it must be the same L the processors wrote to.
 - The ignore list expects the vanilla client jar on the classpath under the file name `<version id>.jar` (the official launcher's `versions/<id>/<id>.jar`). So the launch gives it that name when the list asks for `${version_name}.jar`, and only then: `versions/<merged id>/<merged id>.jar` is a hard link to the game's own jar, or a copy where linking fails. Forge 1.20.1 reaches the title screen this way.
 - Any other name, or no jar at all: read in BootstrapLauncher 1.1.2, not tried. It leaves a file out when its name starts with an entry of the list. `1.20.1.jar` starts with none, so it would become a module beside the patched client, with the same packages. Without the jar the list has nothing to leave out, and FML looks for the patched client under `libraryDirectory`, so the game should start; nothing here depends on it.
@@ -141,7 +142,7 @@ Memory goes into `user_jvm_args.txt` as `-Xmx`; Forge's template suggests 4G for
 
 ## Sources
 
-- Installer jars from https://maven.minecraftforge.net/net/minecraftforge/forge/ and https://maven.neoforged.net/releases/net/neoforged/ (versions above), read 2026-12-21; four of them installed 2026-12-29, and Forge 1.20.1 started
+- Installer jars from https://maven.minecraftforge.net/net/minecraftforge/forge/ and https://maven.neoforged.net/releases/net/neoforged/ (versions above), read 2026-12-21; four of them installed 2026-12-29, and Forge 1.20.1 started; 1.16.5-36.2.34, 1.14.4-28.2.26, 1.13.2-25.0.223 and 1.12.2-14.23.5.2860 read again that day, the first two installed and started
 - https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json, https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml
 - https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge and the same path for `net.neoforged:forge`
 - Forge installer source, branch 2.0 at 87803a7: https://github.com/MinecraftForge/Installer (`PostProcessors.java`, `Util.java`, `Install.java` and `InstallV1.java` in the `json` package, `DownloadUtils.java`, `ServerInstall.java`, `ClientInstall.java`)

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use super::GameExit;
+use super::mask::Mask;
+use crate::error::Error;
 
 /// A file's time can lag behind the clock.
 const LAG: Duration = Duration::from_secs(2);
@@ -14,13 +16,16 @@ const LAG: Duration = Duration::from_secs(2);
 const MOST_READ: u64 = 2 * 1024 * 1024;
 /// Linux and macOS: the end nobody can refuse, which the system uses when memory runs out.
 const KILLED: GameExit = GameExit::Signal(9);
+/// Beside the game's output. The next one replaces it.
+const COPY: &str = "launcher-crash.log";
 
 /// How the game ended, in the terms a player can act on, and the files worth opening.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
     pub reason: Reason,
     pub exit: GameExit,
-    /// The game's crash report or Java's, when this start left one.
+    /// The game's crash report or Java's, when this start left one. It is a copy when the player's
+    /// sign-in was in it.
     pub crash_file: Option<PathBuf>,
     /// What the game printed.
     pub output_file: PathBuf,
@@ -79,6 +84,7 @@ pub fn diagnose(
     started_at: SystemTime,
     exit: GameExit,
     output_file: PathBuf,
+    mask: &Mask,
 ) -> Verdict {
     let since = started_at.checked_sub(LAG).unwrap_or(started_at);
     let report = newest(&game_folder.join("crash-reports"), "crash-", ".txt", since);
@@ -99,11 +105,39 @@ pub fn diagnose(
         Reason::JavaCrashed { .. } => java_report,
         _ => report.or(java_report),
     };
+    let copy = output_file.with_file_name(COPY);
+    let crash_file = crash_file.and_then(|file| without_sign_in(file, copy, mask));
     Verdict {
         reason,
         exit,
         crash_file,
         output_file,
+    }
+}
+
+/// `file` itself when it holds nothing to hide, or else `copy`, written without it. `None` when that
+/// fails: a file that may hold the token is never the one to open.
+fn without_sign_in(file: PathBuf, copy: PathBuf, mask: &Mask) -> Option<PathBuf> {
+    let masked = fs::read(&file)
+        .map_err(|err| Error::io(&file, err))
+        .and_then(|bytes| {
+            let text = String::from_utf8_lossy(&bytes);
+            let masked = mask.apply(&text);
+            if masked == text {
+                return Ok(false);
+            }
+            fs::write(&copy, masked).map_err(|err| Error::io(&copy, err))?;
+            Ok(true)
+        });
+    match masked {
+        Ok(is_copy) => Some(if is_copy { copy } else { file }),
+        Err(err) => {
+            tracing::warn!(
+                error = &err as &dyn std::error::Error,
+                "the crash report isn't offered, since it may hold the player's sign-in"
+            );
+            None
+        }
     }
 }
 

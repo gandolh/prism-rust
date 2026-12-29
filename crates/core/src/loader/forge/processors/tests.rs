@@ -31,6 +31,9 @@ macro_rules! fixture {
     };
 }
 
+const FORGE_1_13_2: (&str, &str) = fixture!("forge-1.13.2-25.0.223");
+const FORGE_1_14_4: (&str, &str) = fixture!("forge-1.14.4-28.2.26");
+const FORGE_1_16_5: (&str, &str) = fixture!("forge-1.16.5-36.2.34");
 const FORGE_1_20_1: (&str, &str) = fixture!("forge-1.20.1-47.4.32");
 const FORGE_26_4_1: (&str, &str) = fixture!("forge-26.4.1-68.0.1");
 const NEOFORGE_21_1: (&str, &str) = fixture!("neoforge-21.1.268");
@@ -145,6 +148,9 @@ fn the_main_class_may_be_on_two_lines_and_is_the_jars_own() {
 #[test]
 fn each_side_has_its_own_processors() {
     for (lists, client, server) in [
+        (FORGE_1_13_2, 5, 5),
+        (FORGE_1_14_4, 4, 4),
+        (FORGE_1_16_5, 4, 4),
         (FORGE_1_20_1, 6, 9),
         (FORGE_26_4_1, 1, 4),
         (NEOFORGE_21_1, 6, 9),
@@ -223,6 +229,75 @@ fn a_step_is_a_command_with_every_value_filled_in() {
     assert_eq!(names, expected);
     drop(plan);
     assert!(!changes.exists(), "the temporary folder is gone");
+}
+
+#[test]
+fn forge_1_16_5s_four_programs_make_the_players_files_one_after_the_other() {
+    let folder = tempfile::tempdir().unwrap();
+    let setup = setup(&folder, FORGE_1_16_5, Side::Client);
+    let plan = setup.plan().unwrap();
+    let names: Vec<_> = plan.steps.iter().map(|step| &*step.name).collect();
+    assert_eq!(
+        names,
+        [
+            "net.minecraftforge:installertools:1.2.6",
+            "net.minecraftforge:jarsplitter:1.1.4",
+            "net.md-5:SpecialSource:1.8.5",
+            "net.minecraftforge:binarypatcher:1.0.12",
+        ]
+    );
+    let at = |path: &str| inside(&setup.root.join("libraries"), path);
+    let game = "net/minecraft/client/1.16.5-20210115.111550/client-1.16.5-20210115.111550";
+    let game = |ending: &str| at(&format!("{game}-{ending}.jar"));
+    let names =
+        "de/oceanlabs/mcp/mcp_config/1.16.5-20210115.111550/mcp_config-1.16.5-20210115.111550";
+    let mappings = at(&format!("{names}-mappings.txt"));
+    let patched = at("net/minecraftforge/forge/1.16.5-36.2.34/forge-1.16.5-36.2.34-client.jar");
+    // After `-cp`, the classpath and the main class.
+    let args = |step: usize| plan.steps[step].args[3..].to_vec();
+    assert_eq!(
+        args(0),
+        [
+            "--task".into(),
+            "MCP_DATA".into(),
+            "--input".into(),
+            at(&format!("{names}.zip")).into(),
+            "--output".into(),
+            mappings.clone().into(),
+            "--key".into(),
+            OsString::from("mappings"),
+        ]
+    );
+    assert_eq!(
+        args(2),
+        [
+            "--in-jar".into(),
+            game("slim").into(),
+            "--out-jar".into(),
+            game("srg").into(),
+            "--srg-in".into(),
+            OsString::from(mappings.clone()),
+        ]
+    );
+    let changes = PathBuf::from(plan.steps[3].args.last().unwrap());
+    assert_eq!(fs::read(changes).unwrap(), b"the client's changes");
+    let sha1 = |text| Hash::from_hex(text);
+    assert_eq!(
+        plan.made,
+        BTreeMap::from([
+            (mappings, None),
+            (
+                game("slim"),
+                sha1("045d6edac8fe1b004e159c49704b5b729f551079")
+            ),
+            (
+                game("extra"),
+                sha1("4aef4168f94d97bc73bf510213b2518942f931d1")
+            ),
+            (game("srg"), None),
+            (patched, sha1("f0b1ece7b16290e61d1cd76b67b94ae499ecdd9a")),
+        ])
+    );
 }
 
 #[test]

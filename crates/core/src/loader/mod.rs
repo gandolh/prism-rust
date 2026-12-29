@@ -20,8 +20,8 @@ use crate::task::JobContext;
 use fabric_like::{FABRIC, QUILT};
 use forge::Maker;
 
-/// 1.17. Forge's installers for older ones have another shape.
-const FORGES_OLDEST_GAME: &str = "2021-06-08T11:00:40+00:00";
+/// 1.13. Most of Forge's installers for older ones have another shape.
+const FORGES_OLDEST_GAME: &str = "2018-07-18T15:11:46+00:00";
 /// 1.20.1, where NeoForge began.
 const NEOFORGES_OLDEST_GAME: &str = "2023-06-12T13:25:51+00:00";
 

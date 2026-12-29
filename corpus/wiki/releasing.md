@@ -1,6 +1,6 @@
 ---
 summary: How a Prism Rust release is made and what is in it. cargo xtask dist with its two archives and its checks (the client ID, no development build, no home folder path), the third-party notices, the release profile, the Windows resources, the glibc a Linux build needs, how packaging could grow (installer, deb, Flatpak, macOS) and what SmartScreen and Smart App Control do to an unsigned app. Read before a brief that touches packaging, the release build or signing.
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Releases
@@ -14,7 +14,7 @@ There is no CI: a release is built on one machine with `cargo xtask dist`, and
 - It builds the app alone for each target, runs `cargo about` for that target, and writes `dist/prism-rust-<version>-windows-x64.zip`, `dist/prism-rust-<version>-linux-x64.tar.gz` and `dist/SHA256SUMS`. Every file in an archive has the date 1980-01-01, and the `tar.gz` names no owner.
 - It refuses a program with `DEV_OFFLINE_MARKER` in it. Only code under `dev-offline` holds those words, and the app logs them at its start, so the linker keeps them. Other words prove nothing: a `.slint` file compiles into every build.
 - It refuses a program with the builder's home folder in it. A panic names its source file, and a plain release build held that folder's path over 650 times (2026-12-28), user name included. `dist` therefore builds with `--remap-path-prefix`, which writes `~` instead. Cargo's own `trim-paths` isn't stable in 1.100.1. `cargo xtask win --release` doesn't do this: its programs aren't for giving away.
-- Third-party notices: `about.toml` accepts what `deny.toml` allows, in the same order, and a test keeps the two lists equal. MIT and Apache require the texts in a binary release. The font's licence is added by hand, since cargo knows only crates.
+- Third-party notices: `about.toml` accepts what `deny.toml` allows, in the same order, and a test keeps the two lists equal. MIT and Apache require the texts in a binary release. The font's licence is added by hand, since cargo knows only crates. So is what the toolchains link in, read from the ones that build the program, so a new pin brings its own texts: Rust's page about its library goes into both archives as `RUST-LIBRARY-NOTICES.html` (1.5 MB), and the Windows notices end with the mingw-w64 runtime, winpthreads, and LLVM's compiler-rt and libunwind. The Linux notices don't name those: glibc and `libgcc_s` are the player's own. A missing or empty text stops `dist` before it compiles. `cargo test -p xtask -- --ignored --nocapture real_papers` lists all of it without a release build.
 
 ## Windows resources
 

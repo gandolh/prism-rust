@@ -11,10 +11,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
+use prism_rust_core::auth::Secret;
 use prism_rust_core::launch::args::LaunchCommand;
 use prism_rust_core::launch::crash::Reason;
 use prism_rust_core::launch::mask::Mask;
 use prism_rust_core::launch::{GameExit, process};
+use uuid::Uuid;
 
 fn read(path: impl AsRef<Path>) -> String {
     fs::read_to_string(path.as_ref())
@@ -152,6 +154,32 @@ async fn why_the_game_crashed_comes_from_its_folder_and_its_last_words() {
     assert_eq!(
         (ended.crash_file, ended.output_file),
         (Some(report), output)
+    );
+}
+
+#[tokio::test]
+async fn a_report_of_javas_with_the_token_is_not_the_one_to_open() {
+    let folder = tempfile::tempdir().unwrap();
+    let natives = folder.path().join("natives");
+    fs::create_dir(&natives).unwrap();
+    let script = r#"
+        echo 'java_command: a.Main --accessToken made-up.access-token.not-a-real-one' > hs_err_pid1.log
+        touch -t 210001010000 hs_err_pid1.log
+        exit 1"#;
+    let token = Secret::new("made-up.access-token.not-a-real-one");
+    let command = LaunchCommand {
+        mask: Mask::new(Uuid::nil(), Some(&token)),
+        ..shell(script, folder.path())
+    };
+    let output = folder.path().join("out.log");
+    let game = process::start(&command, natives, output, None)
+        .await
+        .unwrap();
+    let copy = folder.path().join("launcher-crash.log");
+    assert_eq!(game.wait().await.crash_file, Some(copy.clone()));
+    assert_eq!(
+        read(copy),
+        "java_command: a.Main --accessToken <ACCESS TOKEN>\n"
     );
 }
 

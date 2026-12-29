@@ -230,8 +230,8 @@ the steps. Next: brief 35.
 The advisory that made us copy Slint's window backend (RUSTSEC-2026-0724) now lists zbus 5.19.1 as fixed, the published
 crate asks for a zbus that 5.19.1 answers, and the lock has held 5.19.1 since brief 14. So the blocked todo's condition is
 met in another way than it names, and [brief 36](briefs/done/36-slints-own-window-backend-again.md) takes the copy out.
-Two todos from briefs 14 and 30: [a Java crash file may hold the access token](todos/a-java-crash-file-may-hold-the-access-token.md)
-and [the notices leave out Rust's own library](todos/the-notices-leave-out-rusts-own-library.md).
+Two todos from briefs 14 and 30: a Java crash file may hold the access token ([task 37](briefs/done/37-a-crash-file-we-open-holds-no-token.md))
+and the notices leave out Rust's own library ([task 38](briefs/done/38-the-notices-name-rusts-library-and-windows-runtime.md)).
 
 ## [2026-12-28] fix | Accounts: a removed account's sign-in, and a list that can't be saved
 
@@ -336,12 +336,34 @@ placeholder page is gone, since every page of the sidebar is built. Next: brief 
 Every open todo was read against today's code. What was already repaired is closed, what waits on something outside
 stays, and the rest became these briefs. Nothing was built.
 
-- [Task 37](briefs/todo/37-a-crash-file-we-open-holds-no-token.md), A crash file that the launcher opens holds no
+- [Task 37](briefs/done/37-a-crash-file-we-open-holds-no-token.md), A crash file that the launcher opens holds no
   access token: when a crash file holds the player's sign-in, the launcher makes a masked copy and opens that one.
-- [Task 38](briefs/todo/38-the-notices-name-rusts-library-and-windows-runtime.md), The notices name Rust's library and
+- [Task 38](briefs/done/38-the-notices-name-rusts-library-and-windows-runtime.md), The notices name Rust's library and
   the Windows runtime: both archives carry the licences of Rust's own library, and the Windows notices those of the
   runtime linked into the program.
 
+## [2026-12-29] done | Task 37: a crash file that the launcher opens holds no access token
+
+Java's own crash report repeats the command line, and the access token is on it. When the file the launcher would offer after a
+crash holds the token or the profile ID, it now offers a masked copy, `logs/launcher-crash.log`, and leaves the file alone; the game's
+crash report too. If the copy can't be written, no report is offered. Mojang's Java 8 and 25 were made to crash with a made-up token:
+both cut `java_command:` after 1,998 characters, which can be inside the token, so a piece of it is hidden as well, in the game's
+output too. [engineering.md](wiki/engineering.md) has what was seen. The todo is closed. Next: brief 21.
+
+## [2026-12-29] done | Brief 21: Forge 1.13 to 1.16.5
+
+Forge can be picked for any version from 1.13 on. Its installers up to 1.16.5 are spec 0, which for a player's game says the same as
+spec 1, so the engine that was there runs them, on Mojang's Java 8. Forge 1.16.5-36.2.34 and 1.14.4-28.2.26 were installed on Linux
+and reached the title screen on a virtual display; a second install of each ran no processor. 1.16.5's command on Windows has 7,819
+characters. [mod-loaders-forge.md](wiki/mod-loaders-forge.md) has what they need at launch, and
+[launching.md](wiki/launching.md) the other name of 1.14.4's atlas line. Next: task 38.
+
+## [2026-12-29] done | Task 38: the notices name Rust's library and the Windows runtime
+
+Both archives get `RUST-LIBRARY-NOTICES.html`, Rust's own page about its library, and the Windows notices end with the licences of
+the mingw-w64 runtime, winpthreads, and LLVM's compiler-rt and libunwind. All come from the toolchains that build the program, and
+`dist` stops before it compiles when one is missing. No archive was built: the files that go into both were put together from the
+real toolchains, without the program. The todo is closed. [releasing.md](wiki/releasing.md) has the rule.
 ## [2026-12-29] done | Brief 19: Modrinth modpacks
 
 "Add a modpack" on the Installations screen finds modpacks on Modrinth, or opens an `.mrpack` file, and makes a new installation of one,

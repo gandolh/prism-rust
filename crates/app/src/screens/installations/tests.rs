@@ -455,7 +455,8 @@ fn a_version_of_the_game_offers_the_loaders_this_build_puts_on_it() {
         ("26.4.1", all.as_slice()),
         ("1.20.1", &all),
         ("1.18.2", &all[..4]),
-        ("1.16.5", &all[..3]),
+        ("1.16.5", &all[..4]),
+        ("1.13", &all[..4]),
         ("1.12.2", &all[..3]),
     ] {
         screen.handle(pick_version(version));
