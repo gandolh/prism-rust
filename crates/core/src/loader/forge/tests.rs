@@ -29,6 +29,8 @@ macro_rules! fixture {
     };
 }
 
+mod old_installers;
+
 const FORGE_LIST: &str = "/maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml";
 const PROMOTIONS: &str = "/files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
 const NEOFORGE_LIST: &str =
@@ -232,8 +234,7 @@ fn an_installers_keys_tell_which_kind_it_is() {
 
     let mut newer: Value = serde_json::from_str(known).unwrap();
     newer["spec"] = 2.into();
-    let oldest = json!({"install": {"minecraft": "1.7.10"}, "versionInfo": {"id": "1.7.10-Forge"}});
-    for other in [newer, oldest] {
+    for other in [newer, json!({"install": {"minecraft": "1.7.10"}})] {
         let refused = parse_profile(Maker::Forge, other.to_string().as_bytes()).unwrap_err();
         assert_eq!(
             refused.sentence(),
@@ -315,6 +316,17 @@ fn jar(entries: &[(&str, &str)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+fn on_linux() -> RuleContext {
+    RuleContext {
+        platform: Platform {
+            os: Os::Linux,
+            arch: Arch::X86_64,
+        },
+        os_version: String::new(),
+        features: Features::default(),
+    }
+}
+
 /// A library whose file has to be these bytes.
 fn library(name: &str, url: &str, body: &str) -> Value {
     json!({"name": format!("a:{name}:1"), "downloads": {"artifact": {
@@ -350,27 +362,28 @@ async fn put_all(
         ("version.json", &version),
     ];
     entries.extend_from_slice(copies);
-    let paths = served.paths();
+    put_from(served.client(), served.paths(), 4, &entries).await
+}
+
+/// Puts what the installer with these entries lists, with so many downloads at once.
+async fn put_from(
+    client: Client,
+    paths: DataPaths,
+    concurrency: u8,
+    entries: &[(&str, &str)],
+) -> Result<Sources, Error> {
     let file = paths.root.join("installer.jar");
-    fs::write(&file, jar(&entries)).unwrap();
+    fs::write(&file, jar(entries)).unwrap();
     let sha1 = sha1_of(&file).unwrap();
-    let installer = Arc::new(installer::read(Maker::Forge, file, sha1).unwrap());
-    let client = served.client();
+    let installer = Arc::new(installer::read(Maker::Forge, file, sha1)?);
     let job = spawn_job(&Handle::current(), move |ctx| async move {
-        let rule_ctx = RuleContext {
-            platform: Platform {
-                os: Os::Linux,
-                arch: Arch::X86_64,
-            },
-            os_version: String::new(),
-            features: Features::default(),
-        };
+        let rule_ctx = on_linux();
         let libraries = Libraries {
             side: Side::Client,
             rule_ctx: &rule_ctx,
             folder: &paths.libraries(),
         };
-        let mut options = DownloadOptions::new(&paths, 4);
+        let mut options = DownloadOptions::new(&paths, concurrency);
         options.retry_delays = vec![Duration::from_millis(1); 3];
         libraries.put(&installer, &client, &options, &ctx).await
     });
@@ -434,15 +447,11 @@ async fn a_library_comes_from_the_folder_the_installer_or_a_server() {
     );
 }
 
-/// Each file is its library's name here, with that text's checksum in both lists.
-#[tokio::test]
-async fn forge_1_16_5_brings_its_own_two_jars_and_a_server_has_the_others() {
-    let served = Served::new().await;
-    let parsed = |list: &str| -> Value { serde_json::from_str(list).unwrap() };
-    let mut profile = parsed(fixture!("forge-1.16.5-36.2.34/install_profile.json"));
-    let mut version = parsed(fixture!("forge-1.16.5-36.2.34/version.json"));
+/// Makes each file its library's name, with that text's checksum in the lists, and serves the ones
+/// that have an address. Returns where they are.
+async fn serve_by_name(served: &Served, lists: [&mut Value; 2]) -> BTreeSet<String> {
     let mut on_servers = BTreeSet::new();
-    for list in [&mut profile, &mut version] {
+    for list in lists {
         for library in list["libraries"].as_array_mut().unwrap() {
             let name = library["name"].as_str().unwrap().to_owned();
             let artifact = &mut library["downloads"]["artifact"];
@@ -456,6 +465,16 @@ async fn forge_1_16_5_brings_its_own_two_jars_and_a_server_has_the_others() {
             }
         }
     }
+    on_servers
+}
+
+#[tokio::test]
+async fn forge_1_16_5_brings_its_own_two_jars_and_a_server_has_the_others() {
+    let served = Served::new().await;
+    let parsed = |list: &str| -> Value { serde_json::from_str(list).unwrap() };
+    let mut profile = parsed(fixture!("forge-1.16.5-36.2.34/install_profile.json"));
+    let mut version = parsed(fixture!("forge-1.16.5-36.2.34/version.json"));
+    let on_servers = serve_by_name(&served, [&mut profile, &mut version]).await;
     let own = "net/minecraftforge/forge/1.16.5-36.2.34/forge-1.16.5-36.2.34";
     let (main, universal) = (format!("{own}.jar"), format!("{own}-universal.jar"));
     let main_name = "net.minecraftforge:forge:1.16.5-36.2.34";

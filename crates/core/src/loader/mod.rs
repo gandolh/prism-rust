@@ -20,8 +20,6 @@ use crate::task::JobContext;
 use fabric_like::{FABRIC, QUILT};
 use forge::Maker;
 
-/// 1.13. Most of Forge's installers for older ones have another shape.
-const FORGES_OLDEST_GAME: &str = "2018-07-18T15:11:46+00:00";
 /// 1.20.1, where NeoForge began.
 const NEOFORGES_OLDEST_GAME: &str = "2023-06-12T13:25:51+00:00";
 
@@ -96,10 +94,8 @@ impl LoaderKind {
 /// it. That the loader has a version for the game is another question: [`versions`] answers it.
 pub fn support(kind: LoaderKind, side: Side, game: &ManifestEntry) -> LoaderSupport {
     let oldest = match (kind, side) {
-        (LoaderKind::Fabric | LoaderKind::Quilt, Side::Client | Side::Server) => {
-            return LoaderSupport::Yes;
-        }
-        (LoaderKind::Forge, Side::Client) => FORGES_OLDEST_GAME,
+        (LoaderKind::Fabric | LoaderKind::Quilt, Side::Client | Side::Server)
+        | (LoaderKind::Forge, Side::Client) => return LoaderSupport::Yes,
         (LoaderKind::NeoForge, Side::Client) => NEOFORGES_OLDEST_GAME,
         (LoaderKind::Forge | LoaderKind::NeoForge, Side::Server) => return LoaderSupport::NotYet,
     };

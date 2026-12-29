@@ -113,6 +113,13 @@ async fn serve_json(server: &MockServer, host: &str, name: &str, body: &Value) -
 
 /// The game, 26.9, with a Java that is a script.
 async fn serve_game(server: &MockServer) {
+    let arguments =
+        json!({"jvm": ["-cp", "${classpath}"], "game": ["--username", "${auth_player_name}"]});
+    serve_game_with(server, "arguments", arguments).await;
+}
+
+/// The same with its arguments under this name.
+async fn serve_game_with(server: &MockServer, name: &str, arguments: Value) {
     let client = serve(server, DATA, "client.jar", b"the game").await;
     let mut assets = serve_json(server, META, "7.json", &json!({"objects": {}})).await;
     assets["id"] = "7".into();
@@ -122,10 +129,10 @@ async fn serve_game(server: &MockServer) {
     let java = serve_json(server, META, "java.json", &java).await;
     let index = json!({"linux": {"jre-test": [{"manifest": java, "version": {"name": "9"}}]}});
     serve_json(server, "launchermeta.mojang.com", JAVA_INDEX, &index).await;
-    let version = json!({"id": "26.9", "type": "release", "mainClass": "net.minecraft.Main",
+    let mut version = json!({"id": "26.9", "type": "release", "mainClass": "net.minecraft.Main",
         "javaVersion": {"component": "jre-test", "majorVersion": 9}, "libraries": [],
-        "arguments": {"jvm": ["-cp", "${classpath}"], "game": ["--username", "${auth_player_name}"]},
         "downloads": {"client": client}, "assetIndex": assets});
+    version[name] = arguments;
     let listed = serve_json(server, META, "26.9.json", &version).await;
     let time = "2026-12-22T00:00:00+00:00";
     let list = json!({"latest": {"release": "26.9", "snapshot": "26.9"},
@@ -184,8 +191,13 @@ async fn serve_forge(server: &MockServer, note: &str) {
         ("data/server.lzma", "for a server"),
         ("note", note),
     ]);
-    serve(server, MAVEN, INSTALLER, &installer).await;
-    let sha1 = sha1_of(&installer);
+    serve_installer(server, &installer).await;
+}
+
+/// Forge's list with 70.0.1 for 26.9, and that version's installer.
+async fn serve_installer(server: &MockServer, installer: &[u8]) {
+    serve(server, MAVEN, INSTALLER, installer).await;
+    let sha1 = sha1_of(installer);
     let sha1_file = format!("{INSTALLER}.sha1");
     serve(server, MAVEN, &sha1_file, sha1.as_bytes()).await;
     let list = "<versions><version>26.9-70.0.1</version></versions>";
@@ -421,6 +433,82 @@ async fn an_installation_with_forge_starts_it_and_the_next_start_runs_no_process
         assert_eq!(forge.ran(), processors);
         assert_eq!(read(forge.file(own_jar)), "the game");
     }
+}
+
+/// An installer of the oldest kind, for a game whose arguments are one string.
+#[tokio::test]
+async fn old_forge_starts_with_its_own_arguments_and_the_next_start_downloads_nothing() {
+    let forge = Forge::new().await;
+    forge.server.reset().await;
+    let arguments = "--username ${auth_player_name} --version ${version_name}";
+    serve_game_with(&forge.server, "minecraftArguments", arguments.into()).await;
+    let dep = serve(&forge.server, MAVEN, "a/dep/1/dep-1.jar", b"dep").await;
+    let maven = format!("https://{MAVEN}/");
+    let own_name = "net.minecraftforge:forge:26.9-70.0.1";
+    let profile = json!({
+        "install": {"minecraft": "26.9", "path": own_name, "filePath": "forge-universal.jar"},
+        "versionInfo": {"id": "26.9-Forge70.0.1", "inheritsFrom": "26.9", "jar": "26.9",
+            "type": "release", "releaseTime": "1960-01-01T00:00:00-0700",
+            "mainClass": "net.minecraft.launchwrapper.Launch",
+            "minecraftArguments": format!("{arguments} --tweakClass a.FMLTweaker"),
+            "libraries": [{"name": own_name, "url": maven},
+                          {"name": "a:dep:1", "url": maven, "checksums": [dep["sha1"]]}]}});
+    let installer = jar(&[
+        ("install_profile.json", &profile.to_string()),
+        ("forge-universal.jar", "forge itself"),
+    ]);
+    serve_installer(&forge.server, &installer).await;
+
+    let store = InstallationStore::new(&forge.paths);
+    let loader = Some((LoaderKind::Forge, "70.0.1"));
+    let made = store.create_with_loader("Mods", "26.9", loader, None);
+    let made = made.await.unwrap();
+    let own_jar = "libraries/net/minecraftforge/forge/26.9-70.0.1/forge-26.9-70.0.1.jar";
+    let jars = [
+        own_jar,
+        "libraries/a/dep/1/dep-1.jar",
+        "versions/26.9/26.9.jar",
+    ];
+    let jars = jars.map(|jar| forge.file(jar).display().to_string());
+    let mut asked = Vec::new();
+    for _ in 0..2 {
+        let steve = LaunchProfile::Offline {
+            name: "Steve".to_owned(),
+        };
+        let settings = Settings::default();
+        let request = PlayRequest::from_installation(made.clone(), &store, &settings, steve);
+        let job = play(request, &forge.paths, &forge.client, &Handle::current());
+        let game = timeout(LIMIT, job.wait()).await.unwrap().unwrap();
+        let ended = timeout(LIMIT, game.wait()).await.unwrap();
+        assert_eq!(ended.reason, Reason::Normal);
+        let given = read(store.game_folder(&made.id).join("args.txt"));
+        let given: Vec<&str> = given.lines().collect();
+        let classpath = given.iter().position(|arg| *arg == "-cp").unwrap() + 1;
+        assert_eq!(given[classpath], jars.join(":"));
+        let main = given.iter().position(|arg| arg.ends_with(".Launch"));
+        assert_eq!(
+            given[main.unwrap()..],
+            [
+                "net.minecraft.launchwrapper.Launch",
+                "--username",
+                "Steve",
+                "--version",
+                "26.9-Forge70.0.1",
+                "--tweakClass",
+                "a.FMLTweaker"
+            ]
+        );
+        assert_eq!(read(forge.file(own_jar)), "forge itself");
+        asked.push(forge.asked_forge().await);
+    }
+    assert_eq!(asked[0], asked[1]);
+    let folder = fs::read_dir(forge.file("versions/26.9-Forge70.0.1")).unwrap();
+    let left: Vec<_> = folder.map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(
+        left,
+        ["26.9-Forge70.0.1.json"],
+        "no program ran, so no marker"
+    );
 }
 
 #[tokio::test]

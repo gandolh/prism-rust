@@ -457,7 +457,8 @@ fn a_version_of_the_game_offers_the_loaders_this_build_puts_on_it() {
         ("1.18.2", &all[..4]),
         ("1.16.5", &all[..4]),
         ("1.13", &all[..4]),
-        ("1.12.2", &all[..3]),
+        ("1.12.2", &all[..4]),
+        ("1.7.10", &all[..4]),
     ] {
         screen.handle(pick_version(version));
         let rows = screen.form().unwrap().loaders();

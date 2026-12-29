@@ -318,7 +318,8 @@ fn a_file_that_cant_be_installed_says_why() {
     let mut desk = Desk::with_packs(1280, 720);
     desk.serve_packs("", &lamps(), 3);
     desk.open_packs();
-    let old = json!({ "minecraft": "1.12.2", "forge": "14.23.5.2860" });
+    // NeoForge began with 1.20.1.
+    let old = json!({ "minecraft": "1.20", "neoforge": "47.1.106" });
     let bad = pack("Bad", &[file("required", "../../x", USUAL)]);
     for (bytes, words) in [
         (
@@ -331,7 +332,7 @@ fn a_file_that_cant_be_installed_says_why() {
         ),
         (
             pack_for("Old", &old, &[]),
-            "This modpack needs Forge for Minecraft 1.12.2, which this version of Prism Rust can't \
+            "This modpack needs NeoForge for Minecraft 1.20, which this version of Prism Rust can't \
              install yet.",
         ),
     ] {
