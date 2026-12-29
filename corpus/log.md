@@ -374,3 +374,13 @@ none. A pack for a loader that isn't built yet says so before its file downloads
 Old School Minecraft for Fabric 1.21.1 reached the first page of the title screen on Linux with all of its 19 mods, and installed a second time without
 a download. Nothing was started on Windows, which is the owner's step. [mod-platforms.md](wiki/mod-platforms.md) was read against the live
 answers and corrected: nothing of a pack is recorded, and an empty `game_versions` means none. Next: brief 21.
+
+## [2026-12-29] done | Brief 29: managing players
+
+A server's page has a Players panel: the whitelist with its switch, the operators, the banned players and who is online. A stopped server
+has its JSON files edited, with a name looked up at Mojang once and remembered for a month, or given the offline id when the server checks
+no accounts. A running server hears a console command, and the list changes when it confirms. Names and reasons are checked before they
+reach a file or the console, so no line break can start a second command. The dev CLI has `server players` for a stopped server.
+No server was started: the console's lines in the tests are those of the table in [servers.md](wiki/servers.md), and the outcome lists
+the commands that would capture real ones. A server's first start is now told by `banned-ips.json`, since the launcher writes `ops.json`
+itself. Next: brief 27.
