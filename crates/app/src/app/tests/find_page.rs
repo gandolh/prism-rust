@@ -58,7 +58,7 @@ fn file(title: &str, number: &str) -> Vec<u8> {
     jar("fabric.mod.json", title, number)
 }
 
-fn version(title: &str, number: &str, kind: &str, day: u8, needs: &[&str]) -> Value {
+pub(super) fn version(title: &str, number: &str, kind: &str, day: u8, needs: &[&str]) -> Value {
     let bytes = file(title, number);
     let name = format!("{}-{number}.jar", slug(title));
     let sum: [u8; 64] = Sha512::digest(&bytes).into();
@@ -103,7 +103,7 @@ impl Desk {
     }
 
     /// A project with its versions and their files.
-    fn serve_mod(&self, title: &str, versions: &[Value]) {
+    pub(super) fn serve_mod(&self, title: &str, versions: &[Value]) {
         let own = format!("{API}/project/{}", slug(title));
         let project = json!({
             "id": slug(title), "slug": slug(title), "title": title, "project_type": "mod"

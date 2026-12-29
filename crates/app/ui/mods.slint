@@ -13,6 +13,8 @@ export struct ModRow {
     // It is made for another loader.
     misfit: bool,
     on: bool,
+    // The version says from which to which.
+    has-update: bool,
 }
 
 // What the Mods screen shows. The state behind it is Rust's: a callback only says what was asked.
@@ -28,6 +30,15 @@ export global ModsView {
     in property <bool> has-installation;
     in property <bool> can-change;
     in property <bool> can-add;
+    // Whether there are mods that something loads.
+    in property <bool> has-updates-line;
+    // What is known about updates, or what is being done about them.
+    in property <string> about-updates;
+    in property <int> updates;
+    in property <bool> updating;
+    in property <bool> can-check;
+    in property <bool> can-update;
+    in property <bool> can-cancel;
     in property <string> problem;
     in property <string> details;
     in property <bool> asks;
@@ -42,6 +53,10 @@ export global ModsView {
     callback open-folder();
     callback switch(string, bool);
     callback ask-remove(string);
+    callback check();
+    callback ask-update(string);
+    callback ask-update-all();
+    callback cancel-update();
     callback answer(bool);
 }
 
@@ -89,6 +104,20 @@ component Row inherits Rectangle {
                     text: root.entry.fit;
                     font-size: 13px;
                     color: root.entry.misfit && root.entry.on ? Look.warning : Look.quiet;
+                }
+            }
+        }
+
+        if root.entry.has-update: VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                width: 82px;
+                text: "Update";
+                accessible-label: "Update " + root.entry.name;
+                enabled: ModsView.can-update;
+                clicked => {
+                    ModsView.ask-update(root.entry.file);
                 }
             }
         }
@@ -211,6 +240,56 @@ component List inherits VerticalLayout {
         font-size: 14px;
         color: Look.warning;
         wrap: word-wrap;
+    }
+
+    if ModsView.has-updates-line: HorizontalLayout {
+        vertical-stretch: 0;
+        padding-right: 12px;
+        spacing: 16px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+
+            Text {
+                text: ModsView.about-updates;
+                font-size: 14px;
+                color: Look.quiet;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                TextButton {
+                    text: "Check for updates";
+                    enabled: ModsView.can-check;
+                    clicked => {
+                        ModsView.check();
+                    }
+                }
+
+                if ModsView.updates > 0 && !ModsView.updating: TextButton {
+                    text: "Update all (" + ModsView.updates + ")";
+                    enabled: ModsView.can-update;
+                    clicked => {
+                        ModsView.ask-update-all();
+                    }
+                }
+
+                if ModsView.updating: TextButton {
+                    text: "Cancel";
+                    enabled: ModsView.can-cancel;
+                    clicked => {
+                        ModsView.cancel-update();
+                    }
+                }
+            }
+        }
     }
 
     if ModsView.at-work != "": Text {

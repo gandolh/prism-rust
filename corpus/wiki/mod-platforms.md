@@ -86,8 +86,19 @@ The update path needs no stored metadata: hash the jars, ask Modrinth.
 
 - `GET /version_file/{hash}?algorithm=sha1|sha512` gives the version a file belongs to. The default algorithm is SHA-1, so always say which one is sent.
 - `POST /version_files` with `{"hashes": [...], "algorithm": "sha512"}` answers a map from hash to version, for the whole `mods/` folder in one request.
-- `POST /version_files/update` with `{"hashes": [...], "algorithm": "sha512", "loaders": ["fabric"], "game_versions": ["1.20.1"], "version_types": ["release"]}` answers, per hash, the newest version that fits. A different version id than the one installed means an update. `POST /version_file/{hash}/update` does the same for one file.
+- `POST /version_files/update` with `{"hashes": [...], "algorithm": "sha512", "loaders": ["fabric"], "game_versions": ["1.20.1"], "version_types": ["release"]}` answers, per hash, the newest version that fits. That can be an older one than the file's own, when the player took a version made for another game version, so another id alone doesn't mean an update: compare `date_published` too. `POST /version_file/{hash}/update` does the same for one file.
 - Files Modrinth does not know are missing from the answer map. They are local or CurseForge files; leave them alone.
+- A file that belongs to a version with several files gets the version whichever of them it is.
+
+### How core updates mods
+
+`modplatform/modrinth/updates.rs` checks when the player asks, and never on its own.
+
+- At most four requests for a folder: one `version_files`, then one `version_files/update` for each kind of version that is there. A mod on a release is asked about with `["release"]`, one on a beta with releases and betas, one on an alpha with all three. More follow only when a new version needs a mod that the old one didn't: core's installer looks that one up.
+- Such a mod is installed first, in the same job, and switched on if it was there and off. When the update then can't go in, it comes out again. An update that needs a mod Modrinth has nothing of for the installation isn't offered, and the log says why.
+- The new file is downloaded and checked, copied into `mods/` under a name no loader reads, renamed to its own, and only then is the old one deleted. When the old one can't be deleted, the new one is. A file that keeps its name is replaced by the rename alone. A mod that is off stays off.
+- A new name that another file has, on or off, stops that mod's update, with both names in the message.
+- Each mod is on its own: one that fails keeps its old file and stops no other. No network, a full disk, a game that runs or a cancel ends the whole job, and what went in by then stays.
 
 ## The .mrpack format
 
@@ -134,7 +145,7 @@ A server built from a pack uses `env.server`, then `overrides/` and `server-over
 3. `/project/{id}/dependencies` mixes dependencies of every version; resolve from the chosen version's `dependencies` instead.
 4. Loaders are `categories` in search but `loaders` on versions. A Quilt installation must ask for `fabric` as well.
 5. Overrides can hold jars that are not in `files`, with no hashes. They are part of the pack; install them as files, never look them up.
-6. Pack mods pinned by the pack must not be offered for update one by one without saying the pack pinned them.
+6. Updating the mods of a modpack can break it: the pack chose versions that go together. Nothing of a pack is recorded, so the launcher can't tell which mods came from one. "Update all" says each time that updating the mods of an installation that came from a modpack can break it.
 7. Modrinth's name for a pack's file can hold a `:` ("Yet Another Bingo: Ultimate-3.0.0.mrpack"). Ours is always `pack.mrpack`, in a folder of its own.
 
 ## Sources

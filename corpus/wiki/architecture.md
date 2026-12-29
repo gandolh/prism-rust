@@ -48,7 +48,7 @@ a toolkit, and the toolkit stays swappable.
 | `launch/args.rs`, `launch/classpath.rs`, `launch/process.rs` (changes only) | playing Forge and NeoForge: loader placeholders, the vanilla jar under the merged name, the `@argfile` on Windows | 31 |
 | `loader/forge/spec0.rs` | Forge 1.13 to 1.16.5 | 21 |
 | `loader/forge/legacy.rs` | Forge 1.7.10 to 1.12.2 (both 1.12.2 formats) | 22 |
-| `modplatform/modrinth/updates.rs` | mod updates by file hash | 23 |
+| `modplatform/modrinth/updates.rs` | `ModUpdater`: `check` finds newer versions by the files' hashes, `apply` puts them in one mod at a time, each there once before and after ([mod-platforms.md](mod-platforms.md)) | 23 |
 | `modplatform/curseforge/` (`api.rs`, `murmur2.rs`, `install.rs`) | CurseForge mods | 24 |
 | `modplatform/curseforge/pack.rs` | CurseForge modpacks | 25 |
 | `server/` (`mod.rs`, `model.rs`, `store.rs`, `properties.rs`, `eula.rs`, `process.rs`, `console.rs`) | local vanilla servers: the jobs that make and start one, files, the EULA, start and stop, the console, ports | 26 |
@@ -74,7 +74,7 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 | File | Holds |
 |---|---|
 | `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
-| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out. `mods/find.rs` is the Mods page's other view, which finds and installs mods, and `modpacks.rs` the Installations page's, which does the same for modpacks. `servers/players.rs` is the Players panel of a server's page |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out. `mods/find.rs` is the Mods page's other view, which finds and installs mods, `mods/updates.rs` what it knows about newer versions, and `modpacks.rs` the Installations page's, which does the same for modpacks. `servers/players.rs` is the Players panel of a server's page |
 | `src/screens/accounts/sign_in.rs` | `SignInFlow`, a sign-in as the dialog sees it, and `CoreSignIn`, which runs core's |
 | `src/app.rs`, `src/app/mods_page.rs`, `src/app/find_page.rs`, `src/app/modpacks_page.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window; the views for mods and modpacks have a file each. A future that others wait for is boxed (`App::modrinth`): each layer holds the one inside it more than once, and three layers filled the 2 MB stack of a debug build |
 | `src/picker.rs` | the system's file dialog for a mod or a modpack (`Wanted`), behind the `ModPicker` trait. Tests use a stand-in: a real dialog would open on the screen of whoever runs them |

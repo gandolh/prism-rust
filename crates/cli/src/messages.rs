@@ -34,6 +34,12 @@ pub fn settings_warning(warning: SettingsWarning) -> &'static str {
 /// For an installation in which no mod runs.
 pub const ADD_A_LOADER: &str = "Add a loader to this installation to use mods.";
 
+pub const NO_UPDATES: &str = "Everything is up to date.";
+
+/// Before every mod is updated: nothing says which ones a pack brought.
+pub const FROM_A_PACK: &str =
+    "If this installation came from a modpack, updating its mods can break it.";
+
 pub fn no_pack_version(slug: &str) -> String {
     format!("{slug} has no version for a Minecraft that Prism Rust plays.")
 }

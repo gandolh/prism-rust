@@ -121,3 +121,45 @@ fn mods_need_a_loader_before_modrinth_is_asked() {
         .join("minecraft/mods");
     assert!(!mods.exists());
 }
+
+#[test]
+fn updates_are_asked_for_by_file_or_all_at_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| run(folder.path(), args);
+    let made = |name: &str, more: &[&str]| {
+        let create = ["installation", "create", name, "--version", "1.21.1"];
+        let (_, made, _) = run(&[&create[..], more].concat());
+        made.split_once("  ").unwrap().0.to_owned()
+    };
+    let plain = made("Plain", &[]);
+    for args in [
+        &["mods", "updates", &plain][..],
+        &["mods", "update", &plain, "--all"],
+    ] {
+        let (code, printed, complaint) = run(args);
+        assert_eq!((code, &*printed), (Some(1), ""));
+        let words = "Add a loader to this installation to use mods.";
+        assert!(complaint.contains(words), "{complaint}");
+    }
+
+    // Without a mod there is nothing to ask Modrinth.
+    let fabric = ["--loader", "fabric", "--loader-version", "0.20.1"];
+    let modded = made("Modded", &fabric);
+    let up_to_date = (Some(0), "Everything is up to date.\n".to_owned());
+    for args in [
+        &["mods", "updates", &modded][..],
+        &["mods", "update", &modded, "--all"],
+    ] {
+        let (code, printed, complaint) = run(args);
+        assert_eq!((code, printed), up_to_date, "{complaint}");
+    }
+    let (code, _, complaint) = run(&["mods", "update", &modded, "lamps.jar"]);
+    assert_eq!(code, Some(1));
+    assert_eq!(complaint, "There is no update for lamps.jar.\n");
+    // Neither, and both.
+    assert_eq!(run(&["mods", "update", &modded]).0, Some(2));
+    assert_eq!(
+        run(&["mods", "update", &modded, "a.jar", "--all"]).0,
+        Some(2)
+    );
+}

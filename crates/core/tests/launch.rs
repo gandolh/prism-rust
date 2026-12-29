@@ -206,7 +206,9 @@ mod whole_start {
         LaunchProfile, PlayRequest, Source, is_running, play, play_with_accounts,
     };
     use prism_rust_core::loader::LoaderKind;
-    use prism_rust_core::modplatform::modrinth::{InstallPlan, ModInstaller, Modrinth, PresentMod};
+    use prism_rust_core::modplatform::modrinth::{
+        InstallPlan, ModInstaller, ModUpdater, Modrinth, PresentMod,
+    };
     use prism_rust_core::mods::{Allow, ModStore};
     use prism_rust_core::net::client::{Client, ClientOptions};
     use prism_rust_core::net::download::{DownloadOptions, Hash};
@@ -518,9 +520,12 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
             switch_on: vec![wires],
         };
         let options = DownloadOptions::new(&installed.paths, 1);
-        let install = installer.run_install(plan, options, &Handle::current());
+        let install = installer.run_install(plan, options.clone(), &Handle::current());
+        let updater = ModUpdater::new(Arc::clone(&installer), Arc::clone(&mods));
+        let update = updater.apply(made.clone(), Vec::new(), options, &Handle::current());
         for refused in [
             install.wait().await.err(),
+            update.wait().await.err(),
             mods.set_enabled(&made, "lamps.jar", false).await.err(),
             mods.set_enabled(&made, &off, true).await.err(),
             mods.remove(&made, "lamps.jar").await.err(),

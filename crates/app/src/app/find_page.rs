@@ -192,7 +192,7 @@ fn search_for(installation: &Installation, page: &Page) -> Search {
     }
 }
 
-fn failed(err: &Error, logs: &Path) -> Failure {
+pub(super) fn failed(err: &Error, logs: &Path) -> Failure {
     tracing::warn!(error = err as &dyn std::error::Error, "Modrinth");
     messages::modrinth_failure(err, &newest_log(logs))
 }

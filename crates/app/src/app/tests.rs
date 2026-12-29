@@ -31,6 +31,7 @@ mod forge;
 mod modpacks_page;
 mod mods_page;
 mod servers_page;
+mod updates;
 
 const DEV: bool = cfg!(feature = "dev-offline");
 const VERSIONS: &str = include_str!("../../../core/tests/fixtures/version_manifest_v2.json");

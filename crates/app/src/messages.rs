@@ -9,7 +9,9 @@ use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::{Installation, Unusable};
 use prism_rust_core::launch::crash::Reason;
 use prism_rust_core::loader::LoaderVersion;
-use prism_rust_core::modplatform::modrinth::{InstallPlan, PlannedMod, PresentMod, VersionType};
+use prism_rust_core::modplatform::modrinth::{
+    Checked, InstallPlan, NotUpdated, PlannedMod, PresentMod, Update, Updated, VersionType,
+};
 use prism_rust_core::task::{Progress, Stage};
 use tokio::task::JoinError;
 
@@ -88,14 +90,17 @@ impl Failure {
 
 /// The error, every cause of it, and where the log is.
 pub fn details(err: &Error, log: &Path) -> String {
-    let mut details = err.to_string();
+    format!("{}\n\nLog: {}", causes(err), log.display())
+}
+
+fn causes(err: &Error) -> String {
+    let mut causes = err.to_string();
     let mut cause = err.source();
     while let Some(next) = cause {
-        details.push_str(&format!("\n{next}"));
+        causes.push_str(&format!("\n{next}"));
         cause = next.source();
     }
-    details.push_str(&format!("\n\nLog: {}", log.display()));
-    details
+    causes
 }
 
 fn is_panic(err: &Error) -> bool {
@@ -477,6 +482,128 @@ pub fn modrinth_failure(err: &Error, log: &Path) -> Failure {
     failure
 }
 
+pub const CHECKING: &str = "Checking for updates";
+const FROM_A_PACK: &str =
+    "If this installation came from a modpack, updating its mods can break it.";
+
+/// "12 updates found. 30 mods aren't from Modrinth, so they can't be checked."
+pub fn updates_found(checked: &Checked) -> String {
+    let found = match checked.updates.len() {
+        // Nothing is known about any of them.
+        0 if checked.known == 0 && checked.unknown > 0 => String::new(),
+        0 => "Everything is up to date. ".to_owned(),
+        1 => "1 update found. ".to_owned(),
+        more => format!("{more} updates found. "),
+    };
+    let rest = match checked.unknown {
+        0 => String::new(),
+        1 => "1 mod isn't from Modrinth, so it can't be checked.".to_owned(),
+        more => format!("{more} mods aren't from Modrinth, so they can't be checked."),
+    };
+    format!("{found}{rest}").trim_end().to_owned()
+}
+
+/// In a mod's row, in place of its version: "0.5.8 → 0.6.1".
+pub fn from_to(update: &Update) -> String {
+    format!("{} → {}", update.from_version, update.to_version())
+}
+
+/// What an update does, line by line, for the player to agree to.
+pub fn update_question(updates: &[Update], is_all: bool) -> String {
+    let line = |one: &Update| format!("{} {}", one.mod_name, from_to(one));
+    let mut paragraphs = match updates {
+        [only] => vec![format!("Update {}?", line(only))],
+        _ => {
+            let lines: Vec<String> = updates.iter().map(line).collect();
+            vec![format!("Update {} mods?", updates.len()), lines.join("\n")]
+        }
+    };
+    // Two updates may need the same one.
+    let named = |names: &mut dyn Iterator<Item = String>| {
+        let mut all: Vec<String> = Vec::new();
+        for name in names {
+            if !all.contains(&name) {
+                all.push(name);
+            }
+        }
+        all.join(", ")
+    };
+    let new = updates.iter().flat_map(|one| &one.new_deps);
+    let new = named(&mut new.map(|new| format!("{} {}", new.title, new.version.version_number)));
+    let off = updates.iter().flat_map(|one| &one.switch_on);
+    let off = named(&mut off.map(|off| off.title.clone()));
+    let mut rest = Vec::new();
+    if !new.is_empty() {
+        rest.push(format!("Will be added: {new}"));
+    }
+    if !off.is_empty() {
+        rest.push(format!("Will be switched on: {off}"));
+    }
+    if !rest.is_empty() {
+        paragraphs.push(rest.join("\n"));
+    }
+    if is_all {
+        paragraphs.push(FROM_A_PACK.to_owned());
+    }
+    paragraphs.join("\n\n")
+}
+
+/// "Updating 3 of 12 mods".
+pub fn updating(progress: Progress) -> String {
+    match progress.files_total {
+        0 => "Getting ready".to_owned(),
+        1 => "Updating 1 mod".to_owned(),
+        total => {
+            let now = total.min(progress.files_done + 1);
+            format!("Updating {now} of {total} mods")
+        }
+    }
+}
+
+/// What an update came to: how many mods have their new version, and why others don't.
+pub fn updated(done: &Updated, log: &Path) -> (String, Option<Failure>) {
+    let count = match done.updated.len() {
+        0 => String::new(),
+        1 => "Updated 1 mod.".to_owned(),
+        more => format!("Updated {more} mods."),
+    };
+    // A cancel is what the player asked for.
+    let stopped = done.stopped.as_ref();
+    let stopped = stopped.filter(|err| err.kind() != ErrorKind::Cancelled);
+    let mut reasons: Vec<String> = done.failed.iter().map(not_updated).collect();
+    reasons.extend(stopped.map(|err| modrinth_failure(err, log).words));
+    if reasons.is_empty() {
+        return (count, None);
+    }
+    let between = if reasons.len() == 1 { " " } else { "\n" };
+    if !count.is_empty() {
+        reasons.insert(0, count);
+    }
+    let errors = done.failed.iter().map(|one| &one.error).chain(stopped);
+    // The others' sentence is all there is to know.
+    let is_a_rule = |err: &Error| matches!(err.kind(), ErrorKind::Invalid | ErrorKind::Unsupported);
+    let causes: Vec<String> = errors.filter(|err| !is_a_rule(err)).map(causes).collect();
+    let details = match &causes[..] {
+        [] => String::new(),
+        causes => format!("{}\n\nLog: {}", causes.join("\n"), log.display()),
+    };
+    let words = reasons.join(between);
+    (String::new(), Some(Failure { words, details }))
+}
+
+fn not_updated(one: &NotUpdated) -> String {
+    let name = &one.mod_name;
+    match one.error.kind() {
+        ErrorKind::Corrupted => {
+            format!("Modrinth sent a damaged file for {name}. The old version is still in place.")
+        }
+        ErrorKind::FileInUse => format!(
+            "{name} couldn't be updated: its file is in use. Close Minecraft and try again."
+        ),
+        _ => format!("{name} couldn't be updated. {}", one.error.sentence()),
+    }
+}
+
 /// The row of the filter that leaves nothing out.
 pub const ANY_GAME: &str = "Any version";
 pub const GETTING_PACK: &str = "Getting the modpack";
@@ -645,7 +772,10 @@ pub fn version_line() -> String {
 mod tests {
     use std::io;
 
+    use prism_rust_core::modplatform::modrinth::Updating;
+
     use super::*;
+    use crate::screens::mods::tests::update;
 
     fn at(stage: Stage, files_done: u64, files_total: u64) -> String {
         working(Progress {
@@ -779,5 +909,119 @@ mod tests {
         ] {
             assert_eq!(words(reason), expected);
         }
+    }
+
+    #[test]
+    fn a_check_says_what_it_found_and_what_it_couldnt_check() {
+        let line = |updates: usize, known, unknown| {
+            let updates = vec![update("a.jar", &[]); updates];
+            updates_found(&Checked {
+                updates,
+                known,
+                unknown,
+            })
+        };
+        let rest = "30 mods aren't from Modrinth, so they can't be checked.";
+        assert_eq!(line(12, 40, 30), format!("12 updates found. {rest}"));
+        assert_eq!(
+            line(1, 1, 1),
+            "1 update found. 1 mod isn't from Modrinth, so it can't be checked."
+        );
+        assert_eq!(line(0, 5, 0), "Everything is up to date.");
+        assert_eq!(line(0, 5, 30), format!("Everything is up to date. {rest}"));
+        assert_eq!(line(0, 0, 30), rest, "nobody knows about these");
+    }
+
+    #[test]
+    fn an_update_is_agreed_to_with_everything_it_does() {
+        let mut both = [
+            update("a.jar", &["Library", "Glass"]),
+            update("b.jar", &["Library"]),
+        ];
+        let title = "Oil".to_owned();
+        let file_name = "oil.jar.disabled".to_owned();
+        both[1].switch_on = vec![PresentMod { title, file_name }];
+        assert_eq!(
+            update_question(&both, true),
+            "Update 2 mods?\n\n\
+             Sodium 0.5.8 → 0.6.1\nSodium 0.5.8 → 0.6.1\n\n\
+             Will be added: Library 3, Glass 3\nWill be switched on: Oil\n\n\
+             If this installation came from a modpack, updating its mods can break it."
+        );
+        let one = [update("a.jar", &[])];
+        assert_eq!(update_question(&one, false), "Update Sodium 0.5.8 → 0.6.1?");
+    }
+
+    #[test]
+    fn an_update_counts_its_mods() {
+        let line = |files_done, files_total| {
+            updating(Progress {
+                files_done,
+                files_total,
+                ..Progress::default()
+            })
+        };
+        assert_eq!(line(2, 12), "Updating 3 of 12 mods");
+        assert_eq!(line(12, 12), "Updating 12 of 12 mods");
+        assert_eq!(line(0, 1), "Updating 1 mod");
+        assert_eq!(line(0, 0), "Getting ready");
+    }
+
+    #[test]
+    fn an_updates_end_counts_what_went_in_and_says_why_the_rest_didnt() {
+        let log = Path::new("prism-rust.log");
+        let done = |updated: usize, failed: &[ErrorKind], stopped: Option<ErrorKind>| {
+            let file = || "a.jar".to_owned();
+            let failed = failed.iter().map(|kind| NotUpdated {
+                file: file(),
+                mod_name: "Sodium".to_owned(),
+                error: Error::new(*kind, "why"),
+            });
+            Updated {
+                updated: vec![
+                    Updating {
+                        old: file(),
+                        new: file()
+                    };
+                    updated
+                ],
+                failed: failed.collect(),
+                added: Vec::new(),
+                stopped: stopped.map(|kind| Error::new(kind, "why")),
+            }
+        };
+        assert_eq!(
+            super::updated(&done(11, &[], None), log),
+            ("Updated 11 mods.".to_owned(), None)
+        );
+        let cancelled = done(1, &[], Some(ErrorKind::Cancelled));
+        assert_eq!(
+            super::updated(&cancelled, log),
+            ("Updated 1 mod.".to_owned(), None)
+        );
+
+        let failure = |done: Updated| {
+            let (said, failure) = super::updated(&done, log);
+            assert_eq!(said, "", "it is all in one place");
+            failure.unwrap()
+        };
+        let in_use = failure(done(11, &[ErrorKind::FileInUse], None));
+        assert_eq!(
+            in_use.words,
+            "Updated 11 mods. Sodium couldn't be updated: its file is in use. Close Minecraft and try \
+             again."
+        );
+        assert_eq!(in_use.details, "why\n\nLog: prism-rust.log");
+        let both = failure(done(0, &[ErrorKind::Corrupted, ErrorKind::Invalid], None));
+        assert_eq!(
+            both.words,
+            "Modrinth sent a damaged file for Sodium. The old version is still in place.\n\
+             Sodium couldn't be updated. why"
+        );
+        let lost = failure(done(2, &[], Some(ErrorKind::Offline)));
+        assert_eq!(
+            lost.words,
+            "Updated 2 mods. Can't reach Modrinth. Check your connection and try again."
+        );
     }
 }

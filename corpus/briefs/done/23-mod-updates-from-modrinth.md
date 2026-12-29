@@ -94,3 +94,69 @@ it), `crates/core/src/loader/`, every other screen, `LICENSE`, `README.md`.
 
 In a dev build on the Windows PC: check for updates in an installation with a few Modrinth mods, update one and then
 all, play, and say how it felt.
+
+## Outcome (2026-12-29)
+
+Built as asked: `updates.rs` in core, the update controls on the Mods screen, and `mods updates` and `mods update` in the dev CLI.
+Nobody has used it in a real window yet; that is the owner's step.
+
+| Acceptance | |
+|---|---|
+| The tests above exist and pass | yes. New: 15 in core, one more refusal in the whole start with a script in Java's place, one of the dev CLI's commands, 7 of the screen's state, 4 of the sentences and 3 of the window |
+| `cargo xtask check` | not run. In its place: `cargo fmt --all -- --check`, clippy with `-D warnings` over the four crates and once more for the app with `dev-offline`, and the tests of core, the app and the dev CLI once. One of core's 386 failed there, a new line that compared the order in which Modrinth lists dependencies; it was mended, and core's Modrinth tests and clippy passed after that. Not run: `cargo deny check` (no dependency changed), xtask's own tests, anything on Windows |
+| A real mod updated from the dev CLI | yes, on Linux, the lines are below |
+| A launch that shows the new version in `logs/latest.log` | not run. To see it: `prism-rust-cli launch --installation <id> --offline <name>` after `mods update <id> --all` |
+| The corpus lint passes | yes |
+
+**Seen for real**, with Modrinth's own answers, in a Fabric 1.21.1 installation of which only the settings file was there:
+
+```text
+mods install <id> fabric-api --version Mys3P7lK
+Added fabric-api-0.116.17+1.21.1.jar.
+mods updates <id>
+Fabric API  0.116.17+1.21.1 → 0.116.19+1.21.1  fabric-api-0.116.17+1.21.1.jar
+mods update <id> --all
+If this installation came from a modpack, updating its mods can break it.
+To update: Fabric API  0.116.17+1.21.1 → 0.116.19+1.21.1  fabric-api-0.116.17+1.21.1.jar
+Updated: fabric-api-0.116.17+1.21.1.jar is fabric-api-0.116.19+1.21.1.jar now.
+```
+
+The new file was then alone in `mods/`, and its SHA-512 (`f63299c1af20...`) is the one Modrinth lists for 0.116.19. Nothing else was
+written in the installation.
+
+The screen was drawn into memory and looked at there, at 1280 x 720 and 960 x 600. In the small window a long pair of versions
+("mc1.21.1-3.0.7+fabric → mc1.21.1-4.0.0+fabric") is cut at its end in the row; the question has it whole.
+
+**What later briefs call** (`prism_rust_core::modplatform::modrinth`):
+
+```rust
+ModUpdater::new(Arc<ModInstaller>, Arc<ModStore>)                 // holds nothing of its own; it can be made each time
+    .check(&Installation) -> Checked { updates, known, unknown }  // the last two count files
+    .apply(Installation, Vec<Update>, DownloadOptions, &Handle) -> JobHandle<Updated>
+Update { file, mod_name, from_version, new: PlannedMod, new_deps, switch_on }      .to_version()
+Updated { updated: Vec<Updating { old, new }>, failed: Vec<NotUpdated { file, mod_name, error }>, added, stopped }
+```
+
+The job's progress counts mods. `stopped` says why it ended early (a cancel, no network, a full disk, a game that runs) when some
+mods were done by then; when none was, the job itself fails with it. Nobody else may change the folder while it runs: `ModStore`'s
+turn is private to it, so the app and the dev CLI keep other changes out.
+
+**Different from the brief:**
+
+- An answer holds for each mod until its own file changes, not for the whole list until anything does. Otherwise one update would
+  hide all the others. The sentence above the list goes with the first change.
+- `Update` has the whole new file in place of `to_version`, which is a method. It also names mods that the new version needs and that are
+  there but off; the question says that they will be switched on.
+- "New" dependencies are those that the installed version didn't need. One that it needed already isn't looked for again, so a copy
+  Modrinth doesn't know stays as it is.
+- When an update needs a new mod, the installer's own requests come on top of the four.
+- An update that needs a mod Modrinth has nothing of for the installation isn't offered. Only the log says so.
+- When the new file's name is another file's, on or off, that mod isn't updated, and the message names both.
+- If neither the old file nor the new one can be deleted, both are there, and the message says which to remove.
+- One mod's Update asks too, without the sentence about modpacks. The page has a Cancel while mods are updated.
+- Sentences the brief doesn't have: "Checking for updates", "Updated 1 mod.", what is added and switched on, and the forms for one mod.
+- `version-files-update.json` was recorded with one request of the same form, not by running `cargo xtask fixtures`, which records
+  Mojang's and the loaders' answers again too. The entry in `xtask/src/fixtures.rs` was compiled and not run.
+- `install.rs` was to be called only, and picking a version's file is private there, so `updates.rs` has a copy of those lines.
+
+**Left as it is:** what a new version says it is `incompatible` with isn't looked at.
