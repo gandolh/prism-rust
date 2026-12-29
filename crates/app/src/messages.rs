@@ -313,6 +313,34 @@ pub fn after_a_crash(reason: &Reason) -> Option<&'static str> {
     })
 }
 
+pub const NO_MODS: &str = "No mods yet. Add one from a file.";
+pub const MODS_NEED_A_LOADER: &str = "This installation has no loader, so mods won't load. Edit it to \
+    add Fabric or Quilt.";
+pub const CLOSE_MINECRAFT: &str = "Close Minecraft first: mods can't change while it runs.";
+pub const NO_PICKER: &str = "Prism Rust can't open a file picker here. Use Open mods folder and copy \
+    the file in.";
+
+pub fn remove_mod_question(name: &str, file: &str) -> String {
+    format!("Remove {name}? The file {file} is deleted.")
+}
+
+/// Why this file of the mods folder, or the one to add, couldn't be used.
+pub fn mod_failure(err: &Error, file: &str, log: &Path) -> Failure {
+    let mut failure = Failure::new(err, log);
+    match err.kind() {
+        ErrorKind::GameRunning => failure.words = CLOSE_MINECRAFT.to_owned(),
+        ErrorKind::FileInUse => {
+            failure.words = format!(
+                "Windows or an antivirus is holding {file}. Close Minecraft and try again."
+            );
+        }
+        // Their sentence is all there is to know.
+        ErrorKind::Invalid | ErrorKind::Unsupported => failure.details.clear(),
+        _ => {}
+    }
+    failure
+}
+
 /// 1234567 as "1,234,567".
 fn grouped(number: u64) -> String {
     let digits = number.to_string();
@@ -339,8 +367,6 @@ pub fn version_line() -> String {
 #[cfg(test)]
 mod tests {
     use std::io;
-
-    use prism_rust_core::error::ErrorKind;
 
     use super::*;
 
@@ -402,6 +428,23 @@ mod tests {
             failure.details,
             "reading the version\n26.4.1.json\ncut\n\nLog: logs/prism-rust.log"
         );
+    }
+
+    #[test]
+    fn a_mod_that_cant_be_changed_says_which_and_what_to_do() {
+        let words = |kind| mod_failure(&Error::new(kind, "why"), "sodium.jar", Path::new("log"));
+        assert_eq!(
+            words(ErrorKind::FileInUse).words,
+            "Windows or an antivirus is holding sodium.jar. Close Minecraft and try again."
+        );
+        assert_eq!(
+            words(ErrorKind::GameRunning).words,
+            "Close Minecraft first: mods can't change while it runs."
+        );
+        assert_eq!(words(ErrorKind::Invalid), Failure::plain("why"));
+        let full = words(ErrorKind::DiskFull);
+        assert_eq!(full.words, ErrorKind::DiskFull.sentence());
+        assert_eq!(full.details, "why\n\nLog: log");
     }
 
     /// What happened, then what to do, in the words the player reads.

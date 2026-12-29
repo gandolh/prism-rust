@@ -6,6 +6,7 @@ mod app;
 mod job;
 mod messages;
 mod panics;
+mod picker;
 mod screens;
 
 use std::env;
@@ -30,6 +31,7 @@ use tokio::sync::mpsc::unbounded_channel;
 use tracing::level_filters::LevelFilter;
 
 use app::{App, Setup, listen, show_notice};
+use picker::SystemPicker;
 use screens::accounts::sign_in::CoreSignIn;
 
 /// How long the last file work may take once the window is closed.
@@ -169,6 +171,7 @@ fn main() -> ExitCode {
         passwords: Arc::new(KeyringStore),
         sign_in,
         flow: Box::new(flow),
+        picker: Box::new(SystemPicker),
     };
     let ended = run(&options, setup, &runtime);
     runtime.shutdown_timeout(LAST_WORK);

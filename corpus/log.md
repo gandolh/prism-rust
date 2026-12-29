@@ -275,3 +275,13 @@ the start, and a server without its accepted EULA never starts; only the player'
 waits 30 seconds and then ends the server with everything it started: a process group on Linux, a job object on Windows
 (`process-wrap`). 1.21.1 and 1.16.5 were made for real and ran up to their EULA message; both know `--initSettings`. The first real
 start is the owner's. [servers.md](wiki/servers.md) has what the two runs showed.
+
+## [2026-12-29] done | Brief 17: the Mods screen
+
+The sidebar's Mods page lists the jars of the installation picked on Play, with name, version and whether each fits its loader.
+It switches a mod off and on, adds one from a file, removes one after a question, and names two switched-on files that hold one
+mod. The dev CLI has `mods list|enable|disable|remove|add`. On Linux, on a virtual display, Fabric 1.21.1 loaded Fabric API
+added this way and started without it once it was switched off; the system's file dialog hasn't been opened by anybody yet.
+Dropping files on the window is left out. [mod-files.md](wiki/mod-files.md) now says what core does with each format, and no longer
+recommends Prism's record per mod: updates are found by the file's hash. core's `mods/` is where later briefs put downloaded
+jars. Next: brief 18.

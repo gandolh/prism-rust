@@ -361,7 +361,7 @@ impl PlayScreen {
     }
 
     /// The picked one, or the first should that be gone.
-    fn chosen(&self) -> Option<&Installation> {
+    pub fn chosen(&self) -> Option<&Installation> {
         let installations = self.installations.as_deref()?;
         let place = self.chosen_row().unwrap_or_default();
         installations.get(place)

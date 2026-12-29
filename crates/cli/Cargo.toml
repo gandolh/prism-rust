@@ -17,6 +17,7 @@ tracing.workspace = true
 prism-rust-core = { workspace = true, features = ["fake-services"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+zip.workspace = true
 
 [lints]
 workspace = true

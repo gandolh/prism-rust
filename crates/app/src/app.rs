@@ -21,6 +21,7 @@ use prism_rust_core::installation::{Entry, Installation, InstallationStore};
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play_with_accounts};
 use prism_rust_core::loader::{self, LoaderKind};
 use prism_rust_core::meta::manifest::VersionManifest;
+use prism_rust_core::mods::ModStore;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
 use prism_rust_core::settings::Settings;
@@ -37,13 +38,17 @@ use tokio_util::sync::CancellationToken;
 use crate::job::follow;
 use crate::messages::{self, Failure};
 use crate::panics::newest_log;
+use crate::picker::ModPicker;
 use crate::screens::about::PARAGRAPHS;
 use crate::screens::accounts::sign_in::SignInFlow;
 use crate::screens::accounts::{self, AccountsScreen, Listed};
 use crate::screens::installations::{self, InstallationsScreen, Row, Versions};
+use crate::screens::mods::{self, ModsScreen};
 use crate::screens::play::{self, Effect, Event, PlayScreen};
 use crate::screens::settings::{self, SettingsScreen};
 use crate::screens::{self, PAGES, about};
+
+mod mods_page;
 
 /// What Slint makes of `ui/main.slint`. That code holds what our lints refuse.
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::todo)]
@@ -52,7 +57,7 @@ mod ui {
 }
 use ui::{
     AboutView, AccountRow, AccountsView, Choice, InstallationRow, InstallationsView, MainWindow,
-    NoticeWindow, Paint, Paragraph, PlayView, SettingsView,
+    ModsView, NoticeWindow, Paint, Paragraph, PlayView, SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -61,6 +66,7 @@ const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
 pub enum Message {
     Play(Event),
     Installations(installations::Event),
+    Mods(mods::Event),
     Settings(settings::Event),
     Accounts(accounts::Event),
     /// Play this installation, asked on another page than Play.
@@ -91,6 +97,7 @@ pub struct Setup {
     pub passwords: Arc<dyn SecretStore>,
     pub sign_in: ChainConfig,
     pub flow: Box<dyn SignInFlow>,
+    pub picker: Box<dyn ModPicker>,
 }
 
 /// Core takes a store of its own, and a second try to read the accounts needs one more.
@@ -115,8 +122,11 @@ pub struct App {
     paths: DataPaths,
     endpoints: Endpoints,
     store: Arc<InstallationStore>,
+    mod_store: Arc<ModStore>,
+    picker: Box<dyn ModPicker>,
     screen: RefCell<PlayScreen>,
     installations: RefCell<InstallationsScreen>,
+    mods: RefCell<ModsScreen>,
     settings: RefCell<SettingsScreen>,
     settings_file: Arc<SettingsFile>,
     accounts: RefCell<AccountsScreen>,
@@ -229,12 +239,16 @@ impl App {
     pub fn new(setup: Setup, runtime: Handle, messages: UnboundedSender<Message>) -> Rc<Self> {
         let settings = setup.settings;
         let screen = PlayScreen::new(settings.selected_installation.clone(), setup.autoplay);
+        let store = Arc::new(InstallationStore::new(&setup.paths));
         Rc::new(Self {
-            store: Arc::new(InstallationStore::new(&setup.paths)),
+            mod_store: Arc::new(ModStore::new(Arc::clone(&store))),
+            store,
+            picker: setup.picker,
             paths: setup.paths,
             endpoints: setup.endpoints,
             screen: RefCell::new(screen),
             installations: RefCell::new(InstallationsScreen::new()),
+            mods: RefCell::default(),
             settings_file: Arc::new(SettingsFile {
                 newest: Mutex::new(settings.clone()),
                 turn: Mutex::default(),
@@ -299,6 +313,7 @@ impl App {
             }
             Message::Accounts(event) => self.accounts_screen(event),
             Message::Installations(event) => self.installations_screen(event),
+            Message::Mods(event) => self.mods_screen(event),
             Message::Settings(event) => {
                 if self.settings.borrow_mut().handle(event) {
                     self.save_settings();
@@ -366,7 +381,8 @@ impl App {
     }
 
     fn play_screen(self: &Rc<Self>, event: Event) {
-        // One that is being deleted can't be started, nor by an account on its way out.
+        // One that is being deleted can't be started, nor one whose mods are being changed, nor by an
+        // account on its way out.
         if event == Event::Play && self.is_changing() {
             return;
         }
@@ -376,9 +392,8 @@ impl App {
         }
         self.with_window(|window| self.show_play(window));
         let starts = self.screen.borrow().is_working();
-        let mut installations = self.installations.borrow_mut();
-        if installations.set_game_starts(starts) {
-            drop(installations);
+        let is_news = self.installations.borrow_mut().set_game_starts(starts);
+        if is_news {
             self.with_window(|window| self.show_installations(window));
             let effect = self.accounts.borrow_mut().set_game_starts(starts);
             if let Some(effect) = effect {
@@ -386,10 +401,13 @@ impl App {
             }
             self.with_window(|window| self.show_accounts(window));
         }
+        self.mods_follow_play();
     }
 
     fn is_changing(&self) -> bool {
-        self.installations.borrow().is_busy() || self.accounts.borrow().is_busy()
+        self.installations.borrow().is_busy()
+            || self.mods.borrow().is_busy()
+            || self.accounts.borrow().is_busy()
     }
 
     fn accounts_screen(self: &Rc<Self>, event: accounts::Event) {
@@ -749,6 +767,7 @@ impl App {
         self.show_play(&window);
         self.show_name(&window);
         self.show_installations(&window);
+        self.show_mods(&window);
         self.show_settings(&window);
         self.show_offline_name(&window);
         self.show_accounts(&window);
@@ -831,6 +850,7 @@ impl App {
         view.on_play(move |id| to(Message::PlayThis(id.into())));
         self.connect_installations(&view);
         self.connect_accounts(&window.global::<AccountsView>());
+        self.connect_mods(&window.global::<ModsView>());
     }
 
     fn connect_installations(&self, view: &InstallationsView<'_>) {
