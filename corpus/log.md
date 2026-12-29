@@ -285,3 +285,11 @@ added this way and started without it once it was switched off; the system's fil
 Dropping files on the window is left out. [mod-files.md](wiki/mod-files.md) now says what core does with each format, and no longer
 recommends Prism's record per mod: updates are found by the file's hash. core's `mods/` is where later briefs put downloaded
 jars. Next: brief 18.
+
+## [2026-12-29] status | Briefs 35, 17 and 26 are in main
+
+The Accounts screen, the Mods screen and the vanilla server of the dev CLI were built side by side and merged.
+Where two of them added a sentence of the same name, the Mods screen's became `remove_mod_question`; the busy test
+before Play now counts installations, mods and accounts. [status.md](wiki/status.md) has their three rows, and
+[architecture.md](wiki/architecture.md) lost three lines to stay under the lint's limit, with nothing taken out.
+

@@ -1,11 +1,11 @@
 ---
-summary: Where Prism Rust stands and the order to build it in, as of 2026-12-28. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; brief 30 the two archives a player downloads, not yet opened by a person; brief 36 Slint's own window backend instead of our copy; brief 16 Fabric and Quilt, both started on Linux; 19 to go; 36 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
-updated: 2026-12-28
+summary: Where Prism Rust stands and the order to build it in, as of 2026-12-29. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; brief 30 the two archives a player downloads, not yet opened by a person; brief 36 Slint's own window backend instead of our copy; brief 16 Fabric and Quilt, both started on Linux; brief 35 the Accounts screen, brief 17 the Mods screen and brief 26 a vanilla server from the dev CLI, each without a real window, account or accepted EULA yet; 16 to go; 36 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
+updated: 2026-12-29
 ---
 
 # Status
 
-**2026-12-28:** briefs 01 to 14, 16, 30 and 36 are done, and milestones 1 and 2 with them. 01: the Cargo workspace, its gate, the core's base (data
+**2026-12-29:** briefs 01 to 14, 16, 17, 26, 30, 35 and 36 are done, and milestones 1 and 2 with them. 01: the Cargo workspace, its gate, the core's base (data
 folder, settings, errors, safe writes, lock, logs) and the dev CLI's `paths`. 02: jobs, the HTTP client,
 the endpoints and the download engine. 03: Mojang's version list and version files, the rules, the
 `inheritsFrom` merge, the saved copies, the recorded test files and the dev CLI's `versions`. 04: Windows
@@ -20,14 +20,17 @@ the game runs. Its screens were drawn in memory only: the owner opens the first 
 version, worlds and memory, their screen, the Settings screen's first settings, and the dev CLI's `installation`; no game
 was started from one yet. 11: why the game crashed, read from what it left behind, on the Play screen and in the dev CLI;
 no real crash has gone through it. 14: accounts, their refresh tokens in the system's password store (tried on Windows), the
-refresh before a launch, and the dev CLI's `accounts`; the app shows none of it before brief 35. 30: `cargo xtask dist`, the Windows zip and the
+refresh before a launch, and the dev CLI's `accounts`; brief 35 put it on the screen. 30: `cargo xtask dist`, the Windows zip and the
 Linux archive with their licences, the icon and the version in the Windows program ([releasing.md](releasing.md)); built with
 a made-up client ID, so the first real release is still the owner's. 36: Slint's published window backend, in place of a copy
 without `zbus`. 16: Fabric and Quilt, picked in an installation's form or with the dev CLI's `--loader`; Fabric on 1.21.1 and
 Quilt on 1.20.1 reached the title screen on Linux, and nobody has played either on Windows ([mod-loaders.md](mod-loaders.md)).
+35: the Accounts screen with its sign-in dialog and the sidebar's chip; no real account has signed in through it. 17: the
+Mods screen and the dev CLI's `mods`; Fabric API added this way loaded on Linux. 26: vanilla servers from the dev CLI
+([servers.md](servers.md)); none has run past Mojang's EULA, which only the owner accepts.
 Every other brief below is filed and not built. A brief starts only when everything in its "Needs"
-column is in `done/`. Builders run one at a time in this repo: they share one checkout on main, and
-several briefs own the same status, log and wiki pages.
+column is in `done/`. Several builders may work side by side, each in a worktree of its own on its own branch;
+this page is written at the merge, because every brief owns a row of it.
 
 The plan was reviewed against the owner's request on 2026-12-21 and reworked: Windows builds moved to
 04, milestone 1 covers 1.13 and newer, the offline profile reaches dev builds of the app so the
@@ -68,7 +71,7 @@ vanilla version.
 |---|---|---|---|
 | 13 | The sign-in chain against a local fake | Microsoft (PKCE on loopback, device code fallback), Xbox, XSTS, Minecraft login, entitlements, profile, refresh; every step against a fake; `sign-in` in the dev CLI. **Built 2026-12-22** | 02 |
 | 14 | Accounts and the keyring | Several accounts, refresh tokens in the OS keyring (checked on Windows), the release offline rule, the refresh before a launch with the offline fallback, token masking; `accounts` in the dev CLI. **Built 2026-12-28**, no real account yet | 09, 13 |
-| 35 | The Accounts screen | The Accounts screen, the sign-in dialog (browser and code), the sidebar chip; offline profiles move from the Play screen to the Accounts list | 09, 14 |
+| 35 | The Accounts screen | The Accounts screen, the sign-in dialog (browser and code), the sidebar chip; offline profiles moved from the Play screen to the Accounts list. **Built 2026-12-29**, played on Linux on a virtual display, no real account signed in and not started on Windows | 09, 14 |
 | 15 | First real sign-in and online play *(blocked)* | The approved client ID, a real sign-in, a join on an online-mode server (a local one through 32, if it is done) | 14, 35, Mojang's approval |
 
 ## Milestone 4: mods
@@ -76,7 +79,7 @@ vanilla version.
 | # | Brief | Scope | Needs |
 |---|---|---|---|
 | 16 | Fabric and Quilt | Loader components, profile merge, choosing a loader for an installation, launch; `loaders` in the dev CLI. **Built 2026-12-28**, started on Linux only | 10 |
-| 17 | The Mods screen | List mods from their jar metadata, switch on and off, remove, add from a file | 16 |
+| 17 | The Mods screen | List mods from their jar metadata, switch on and off, remove, add from a file; `mods` in the dev CLI. **Built 2026-12-29**: Fabric API added this way loaded in Fabric 1.21.1 on Linux, and nobody has used the screen or the file dialog in a real window yet | 16 |
 | 18 | Mods from Modrinth | Search filtered to the installation, install with required dependencies; the files cache in the download engine | 17 |
 | 19 | Modrinth modpacks | Browse and install `.mrpack` as a new installation, or open a file; a pack needing a loader not built yet says so | 18 |
 | 20 | Installing Forge and NeoForge | Installer spec 1 (Forge 1.17+, every NeoForge): version lists, the installer, the processors and their done marker; `loaders install` in the dev CLI | 16 |
@@ -91,7 +94,7 @@ vanilla version.
 
 | # | Brief | Scope | Needs |
 |---|---|---|---|
-| 26 | A vanilla server from the dev CLI | Create, the owner's own EULA acceptance, properties, Log4Shell arguments, start and stop in the foreground with the console, ports | 10 |
+| 26 | A vanilla server from the dev CLI | Create, the owner's own EULA acceptance, properties, Log4Shell arguments, start and stop in the foreground with the console, ports. **Built 2026-12-29**: a vanilla server from 1.7.10 on, made, set up, started and stopped from the dev CLI; 1.21.1 and 1.16.5 ran up to Mojang's EULA, none past it yet | 10 |
 | 32 | The Servers screen and joining | The Servers screen, the properties form and console view, join from the launcher, the address friends on the network use, the firewall note | 09, 10, 26 |
 | 27 | Fabric and Quilt servers with mods | Loader servers, mods from an installation or a `.mrpack`, client-only mods left out | 19, 26, 32 |
 | 28 | Forge and NeoForge servers, 1.17 and newer | Installer spec 1 on the server side: Forge 1.17+ and every NeoForge, 1.20.1 included | 27, 31 |
