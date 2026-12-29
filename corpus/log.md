@@ -231,7 +231,7 @@ The advisory that made us copy Slint's window backend (RUSTSEC-2026-0724) now li
 crate asks for a zbus that 5.19.1 answers, and the lock has held 5.19.1 since brief 14. So the blocked todo's condition is
 met in another way than it names, and [brief 36](briefs/done/36-slints-own-window-backend-again.md) takes the copy out.
 Two todos from briefs 14 and 30: a Java crash file may hold the access token ([task 37](briefs/done/37-a-crash-file-we-open-holds-no-token.md))
-and [the notices leave out Rust's own library](todos/the-notices-leave-out-rusts-own-library.md).
+and the notices leave out Rust's own library ([task 38](briefs/done/38-the-notices-name-rusts-library-and-windows-runtime.md)).
 
 ## [2026-12-28] fix | Accounts: a removed account's sign-in, and a list that can't be saved
 
@@ -338,7 +338,7 @@ stays, and the rest became these briefs. Nothing was built.
 
 - [Task 37](briefs/done/37-a-crash-file-we-open-holds-no-token.md), A crash file that the launcher opens holds no
   access token: when a crash file holds the player's sign-in, the launcher makes a masked copy and opens that one.
-- [Task 38](briefs/todo/38-the-notices-name-rusts-library-and-windows-runtime.md), The notices name Rust's library and
+- [Task 38](briefs/done/38-the-notices-name-rusts-library-and-windows-runtime.md), The notices name Rust's library and
   the Windows runtime: both archives carry the licences of Rust's own library, and the Windows notices those of the
   runtime linked into the program.
 
@@ -357,3 +357,10 @@ spec 1, so the engine that was there runs them, on Mojang's Java 8. Forge 1.16.5
 and reached the title screen on a virtual display; a second install of each ran no processor. 1.16.5's command on Windows has 7,819
 characters. [mod-loaders-forge.md](wiki/mod-loaders-forge.md) has what they need at launch, and
 [launching.md](wiki/launching.md) the other name of 1.14.4's atlas line. Next: task 38.
+
+## [2026-12-29] done | Task 38: the notices name Rust's library and the Windows runtime
+
+Both archives get `RUST-LIBRARY-NOTICES.html`, Rust's own page about its library, and the Windows notices end with the licences of
+the mingw-w64 runtime, winpthreads, and LLVM's compiler-rt and libunwind. All come from the toolchains that build the program, and
+`dist` stops before it compiles when one is missing. No archive was built: the files that go into both were put together from the
+real toolchains, without the program. The todo is closed. [releasing.md](wiki/releasing.md) has the rule.

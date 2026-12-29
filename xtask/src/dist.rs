@@ -25,6 +25,9 @@ const LINUX: &str = "x86_64-unknown-linux-gnu";
 /// every build: a `.slint` file compiles whatever the feature.
 const DEV_OFFLINE_MARKER: &[u8] = b"prism-rust-dev-offline-profile";
 
+/// Rust's own page about its library, as the toolchain has it.
+const RUST_NOTICES: &str = "RUST-LIBRARY-NOTICES.html";
+
 const CLIENT_ID: &str = "PRISM_RUST_MSA_CLIENT_ID";
 const CURSEFORGE_KEY: &str = "PRISM_RUST_CURSEFORGE_API_KEY";
 const CONTACT: &str = "PRISM_RUST_UA_CONTACT";
@@ -48,6 +51,7 @@ Minecraft product, and it isn't approved by or associated with Mojang or Microso
 const FREE: &str = "\
 Free software under the GPL-3.0-only licence: LICENSE has its text, and THIRD-PARTY-NOTICES.txt the
 licences of the libraries and the font in it.
+RUST-LIBRARY-NOTICES.html has the licences of Rust's own library.
 ";
 
 /// The paragraph about Windows is one line: a window of any width wraps it.
@@ -90,6 +94,15 @@ enum System {
     Linux,
 }
 
+/// The licences of what the toolchains put into a program. cargo-about knows only crates.
+#[derive(Debug, Default)]
+struct Papers {
+    /// Rust's page about its own library.
+    rust: Vec<u8>,
+    /// What a Windows program is linked with, by its name in the notices.
+    runtime: Vec<(&'static str, Vec<u8>)>,
+}
+
 /// A file in an archive.
 struct Item {
     name: &'static str,
@@ -109,10 +122,18 @@ pub fn run(args: &[OsString]) -> anyhow::Result<()> {
     );
 
     let root = root()?;
+    let rust = sysroot(&root)?;
+    let llvm_mingw = win::llvm_mingw()?;
+    // All of them first: nothing is compiled for an archive that couldn't come out.
+    let papers = systems
+        .iter()
+        .map(|system| system.papers(&rust, &llvm_mingw));
+    let papers: Vec<Papers> = papers.collect::<anyhow::Result<_>>()?;
+
     let home = env::home_dir().context("no home folder")?.into_os_string();
     let dist = root.join("dist");
     fs::create_dir_all(&dist).with_context(|| dist.display().to_string())?;
-    for system in &systems {
+    for (system, papers) in systems.iter().zip(papers) {
         let archive = dist.join(system.archive());
         // Whatever goes wrong now, no old archive passes for a new one.
         if archive.exists() {
@@ -130,7 +151,8 @@ pub fn run(args: &[OsString]) -> anyhow::Result<()> {
             "{} holds the path of your home folder, and everybody who downloads it could read that",
             program.display()
         );
-        let items = system.items(&root, bytes, notices(&root, system.target())?)?;
+        let notices = notices(&root, system.target())?;
+        let items = system.items(&root, bytes, notices, papers)?;
         fs::write(&archive, system.pack(&items)?).with_context(|| archive.display().to_string())?;
     }
 
@@ -237,7 +259,45 @@ impl System {
         Ok(folder.join(name))
     }
 
-    fn items(self, root: &Path, program: Vec<u8>, notices: Vec<u8>) -> anyhow::Result<Vec<Item>> {
+    /// From the toolchains that build the program.
+    fn papers(self, rust: &Path, llvm_mingw: &Path) -> anyhow::Result<Papers> {
+        let mut papers = Papers {
+            rust: paper(
+                &rust.join("share/doc/rust/COPYRIGHT-library.html"),
+                "Rust's toolchain",
+            )?,
+            runtime: Vec::new(),
+        };
+        if self == Self::Windows {
+            let mingw = llvm_mingw.join("x86_64-w64-mingw32/share/mingw32");
+            for (name, file) in [
+                (
+                    "the mingw-w64 runtime",
+                    mingw.join("COPYING.MinGW-w64-runtime.txt"),
+                ),
+                (
+                    "winpthreads, of mingw-w64",
+                    mingw.join("COPYING.winpthreads.txt"),
+                ),
+                (
+                    "compiler-rt and libunwind, of LLVM",
+                    llvm_mingw.join("LICENSE.TXT"),
+                ),
+            ] {
+                let from = "llvm-mingw (corpus/wiki/windows-builds.md)";
+                papers.runtime.push((name, paper(&file, from)?));
+            }
+        }
+        Ok(papers)
+    }
+
+    fn items(
+        self,
+        root: &Path,
+        program: Vec<u8>,
+        mut notices: Vec<u8>,
+        papers: Papers,
+    ) -> anyhow::Result<Vec<Item>> {
         let file = |name, bytes| Item {
             name,
             bytes,
@@ -252,6 +312,9 @@ impl System {
             "Prism Rust {VERSION}\n\nA launcher for Minecraft: Java Edition.\n\n\
              {NOT_PRISM}\n{words}\n{FREE}"
         );
+        for (name, licence) in &papers.runtime {
+            add_notice(&mut notices, name, licence);
+        }
         let mut items = vec![
             Item {
                 name: program_name,
@@ -260,6 +323,7 @@ impl System {
             },
             file("LICENSE", read("LICENSE")?),
             file("THIRD-PARTY-NOTICES.txt", notices),
+            file(RUST_NOTICES, papers.rust),
             file("README.txt", readme.into_bytes()),
         ];
         if self == Self::Linux {
@@ -325,9 +389,32 @@ fn notices(root: &Path, target: &str) -> anyhow::Result<Vec<u8>> {
     // The font is compiled in, and cargo knows only crates.
     let font = root.join("crates/app/assets/OFL.txt");
     let licence = fs::read(&font).with_context(|| font.display().to_string())?;
-    notices.extend(b"\n----\n\nUsed by: the font Noto Sans\n\n");
-    notices.extend(licence);
+    add_notice(&mut notices, "the font Noto Sans", &licence);
     Ok(notices)
+}
+
+/// In the shape `about.hbs` gives the others.
+fn add_notice(notices: &mut Vec<u8>, name: &str, licence: &[u8]) {
+    notices.extend(format!("\n----\n\nUsed by: {name}\n\n").into_bytes());
+    notices.extend(licence);
+}
+
+/// Where the Rust that builds the program is.
+fn sysroot(root: &Path) -> anyhow::Result<PathBuf> {
+    let mut rustc = Command::new("rustc");
+    rustc.args(["--print", "sysroot"]).current_dir(root);
+    Ok(win::text_from(&mut rustc)?.into())
+}
+
+/// A licence that comes with a toolchain. Without it the archive must not come out.
+fn paper(file: &Path, from: &str) -> anyhow::Result<Vec<u8>> {
+    let text = fs::read(file).unwrap_or_default();
+    ensure!(
+        !text.is_empty(),
+        "{} is missing or empty. It comes with {from}, and the archive needs the licences in it.",
+        file.display()
+    );
+    Ok(text)
 }
 
 fn has_cargo_about() -> bool {
@@ -433,9 +520,66 @@ mod tests {
         root
     }
 
+    const RUST_PAGE: &str = "rust/share/doc/rust/COPYRIGHT-library.html";
+    const LLVM: &str = "llvm-mingw/LICENSE.TXT";
+    const RUNTIME: &str =
+        "llvm-mingw/x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt";
+    const THREADS: &str = "llvm-mingw/x86_64-w64-mingw32/share/mingw32/COPYING.winpthreads.txt";
+
+    /// A folder with both toolchains, as far as `dist` reads them.
+    fn toolchains() -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        for (name, text) in [
+            (RUST_PAGE, "<p>Rust's page</p>\r\n"),
+            (LLVM, "LLVM's text\n"),
+            (RUNTIME, "the runtime's text\n"),
+            (THREADS, "the threads' text\n"),
+        ] {
+            let file = folder.path().join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        folder
+    }
+
+    fn papers(system: System, toolchains: &Path) -> anyhow::Result<Papers> {
+        system.papers(&toolchains.join("rust"), &toolchains.join("llvm-mingw"))
+    }
+
     fn packed(system: System) -> Vec<u8> {
-        let items = system.items(repo().path(), b"the program".to_vec(), b"notices".to_vec());
+        let papers = papers(system, toolchains().path()).unwrap();
+        let program = b"the program".to_vec();
+        let items = system.items(repo().path(), program, b"notices\n".to_vec(), papers);
         system.pack(&items.unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_licence_a_toolchain_lacks_stops_the_system_that_needs_it() {
+        use System::{Linux, Windows};
+        for (name, needed_by) in [
+            (RUST_PAGE, &[Windows, Linux][..]),
+            (LLVM, &[Windows]),
+            (RUNTIME, &[Windows]),
+            (THREADS, &[Windows]),
+        ] {
+            let toolchains = toolchains();
+            let file = toolchains.path().join(name);
+            fs::write(&file, "").unwrap();
+            for is_empty in [true, false] {
+                if !is_empty {
+                    fs::remove_file(&file).unwrap();
+                }
+                for system in [Windows, Linux] {
+                    let found = papers(system, toolchains.path());
+                    if needed_by.contains(&system) {
+                        let refused = found.unwrap_err().to_string();
+                        assert!(refused.contains(file.to_str().unwrap()), "{refused}");
+                    } else {
+                        found.unwrap();
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -451,6 +595,7 @@ mod tests {
             [
                 "LICENSE",
                 "README.txt",
+                "RUST-LIBRARY-NOTICES.html",
                 "THIRD-PARTY-NOTICES.txt",
                 "prism-rust.exe"
             ]
@@ -465,7 +610,14 @@ mod tests {
         };
         assert_eq!(read("prism-rust.exe"), "the program");
         assert_eq!(read("LICENSE"), "the licence");
-        assert_eq!(read("THIRD-PARTY-NOTICES.txt"), "notices");
+        assert_eq!(
+            read("THIRD-PARTY-NOTICES.txt"),
+            "notices\n\
+             \n----\n\nUsed by: the mingw-w64 runtime\n\nthe runtime's text\n\
+             \n----\n\nUsed by: winpthreads, of mingw-w64\n\nthe threads' text\n\
+             \n----\n\nUsed by: compiler-rt and libunwind, of LLVM\n\nLLVM's text\n"
+        );
+        assert_eq!(read("RUST-LIBRARY-NOTICES.html"), "<p>Rust's page</p>\r\n");
         let readme = read("README.txt");
         for words in [
             "Prism Rust isn't Prism Launcher, and it isn't affiliated with or endorsed by it.",
@@ -473,6 +625,7 @@ mod tests {
              Control blocks Prism Rust instead, this build can't run on your computer while Smart App \
              Control is on: Windows has no exception for one app.",
             "%LOCALAPPDATA%\\PrismRust",
+            "RUST-LIBRARY-NOTICES.html has the licences of Rust's own library.",
         ] {
             assert!(readme.contains(words), "{words}");
         }
@@ -500,14 +653,44 @@ mod tests {
                 ("prism-rust", 0o755),
                 ("LICENSE", 0o644),
                 ("THIRD-PARTY-NOTICES.txt", 0o644),
+                ("RUST-LIBRARY-NOTICES.html", 0o644),
                 ("README.txt", 0o644),
                 ("prism-rust.desktop", 0o644),
                 ("prism-rust.png", 0o644),
             ]
         );
         assert_eq!(found[0].2, "the program");
-        assert!(!found[3].2.contains("Smart App Control"));
-        assert_eq!(found[5].2, "the picture");
+        assert_eq!(found[2].2, "notices\n", "nothing of Windows' runtime");
+        assert_eq!(found[3].2, "<p>Rust's page</p>\r\n");
+        assert!(!found[4].2.contains("Smart App Control"));
+        assert!(found[4].2.contains("RUST-LIBRARY-NOTICES.html"));
+        assert_eq!(found[6].2, "the picture");
+    }
+
+    /// All but the program, which takes a release build: what is in both archives, and whose licences
+    /// end the notices.
+    #[test]
+    #[ignore = "needs cargo-about and llvm-mingw"]
+    fn real_papers_are_in_both_archives() {
+        let root = root().unwrap();
+        let (rust, llvm_mingw) = (sysroot(&root).unwrap(), win::llvm_mingw().unwrap());
+        for (system, own) in [(System::Windows, 4), (System::Linux, 1)] {
+            let papers = system.papers(&rust, &llvm_mingw).unwrap();
+            let notices = notices(&root, system.target()).unwrap();
+            let items = system.items(&root, Vec::new(), notices, papers).unwrap();
+            let mut report = Vec::new();
+            for item in &items {
+                writeln!(report, "{}: {} bytes", item.name, item.bytes.len()).unwrap();
+            }
+            let text = String::from_utf8(items[2].bytes.clone()).unwrap();
+            let names: Vec<&str> = text
+                .lines()
+                .filter_map(|line| line.strip_prefix("Used by: "))
+                .collect();
+            writeln!(report, "Used by: {names:?}").unwrap();
+            std::io::stderr().write_all(&report).unwrap();
+            assert_eq!(names.len(), own);
+        }
     }
 
     #[test]
