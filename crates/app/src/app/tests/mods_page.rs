@@ -158,8 +158,8 @@ fn a_mod_is_switched_with_the_mouse_and_with_the_keyboard() {
     assert_eq!(desk.files()[0], off);
     assert!(!desk.mods(|view| view.get_rows().row_data(0).unwrap().on));
 
-    // Six pages, three buttons, then the first row's switch, which keeps the keyboard.
-    for _ in 0..10 {
+    // Six pages, the chip, three buttons, then the first row's switch, which keeps the keyboard.
+    for _ in 0..11 {
         desk.press(Key::Tab);
     }
     for expected in [on, off, on] {
