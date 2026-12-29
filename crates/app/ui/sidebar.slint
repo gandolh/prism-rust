@@ -1,5 +1,5 @@
 import { Look } from "look.slint";
-import { PlayView } from "play.slint";
+import { AccountsView } from "accounts.slint";
 
 component SidebarItem {
     in property <string> text;
@@ -51,6 +51,67 @@ component SidebarItem {
     }
 }
 
+// Who plays. It opens Accounts.
+component AccountChip {
+    callback clicked;
+
+    height: 52px;
+    forward-focus: keys;
+    accessible-role: button;
+    accessible-label: AccountsView.chip-kind == "" ? AccountsView.chip-name : AccountsView.chip-name + ", " + AccountsView.chip-kind;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Rectangle {
+        border-radius: 8px;
+        background: area.has-hover ? Look.line : Look.card;
+        border-width: keys.has-focus ? 2px : 0;
+        border-color: Look.text;
+
+        VerticalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            alignment: center;
+
+            Text {
+                text: AccountsView.chip-name;
+                font-size: 14px;
+                color: Look.text;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if AccountsView.chip-kind != "": Text {
+                text: AccountsView.chip-kind;
+                font-size: 11px;
+                color: Look.quiet;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    keys := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
 export component Sidebar inherits Rectangle {
     in property <string> name;
     in property <[string]> pages;
@@ -84,30 +145,10 @@ export component Sidebar inherits Rectangle {
             vertical-stretch: 1;
         }
 
-        // The account chip.
-        Rectangle {
-            height: 52px;
-            border-radius: 8px;
-            background: Look.card;
-
-            VerticalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
-                alignment: center;
-
-                Text {
-                    text: PlayView.asks-name ? PlayView.player : PlayView.account;
-                    font-size: 14px;
-                    color: Look.text;
-                    overflow: elide;
-                }
-
-                if PlayView.asks-name: Text {
-                    text: PlayView.account;
-                    font-size: 11px;
-                    color: Look.quiet;
-                    overflow: elide;
-                }
+        AccountChip {
+            clicked => {
+                // Settings is the last page, and Accounts the one before it.
+                root.page = root.pages.length - 2;
             }
         }
     }

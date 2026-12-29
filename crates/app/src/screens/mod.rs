@@ -14,7 +14,7 @@ pub const PAGES: [(&str, &str); 6] = [
     ("Installations", ""),
     ("Mods", mods::NOTE),
     ("Servers", servers::NOTE),
-    ("Accounts", accounts::NOTE),
+    ("Accounts", ""),
     ("Settings", ""),
 ];
 /// Their places in it.

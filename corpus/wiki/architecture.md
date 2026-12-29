@@ -39,7 +39,7 @@ a toolkit, and the toolkit stays swappable.
 | `launch/crash.rs` | crash detection and the plain-words reason | 11 |
 | `auth/` (`mod.rs`, `error.rs`, `http.rs`, `msa.rs`, `loopback.rs`, `xbox.rs`, `minecraft.rs`, `chain.rs`) | the sign-in chain: `Secret` and `ChainConfig`; why a sign-in failed; the calls and their 429 waits, on an HTTP client that follows no redirect; Microsoft by browser, code or refresh token; the redirect listener; steps 2 to 6 and their order | 13 |
 | `auth/fake.rs`, behind the core feature `fake-services` | the sign-in services for tests, with every refusal. Core's and the dev CLI's tests turn the feature on by themselves; the app never does | 13 |
-| `auth/accounts/` (`mod.rs`, `file.rs`), `auth/secret_store.rs`; `launch/` (`account.rs`, `mask.rs`) | `AccountList`, the one way to the accounts: `accounts.toml`, the active account, the offline rule, signing in again before a launch, the player's sentences; the `SecretStore` trait with the system's keyring or memory behind it; who a launch plays as; hiding tokens in the log and the game's output (the Accounts screen is the app's, brief 35) | 14 |
+| `auth/accounts/` (`mod.rs`, `file.rs`), `auth/secret_store.rs`; `launch/` (`account.rs`, `mask.rs`) | `AccountList`, the one way to the accounts: `accounts.toml`, the active account, the offline rule, signing in again before a launch, the player's sentences; the `SecretStore` trait with the system's keyring or memory behind it; who a launch plays as; hiding tokens in the log and the game's output (the Accounts screen is the app's) | 14 |
 | `loader/` (`mod.rs`, `fabric_like.rs`) | what every loader brief goes through: `LoaderKind`, `support` (which ones this build installs, for a client or a server), `versions` and `default_version`, `install` and `stored_profile`, `accepted_mod_loaders`, and the player's sentences; Fabric and Quilt behind them. A new loader adds its arms there, and `resolve_version`, the launch job and the app's form need no change | 16 |
 | `mods/` (`jar_meta.rs`, `folder.rs`) | reading mod jars, enabling and disabling | 17 |
 | `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | Modrinth search and mod installs; the files cache, so a mod file downloads once | 18 |
@@ -74,12 +74,13 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 | File | Holds |
 |---|---|
 | `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
-| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs` and `settings.rs` are state machines: an `Event` goes in, what to do comes out |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out |
+| `src/screens/accounts/sign_in.rs` | `SignInFlow`, a sign-in as the dialog sees it, and `CoreSignIn`, which runs core's |
 | `src/app.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window |
-| `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings and log lines into the launcher's log |
+| `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings to the Play screen and the launcher's log, its log lines to the log alone |
 | `src/messages.rs` | the app's own sentences. The words for an error kind are core's `Error::sentence()` |
 | `src/panics.rs` | `logs/panic-<time>.txt` for each panic, and the path of the newest log |
-| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
+| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `accounts.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
 | `src/app/tests.rs`, `tests/start.rs` | the window drawn into memory by Slint's CPU renderer; the program itself, with no display |
 
 - **One channel.** A click and a worker's result are both a `Message`, read by one `spawn_local` task, so the
@@ -103,7 +104,18 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 - **A page that can grow taller than the window sits in a `ScrollView`, with a layout around it.** Without the layout the
   scroll area doesn't learn the height, and nothing scrolls.
 
-The Accounts screen is brief 35's.
+### Accounts
+
+- **`AccountList` is read once,** on a worker, and kept in the `App`; the screens get a copy of what it holds after every
+  change and every start. Play waits for it, `--autoplay` too, and always goes through `play_with_accounts`.
+- **Who may play offline is `OFFLINE_POLICY` in `main.rs`:** `Always` with the `dev-offline` feature, `NeedsOwnedAccount`
+  without it. With `Always`, a start that finds no `accounts.toml` makes an offline profile named `offline_name` from
+  `settings.toml`. That is the setting's only use left. A profile the player removed doesn't come back.
+- **A sign-in runs behind `SignInFlow`** (`start`, `cancel`), so no test reaches Microsoft or opens a browser. Each one has
+  a number, and what an older one still says is ignored. A listener that can't start and a browser that doesn't open both
+  lead to the code. Starting a game ends a sign-in that waits.
+- **Core's sentences are shown as they stand:** the list's warnings above the rows, a launch's in the strip at the foot of
+  the Play screen until the next start (three at most; the log has them all).
 
 ## Jobs
 

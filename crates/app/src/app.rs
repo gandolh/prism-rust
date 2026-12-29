@@ -10,12 +10,15 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use prism_rust_core::auth::accounts::{AccountList, LoadedAccounts, OfflinePolicy};
+use prism_rust_core::auth::secret_store::{SecretStore, StoreError};
+use prism_rust_core::auth::{ChainConfig, Secret};
 use prism_rust_core::build_info::{BuildInfo, user_agent};
 use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::memory::total_memory_mb;
 use prism_rust_core::installation::{Entry, Installation, InstallationStore};
-use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play};
+use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play_with_accounts};
 use prism_rust_core::loader::{self, LoaderKind};
 use prism_rust_core::meta::manifest::VersionManifest;
 use prism_rust_core::net::client::{Client, ClientOptions};
@@ -35,8 +38,10 @@ use crate::job::follow;
 use crate::messages::{self, Failure};
 use crate::panics::newest_log;
 use crate::screens::about::PARAGRAPHS;
+use crate::screens::accounts::sign_in::SignInFlow;
+use crate::screens::accounts::{self, AccountsScreen, Listed};
 use crate::screens::installations::{self, InstallationsScreen, Row, Versions};
-use crate::screens::play::{Effect, Event, PlayScreen};
+use crate::screens::play::{self, Effect, Event, PlayScreen};
 use crate::screens::settings::{self, SettingsScreen};
 use crate::screens::{self, PAGES, about};
 
@@ -46,8 +51,8 @@ mod ui {
     slint::include_modules!();
 }
 use ui::{
-    AboutView, Choice, InstallationRow, InstallationsView, MainWindow, NoticeWindow, Paint,
-    Paragraph, PlayView, SettingsView,
+    AboutView, AccountRow, AccountsView, Choice, InstallationRow, InstallationsView, MainWindow,
+    NoticeWindow, Paint, Paragraph, PlayView, SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -57,6 +62,7 @@ pub enum Message {
     Play(Event),
     Installations(installations::Event),
     Settings(settings::Event),
+    Accounts(accounts::Event),
     /// Play this installation, asked on another page than Play.
     PlayThis(String),
     /// Make one, asked on another page than Installations.
@@ -80,6 +86,28 @@ pub struct Setup {
     pub endpoints: Endpoints,
     pub settings: Settings,
     pub autoplay: Option<String>,
+    pub policy: OfflinePolicy,
+    /// Where the sign-ins are kept.
+    pub passwords: Arc<dyn SecretStore>,
+    pub sign_in: ChainConfig,
+    pub flow: Box<dyn SignInFlow>,
+}
+
+/// Core takes a store of its own, and a second try to read the accounts needs one more.
+struct Passwords(Arc<dyn SecretStore>);
+
+impl SecretStore for Passwords {
+    fn get(&self, key: &str) -> Result<Option<Secret>, StoreError> {
+        self.0.get(key)
+    }
+
+    fn set(&self, key: &str, secret: &Secret) -> Result<(), StoreError> {
+        self.0.set(key, secret)
+    }
+
+    fn delete(&self, key: &str) -> Result<bool, StoreError> {
+        self.0.delete(key)
+    }
 }
 
 /// Everything that outlives the window.
@@ -91,6 +119,13 @@ pub struct App {
     installations: RefCell<InstallationsScreen>,
     settings: RefCell<SettingsScreen>,
     settings_file: Arc<SettingsFile>,
+    accounts: RefCell<AccountsScreen>,
+    /// Read once, by a worker, and kept: the Minecraft tokens live in it.
+    account_list: Arc<OnceCell<LoadedAccounts>>,
+    policy: OfflinePolicy,
+    passwords: Arc<dyn SecretStore>,
+    sign_in: ChainConfig,
+    flow: Box<dyn SignInFlow>,
     runtime: Handle,
     messages: UnboundedSender<Message>,
     /// Made by the first worker that needs it: setting up TLS takes a while.
@@ -193,11 +228,7 @@ impl App {
     /// `messages` is the sending end of the channel that [`listen`] reads.
     pub fn new(setup: Setup, runtime: Handle, messages: UnboundedSender<Message>) -> Rc<Self> {
         let settings = setup.settings;
-        let screen = PlayScreen::new(
-            settings.selected_installation.clone(),
-            settings.offline_name.clone(),
-            setup.autoplay,
-        );
+        let screen = PlayScreen::new(settings.selected_installation.clone(), setup.autoplay);
         Rc::new(Self {
             store: Arc::new(InstallationStore::new(&setup.paths)),
             paths: setup.paths,
@@ -209,6 +240,12 @@ impl App {
                 turn: Mutex::default(),
             }),
             settings: RefCell::new(SettingsScreen::new(settings)),
+            accounts: RefCell::default(),
+            account_list: Arc::default(),
+            policy: setup.policy,
+            passwords: setup.passwords,
+            sign_in: setup.sign_in,
+            flow: setup.flow,
             runtime,
             messages,
             client: Arc::default(),
@@ -237,6 +274,7 @@ impl App {
     fn load(&self) {
         self.load_versions();
         self.change_store(Change::Nothing);
+        self.load_accounts();
     }
 
     /// Why the last window couldn't be opened, if that is what ended the event loop.
@@ -250,7 +288,16 @@ impl App {
 
     pub fn receive(self: &Rc<Self>, message: Message) {
         match message {
-            Message::Play(event) => self.play_screen(event),
+            Message::Play(event) => {
+                // Signing in again may have changed the account.
+                let has_signed_in =
+                    matches!(event, Event::Started | Event::Stopped | Event::Failed(_));
+                self.play_screen(event);
+                if has_signed_in {
+                    self.list_accounts();
+                }
+            }
+            Message::Accounts(event) => self.accounts_screen(event),
             Message::Installations(event) => self.installations_screen(event),
             Message::Settings(event) => {
                 if self.settings.borrow_mut().handle(event) {
@@ -319,8 +366,8 @@ impl App {
     }
 
     fn play_screen(self: &Rc<Self>, event: Event) {
-        // One that is being deleted can't be started.
-        if event == Event::Play && self.installations.borrow().is_busy() {
+        // One that is being deleted can't be started, nor by an account on its way out.
+        if event == Event::Play && self.is_changing() {
             return;
         }
         let effects = self.screen.borrow_mut().handle(event);
@@ -333,7 +380,120 @@ impl App {
         if installations.set_game_starts(starts) {
             drop(installations);
             self.with_window(|window| self.show_installations(window));
+            let effect = self.accounts.borrow_mut().set_game_starts(starts);
+            if let Some(effect) = effect {
+                self.carry_out_accounts(effect);
+            }
+            self.with_window(|window| self.show_accounts(window));
         }
+    }
+
+    fn is_changing(&self) -> bool {
+        self.installations.borrow().is_busy() || self.accounts.borrow().is_busy()
+    }
+
+    fn accounts_screen(self: &Rc<Self>, event: accounts::Event) {
+        use accounts::Event;
+
+        if let Event::Loaded(Err(failure)) = &event {
+            self.play_screen(play::Event::NoAccounts(failure.clone()));
+        }
+        let has_changed = matches!(event, Event::Changed(Ok(_)));
+        let is_news = matches!(event, Event::Loaded(Ok(_)) | Event::Changed(_));
+        // Only then is the name in the field not what the player types.
+        let sets_name = !matches!(event, Event::Rename(_));
+        let effect = self.accounts.borrow_mut().handle(event);
+        if let Some(effect) = effect {
+            self.carry_out_accounts(effect);
+        }
+        if has_changed {
+            self.play_screen(play::Event::AccountsChanged);
+        }
+        if is_news {
+            self.list_accounts();
+        }
+        self.with_window(|window| {
+            if sets_name {
+                self.show_offline_name(window);
+            }
+            self.show_accounts(window);
+            self.show_play(window);
+        });
+    }
+
+    /// Shows the accounts as they are now, and plays as the active one.
+    fn list_accounts(self: &Rc<Self>) {
+        let Some(LoadedAccounts { accounts, .. }) = self.account_list.get() else {
+            return;
+        };
+        self.accounts
+            .borrow_mut()
+            .set_listed(Listed::from(accounts));
+        self.with_window(|window| self.show_accounts(window));
+        let player = accounts.active_profile();
+        let player = player.map_err(|err| Failure::plain(err.sentence()));
+        self.play_screen(Event::Player(player));
+    }
+
+    fn carry_out_accounts(&self, effect: accounts::Effect) {
+        use accounts::Effect;
+
+        match effect {
+            Effect::Load => self.load_accounts(),
+            Effect::SignIn(way, attempt) => {
+                let messages = self.messages.clone();
+                let tell = move |news| {
+                    let _ =
+                        messages.send(Message::Accounts(accounts::Event::SignIn(attempt, news)));
+                };
+                self.flow.start(way, Arc::new(tell));
+            }
+            Effect::CancelSignIn => self.flow.cancel(),
+            Effect::OpenLink(address) => {
+                let _ = self.messages.send(Message::OpenLink(address));
+            }
+            Effect::Change(change) => self.change_accounts(change),
+        }
+    }
+
+    fn load_accounts(&self) {
+        let list = Arc::clone(&self.account_list);
+        let (paths, policy) = (self.paths.clone(), self.policy);
+        let (config, passwords) = (self.sign_in.clone(), Arc::clone(&self.passwords));
+        let offline_name = self.settings.borrow().settings().offline_name.clone();
+        let messages = self.messages.clone();
+        self.runtime.spawn(async move {
+            let load = || {
+                let passwords = Passwords(passwords);
+                accounts::load(&paths, config, policy, passwords, &offline_name)
+            };
+            let loaded = list.get_or_try_init(load).await;
+            let warnings = loaded.map(|loaded| loaded.warnings.clone()).map_err(|err| {
+                tracing::warn!(error = &err as &dyn std::error::Error, "no accounts");
+                Failure::new(&err, &newest_log(&paths.logs()))
+            });
+            let _ = messages.send(Message::Accounts(accounts::Event::Loaded(warnings)));
+        });
+    }
+
+    fn change_accounts(&self, change: accounts::Change) {
+        let Some(accounts) = self.known_accounts() else {
+            return;
+        };
+        let (logs, messages) = (self.paths.logs(), self.messages.clone());
+        self.runtime.spawn(async move {
+            let changed = change.apply(&accounts).await.map_err(|err| {
+                tracing::warn!(error = &err as &dyn std::error::Error, "the accounts");
+                Failure::refused(&err, &newest_log(&logs))
+            });
+            let _ = messages.send(Message::Accounts(accounts::Event::Changed(changed)));
+        });
+    }
+
+    /// `None` until they are read. Before that nobody can be chosen, changed or played as.
+    fn known_accounts(&self) -> Option<AccountList> {
+        let loaded = self.account_list.get()?;
+        Some(loaded.accounts.clone())
     }
 
     fn installations_screen(self: &Rc<Self>, event: installations::Event) {
@@ -528,9 +688,9 @@ impl App {
     }
 
     fn start_game(&self, installation: Installation, profile: LaunchProfile) {
-        if let LaunchProfile::Offline { name } = &profile {
-            self.remember(|settings| settings.offline_name.clone_from(name));
-        }
+        let Some(accounts) = self.known_accounts() else {
+            return;
+        };
         let settings = self.settings.borrow().settings().clone();
         let request = PlayRequest::from_installation(installation, &self.store, &settings, profile);
         let stop = CancellationToken::new();
@@ -546,7 +706,7 @@ impl App {
                     return;
                 }
             };
-            let job = play(request, &paths, &client, &Handle::current());
+            let job = play_with_accounts(request, &accounts, &paths, &client, &Handle::current());
             // Cancel may have been pressed before there was a job to cancel.
             let cancel = job.cancel.clone();
             let passes_it_on = tokio::spawn(async move {
@@ -586,12 +746,12 @@ impl App {
         let window = MainWindow::new()?;
         self.connect(&window);
         fill(&window);
-        let view = window.global::<PlayView>();
-        view.set_player(self.screen.borrow().name().into());
         self.show_play(&window);
         self.show_name(&window);
         self.show_installations(&window);
         self.show_settings(&window);
+        self.show_offline_name(&window);
+        self.show_accounts(&window);
         self.windows_opened.set(self.windows_opened.get() + 1);
         self.log_first_frame(&window);
         window.show()?;
@@ -634,8 +794,6 @@ impl App {
         let to = sender();
         view.on_choose(move |id| to(Event::Choose(id.into())));
         let to = sender();
-        view.on_rename(move |name| to(Event::Rename(name.into())));
-        let to = sender();
         view.on_open_crash_report(move || to(Event::OpenCrashReport));
         let to = sender();
         view.on_open_output(move || to(Event::OpenOutput));
@@ -672,6 +830,7 @@ impl App {
         let view = window.global::<InstallationsView>();
         view.on_play(move |id| to(Message::PlayThis(id.into())));
         self.connect_installations(&view);
+        self.connect_accounts(&window.global::<AccountsView>());
     }
 
     fn connect_installations(&self, view: &InstallationsView<'_>) {
@@ -719,6 +878,43 @@ impl App {
         view.on_leave(move || to(Event::Leave));
     }
 
+    fn connect_accounts(&self, view: &AccountsView<'_>) {
+        use accounts::Event;
+
+        let sender = || {
+            let messages = self.messages.clone();
+            move |event: Event| {
+                let _ = messages.send(Message::Accounts(event));
+            }
+        };
+        let to = sender();
+        view.on_add_microsoft(move || to(Event::AddMicrosoft));
+        let to = sender();
+        view.on_add_offline(move || to(Event::AddOffline));
+        let to = sender();
+        view.on_use(move |id| to(Event::Use(id.into())));
+        let to = sender();
+        view.on_ask_remove(move |id| to(Event::AskRemove(id.into())));
+        let to = sender();
+        view.on_retry(move || to(Event::Retry));
+        let to = sender();
+        view.on_remove(move || to(Event::Remove));
+        let to = sender();
+        view.on_keep(move || to(Event::Keep));
+        let to = sender();
+        view.on_rename(move |name| to(Event::Rename(name.into())));
+        let to = sender();
+        view.on_save(move || to(Event::Save));
+        let to = sender();
+        view.on_leave(move || to(Event::Leave));
+        let to = sender();
+        view.on_use_code(move || to(Event::UseCode));
+        let to = sender();
+        view.on_open_page(move || to(Event::OpenPage));
+        let to = sender();
+        view.on_cancel(move || to(Event::Cancel));
+    }
+
     /// Slint draws again only what changed.
     fn show_play(&self, window: &MainWindow) {
         let screen = self.screen.borrow();
@@ -731,13 +927,17 @@ impl App {
         view.set_version(screen.version().into());
         view.set_picker_text(screen.picker_text().into());
         view.set_can_choose(screen.can_choose());
-        view.set_can_play(screen.can_play() && !self.installations.borrow().is_busy());
+        view.set_can_play(screen.can_play() && !self.is_changing());
         view.set_can_retry(screen.can_retry());
         view.set_asks_for_first(screen.asks_for_first());
         view.set_working(screen.is_working());
         view.set_can_cancel(screen.can_cancel());
         view.set_progress(screen.progress());
         view.set_status(screen.status().into());
+        let warnings = screen.warnings().iter().map(SharedString::from);
+        if let Some(warnings) = changed(&view.get_warnings(), warnings) {
+            view.set_warnings(warnings);
+        }
         let (words, details) = parts(screen.problem().as_ref());
         view.set_problem(words);
         view.set_details(details);
@@ -825,6 +1025,56 @@ impl App {
         view.set_can_save(form.can_save());
     }
 
+    /// On its own, as the installation's name is.
+    fn show_offline_name(&self, window: &MainWindow) {
+        if let Some(form) = self.accounts.borrow().form() {
+            window.global::<AccountsView>().set_name(form.name.into());
+        }
+    }
+
+    fn show_accounts(&self, window: &MainWindow) {
+        let screen = self.accounts.borrow();
+        let view = window.global::<AccountsView>();
+        let (name, kind) = screen.chip();
+        view.set_chip_name(name.into());
+        view.set_chip_kind(kind.into());
+        let rows = screen.rows().iter().map(AccountRow::from);
+        if let Some(rows) = changed(&view.get_rows(), rows) {
+            view.set_rows(rows);
+        }
+        view.set_in_their_place(screen.in_their_place().into());
+        let notices = screen.notices().map(SharedString::from);
+        if let Some(notices) = changed(&view.get_notices(), notices) {
+            view.set_notices(notices);
+        }
+        view.set_status(screen.status().into());
+        view.set_can_change(screen.can_change());
+        view.set_can_add_offline(screen.can_add_offline());
+        view.set_can_retry(screen.can_retry());
+        let (words, details) = parts(screen.problem());
+        view.set_problem(words);
+        view.set_details(details);
+        view.set_question(screen.question().into());
+
+        let dialog = screen.sign_in_dialog();
+        view.set_signing_in(dialog.is_some());
+        if let Some(dialog) = dialog {
+            view.set_sign_in_text(dialog.text.into());
+            view.set_code(dialog.code.into());
+            view.set_can_use_code(dialog.can_use_code);
+            view.set_can_cancel(dialog.can_cancel);
+        }
+
+        let form = screen.form();
+        view.set_form_open(form.is_some());
+        if let Some(form) = form {
+            let (words, details) = parts(form.problem);
+            view.set_form_problem(words);
+            view.set_form_details(details);
+            view.set_can_save(form.can_save);
+        }
+    }
+
     fn show_settings(&self, window: &MainWindow) {
         let screen = self.settings.borrow();
         let view = window.global::<SettingsView>();
@@ -893,6 +1143,19 @@ impl From<Row> for InstallationRow {
     }
 }
 
+impl From<&accounts::Row> for AccountRow {
+    fn from(row: &accounts::Row) -> Self {
+        Self {
+            id: (&row.id).into(),
+            name: (&row.name).into(),
+            kind: row.kind.into(),
+            state: row.state.into(),
+            needs_care: row.needs_care,
+            active: row.is_active,
+        }
+    }
+}
+
 /// `None` when the list is as it was: a new model makes every row again and takes the keyboard away
 /// from the one that has it.
 fn changed<T: Clone + PartialEq + 'static>(
@@ -924,7 +1187,9 @@ async fn watch_game(
     let send = |event| {
         let _ = messages.send(Message::Play(event));
     };
-    let game = match follow(job, |progress| send(Event::Progress(progress))).await {
+    let show = |progress| send(Event::Progress(progress));
+    let warn = |text| send(Event::Warning(text));
+    let game = match follow(job, show, warn).await {
         Ok(game) => game,
         Err(err) if err.kind() == ErrorKind::Cancelled => return send(Event::Stopped),
         Err(err) => return send(Event::Failed(failed(&err, &logs))),
@@ -949,10 +1214,6 @@ fn fill(window: &MainWindow) {
     window.set_name(messages::NAME.into());
     window.set_pages(texts(PAGES.map(|(name, _)| name)));
     window.set_notes(texts(PAGES.map(|(_, note)| note)));
-    let view = window.global::<PlayView>();
-    view.set_asks_name(cfg!(feature = "dev-offline"));
-    view.set_account(messages::ACCOUNT.into());
-
     let about = window.global::<AboutView>();
     about.set_title(messages::version_line().into());
     let paragraphs = PARAGRAPHS.map(|about::Paragraph { text, link }| {

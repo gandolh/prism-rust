@@ -9,9 +9,14 @@ use tokio::time::{Instant, sleep_until};
 /// The window hears of a job's progress at most 15 times a second.
 const LOOK: Duration = Duration::from_millis(67);
 
-/// Reads the job to its end. `show` gets the newest progress when there is a new one; warnings and log
-/// lines go to the launcher's log. Nothing wakes up while the job is quiet.
-pub async fn follow<T>(mut job: JobHandle<T>, mut show: impl FnMut(Progress)) -> Result<T, Error> {
+/// Reads the job to its end. `show` gets the newest progress when there is a new one, and `warn` every
+/// warning, which goes to the launcher's log too, as log lines do. Nothing wakes up while the job is
+/// quiet.
+pub async fn follow<T>(
+    mut job: JobHandle<T>,
+    mut show: impl FnMut(Progress),
+    mut warn: impl FnMut(String),
+) -> Result<T, Error> {
     let mut next_look = Instant::now();
     loop {
         let progress = &mut job.progress;
@@ -24,7 +29,10 @@ pub async fn follow<T>(mut job: JobHandle<T>, mut show: impl FnMut(Progress)) ->
         };
         tokio::select! {
             event = job.events.recv() => match event {
-                Some(JobEvent::Warning(text)) => tracing::warn!("{text}"),
+                Some(JobEvent::Warning(text)) => {
+                    tracing::warn!("{text}");
+                    warn(text);
+                }
                 Some(JobEvent::Log(text)) => tracing::info!("{text}"),
                 // What failed, with its causes, comes from `wait`.
                 Some(JobEvent::Finished | JobEvent::Failed { .. }) | None => break,
@@ -62,9 +70,11 @@ mod tests {
         });
         let start = Instant::now();
         let mut shown = Vec::new();
-        follow(job, |progress| {
-            shown.push((start.elapsed(), progress.files_done))
-        })
+        follow(
+            job,
+            |progress| shown.push((start.elapsed(), progress.files_done)),
+            |_| {},
+        )
         .await
         .unwrap();
 
@@ -89,7 +99,7 @@ mod tests {
             }
             Err::<(), _>(Error::new(ErrorKind::DiskFull, "writing the client jar"))
         });
-        let err = follow(job, |_| {}).await.unwrap_err();
+        let err = follow(job, |_| {}, |_| {}).await.unwrap_err();
         assert_eq!(err.kind(), ErrorKind::DiskFull);
         assert_eq!(err.to_string(), "writing the client jar");
     }

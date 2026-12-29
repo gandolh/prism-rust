@@ -3,7 +3,9 @@
 use std::error::Error as _;
 use std::path::Path;
 
-use prism_rust_core::error::Error;
+use prism_rust_core::auth::chain::Step;
+use prism_rust_core::auth::{Kind, XboxRefusal};
+use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::{Installation, Unusable};
 use prism_rust_core::launch::crash::Reason;
 use prism_rust_core::loader::LoaderVersion;
@@ -29,20 +31,20 @@ pub const LITTLE_LEFT: &str = "This leaves little memory for the rest of the com
 pub const USE_THE_DEFAULT: &str = "Use the default";
 pub const AUTOMATIC: &str = "Automatic";
 pub const LIST_FAILED: &str = "Couldn't load the list of versions.";
-#[cfg(not(feature = "dev-offline"))]
-pub const SIGN_IN: &str = "You need to sign in with a Microsoft account to play.\n\
-    This build can't sign in yet.";
+pub const NO_ACCOUNTS: &str = "No accounts yet.";
+pub const NOT_SIGNED_IN: &str = "Not signed in";
+pub const MICROSOFT: &str = "Microsoft";
+pub const OFFLINE: &str = "Offline";
+pub const OWNS_GAME: &str = "Owns Minecraft";
+pub const OWNS_NO_GAME: &str = "Doesn't own Minecraft";
+pub const SIGN_IN_AGAIN: &str = "Sign in again";
+pub const IN_YOUR_BROWSER: &str = "Sign in with Microsoft in your browser.";
+pub const NO_CODE_YET: &str = "Asking Microsoft for a code.";
+pub const SIGN_IN_CANCELLED: &str = "Sign-in was cancelled.";
 pub const SECOND_COPY: &str = "While the game runs, Prism Rust waits out of sight and comes back when \
     you close the game.";
 const PANIC: &str = "Prism Rust hit a bug and stopped that task.\n\
     A report was saved in the logs folder.";
-
-/// The line under the name in the account chip, or the only one without a name.
-pub const ACCOUNT: &str = if cfg!(feature = "dev-offline") {
-    "Offline"
-} else {
-    "Not signed in"
-};
 
 /// What the player reads when something failed, and what they copy when they report it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,18 +65,33 @@ impl Failure {
     /// `log` is the launcher's log file.
     pub fn new(err: &Error, log: &Path) -> Self {
         let words = if is_panic(err) { PANIC } else { err.sentence() };
-        let mut details = err.to_string();
-        let mut cause = err.source();
-        while let Some(next) = cause {
-            details.push_str(&format!("\n{next}"));
-            cause = next.source();
-        }
-        details.push_str(&format!("\n\nLog: {}", log.display()));
         Self {
             words: words.to_owned(),
-            details,
+            details: details(err, log),
         }
     }
+
+    /// Of a change core refused. Without a cause, its sentence is all there is to know.
+    pub fn refused(err: &Error, log: &Path) -> Self {
+        let is_a_rule = matches!(err.kind(), ErrorKind::Invalid | ErrorKind::Unsupported);
+        if is_a_rule && err.source().is_none() {
+            Self::plain(err.sentence())
+        } else {
+            Self::new(err, log)
+        }
+    }
+}
+
+/// The error, every cause of it, and where the log is.
+pub fn details(err: &Error, log: &Path) -> String {
+    let mut details = err.to_string();
+    let mut cause = err.source();
+    while let Some(next) = cause {
+        details.push_str(&format!("\n{next}"));
+        cause = next.source();
+    }
+    details.push_str(&format!("\n\nLog: {}", log.display()));
+    details
 }
 
 fn is_panic(err: &Error) -> bool {
@@ -145,6 +162,110 @@ pub fn delete_question(name: &str) -> String {
     format!(
         "Delete {name}? Its worlds, mods and settings are deleted with it. This can't be undone."
     )
+}
+
+pub fn remove_question(name: &str) -> String {
+    format!("Remove {name} from Prism Rust? You can add it again later.")
+}
+
+pub fn enter_the_code(page: &str) -> String {
+    format!("Open {page} and enter this code:")
+}
+
+/// What a sign-in is doing once Microsoft's own part is over.
+pub fn signing_in(step: Step) -> &'static str {
+    match step {
+        Step::Xbox => "Checking your Xbox profile",
+        Step::Ownership => "Checking you own Minecraft",
+        Step::PlayerName => "Getting your player name",
+    }
+}
+
+/// Why there was no sign-in, and what to do. `general` is the same failure in core's own terms.
+pub fn no_sign_in(kind: Kind, general: ErrorKind) -> String {
+    let (what, then) = match kind {
+        Kind::NotAvailable | Kind::AppNotRegistered => {
+            ("Sign-in isn't available in this build.", "")
+        }
+        Kind::AppNotApproved => (
+            "Mojang hasn't approved this build of Prism Rust for sign-in yet.",
+            "Use a build that can sign in.",
+        ),
+        Kind::Cancelled => (SIGN_IN_CANCELLED, ""),
+        Kind::Declined => ("Sign-in was declined.", ""),
+        Kind::CodeExpired => ("The code expired.", "Start again."),
+        Kind::NoListener => (
+            "This computer can't wait for the browser's answer.",
+            "Use a code instead.",
+        ),
+        Kind::Xbox { refusal, code } => return no_xbox(refusal, code),
+        Kind::NotOwned => (
+            "This Microsoft account doesn't own Minecraft: Java Edition.",
+            "Sign in with the account that bought it.",
+        ),
+        Kind::NoProfileName => (
+            "This account has no Minecraft player name yet.",
+            "Pick one at minecraft.net, then add the account again.",
+        ),
+        Kind::RateLimited => (
+            "Microsoft is getting too many sign-in requests.",
+            "Wait a minute and try again.",
+        ),
+        Kind::SignInAgain => ("Your sign-in has expired.", "Sign in again."),
+        Kind::ServiceDown => (
+            "Microsoft's sign-in service isn't answering.",
+            "Try again later.",
+        ),
+        // A wrong clock is one of these too, and has words of its own.
+        Kind::Offline => (general.sentence(), ""),
+        Kind::Protocol => (
+            "Microsoft's sign-in answered in a way Prism Rust doesn't understand.",
+            "Start again. If it keeps happening, copy the details when you report it.",
+        ),
+    };
+    in_two_lines(what, then)
+}
+
+fn no_xbox(refusal: XboxRefusal, code: u64) -> String {
+    let (what, then) = match refusal {
+        XboxRefusal::Banned => ("This account is banned from Xbox, so it can't sign in.", ""),
+        XboxRefusal::ParentalControls => (
+            "A parent's settings block online play for this account.",
+            "Ask a parent to allow it in Microsoft Family.",
+        ),
+        XboxRefusal::NoXboxProfile => (
+            "This account has no Xbox profile yet.",
+            "Sign in once at xbox.com, then try again.",
+        ),
+        XboxRefusal::TermsNotAccepted => (
+            "This account hasn't accepted Xbox's terms.",
+            "Accept them at xbox.com, then try again.",
+        ),
+        XboxRefusal::CountryNotSupported => {
+            ("Xbox Live isn't offered in this account's country.", "")
+        }
+        XboxRefusal::ProofOfAge | XboxRefusal::ProofOfAgeOrPlaytime => (
+            "This account needs age verification.",
+            "Follow the steps Microsoft shows at xbox.com.",
+        ),
+        XboxRefusal::ChildWithoutFamily => (
+            "This child account isn't in a Microsoft family.",
+            "An adult adds it in Microsoft Family, then try again.",
+        ),
+        XboxRefusal::InvalidRequest | XboxRefusal::Other => {
+            let what = format!("Xbox refused the sign-in (code {code}).");
+            return in_two_lines(&what, "Try again later.");
+        }
+    };
+    in_two_lines(what, then)
+}
+
+fn in_two_lines(what: &str, then: &str) -> String {
+    if then.is_empty() {
+        what.to_owned()
+    } else {
+        format!("{what}\n{then}")
+    }
 }
 
 /// `--autoplay` with a name that isn't there.

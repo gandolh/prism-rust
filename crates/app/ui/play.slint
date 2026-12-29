@@ -1,6 +1,5 @@
-import { LineEdit, TextEdit } from "std-widgets.slint";
 import { Look } from "look.slint";
-import { Choice, Picker, TextButton, Trouble } from "controls.slint";
+import { Choice, Picker, Problem, TextButton, Trouble } from "controls.slint";
 
 // What the Play screen shows. The state behind it is Rust's: a callback only says what was asked.
 export global PlayView {
@@ -15,6 +14,8 @@ export global PlayView {
     in property <bool> can-cancel;
     in property <float> progress;
     in property <string> status;
+    // Of the last start, above the status.
+    in property <[string]> warnings;
     in property <string> problem;
     in property <string> details;
     in property <bool> can-retry;
@@ -25,76 +26,15 @@ export global PlayView {
     in property <bool> has-crash-report;
     in property <string> not-opened;
     in property <string> not-opened-file;
-    in property <bool> asks-name;
-    in property <string> account;
-    in-out property <string> player;
 
     callback play();
     callback cancel();
     callback retry();
     callback choose(string);
     callback add();
-    callback rename(string);
     callback open-crash-report();
     callback open-output();
     callback dismiss();
-}
-
-component Problem inherits Rectangle {
-    private property <bool> opened;
-
-    height: content.preferred-height;
-    border-radius: 10px;
-    background: Look.card;
-    border-width: 1px;
-    border-color: Look.line;
-
-    content := VerticalLayout {
-        padding: 20px;
-        spacing: 16px;
-
-        Text {
-            text: PlayView.problem;
-            font-size: 15px;
-            color: Look.text;
-            wrap: word-wrap;
-        }
-
-        if PlayView.can-retry || PlayView.asks-for-first || PlayView.details != "": HorizontalLayout {
-            alignment: start;
-            spacing: 10px;
-
-            if PlayView.can-retry: TextButton {
-                text: "Retry";
-                primary: true;
-                clicked => {
-                    PlayView.retry();
-                }
-            }
-
-            if PlayView.asks-for-first: TextButton {
-                text: "New installation";
-                primary: !PlayView.can-retry;
-                clicked => {
-                    PlayView.add();
-                }
-            }
-
-            if PlayView.details != "": TextButton {
-                text: "Details";
-                clicked => {
-                    root.opened = !root.opened;
-                }
-            }
-        }
-
-        if root.opened && PlayView.details != "": TextEdit {
-            height: 150px;
-            text: PlayView.details;
-            read-only: true;
-            font-size: 13px;
-        }
-    }
 }
 
 component Crash inherits Rectangle {
@@ -173,7 +113,14 @@ component Status inherits Rectangle {
             alignment: center;
             spacing: 10px;
 
-            Text {
+            for warning in PlayView.warnings: Text {
+                text: warning;
+                font-size: 14px;
+                color: Look.warning;
+                wrap: word-wrap;
+            }
+
+            if PlayView.status != "": Text {
                 text: PlayView.status;
                 font-size: 14px;
                 color: Look.text;
@@ -228,8 +175,9 @@ component Hero inherits Rectangle {
         background: @linear-gradient(180deg, Look.back.with-alpha(0) 0%, Look.back.with-alpha(0.9) 100%);
     }
 
-    VerticalLayout {
-        alignment: end;
+    foot := VerticalLayout {
+        y: parent.height - self.height;
+        height: self.preferred-height;
 
         HorizontalLayout {
             padding-left: 24px;
@@ -244,17 +192,27 @@ component Hero inherits Rectangle {
             }
         }
 
-        if PlayView.status != "": Status { }
+        if PlayView.status != "" || PlayView.warnings.length > 0: Status { }
     }
 
     if PlayView.crash-heading != "": Crash {
         width: min(560px, parent.width - 48px);
-        y: max(16px, (parent.height - 90px - self.height) / 2);
+        y: max(16px, (parent.height - max(90px, foot.height) - self.height) / 2);
     }
 
     if PlayView.problem != "" && PlayView.crash-heading == "": Problem {
         width: min(560px, parent.width - 48px);
-        y: max(16px, (parent.height - 90px - self.height) / 2);
+        y: max(16px, (parent.height - max(90px, foot.height) - self.height) / 2);
+        words: PlayView.problem;
+        details: PlayView.details;
+        can-retry: PlayView.can-retry;
+        other: PlayView.asks-for-first ? "New installation" : "";
+        retry => {
+            PlayView.retry();
+        }
+        other-clicked => {
+            PlayView.add();
+        }
     }
 }
 
@@ -287,32 +245,6 @@ component BottomBar inherits Rectangle {
             Text {
                 height: 22px;
                 text: "Installation";
-                font-size: 13px;
-                color: Look.quiet;
-                vertical-alignment: center;
-                accessible-role: none;
-            }
-        }
-
-        if PlayView.asks-name: VerticalLayout {
-            width: 170px;
-            alignment: center;
-            spacing: 10px;
-
-            LineEdit {
-                height: 38px;
-                font-size: 15px;
-                text <=> PlayView.player;
-                enabled: PlayView.can-choose;
-                accessible-label: "Player name";
-                edited(name) => {
-                    PlayView.rename(name);
-                }
-            }
-
-            Text {
-                height: 22px;
-                text: "Player name";
                 font-size: 13px;
                 color: Look.quiet;
                 vertical-alignment: center;

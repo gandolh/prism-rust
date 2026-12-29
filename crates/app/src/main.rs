@@ -11,8 +11,13 @@ mod screens;
 use std::env;
 use std::io::Write as _;
 use std::process::{Command, ExitCode};
+use std::sync::Arc;
 use std::time::Duration;
 
+use prism_rust_core::auth::ChainConfig;
+use prism_rust_core::auth::accounts::OfflinePolicy;
+use prism_rust_core::auth::secret_store::KeyringStore;
+use prism_rust_core::build_info::BuildInfo;
 use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::lock::DataLock;
@@ -25,6 +30,7 @@ use tokio::sync::mpsc::unbounded_channel;
 use tracing::level_filters::LevelFilter;
 
 use app::{App, Setup, listen, show_notice};
+use screens::accounts::sign_in::CoreSignIn;
 
 /// How long the last file work may take once the window is closed.
 const LAST_WORK: Duration = Duration::from_secs(3);
@@ -33,6 +39,13 @@ const LAST_WORK: Duration = Duration::from_secs(3);
 /// them.
 #[cfg(feature = "dev-offline")]
 const DEV_OFFLINE_MARKER: &str = "prism-rust-dev-offline-profile";
+
+/// Whether somebody who owns no Minecraft account may play here.
+const OFFLINE_POLICY: OfflinePolicy = if cfg!(feature = "dev-offline") {
+    OfflinePolicy::Always
+} else {
+    OfflinePolicy::NeedsOwnedAccount
+};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Renderer {
@@ -145,11 +158,17 @@ fn main() -> ExitCode {
         }
     };
 
+    let sign_in = ChainConfig::new(BuildInfo::current().msa_client_id, endpoints.clone());
+    let flow = CoreSignIn::new(sign_in.clone(), paths.logs(), runtime.handle().clone());
     let setup = Setup {
         paths,
         endpoints,
         settings,
         autoplay: options.autoplay.clone(),
+        policy: OFFLINE_POLICY,
+        passwords: Arc::new(KeyringStore),
+        sign_in,
+        flow: Box::new(flow),
     };
     let ended = run(&options, setup, &runtime);
     runtime.shutdown_timeout(LAST_WORK);

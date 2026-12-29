@@ -259,3 +259,11 @@ needs no network. Fabric on 1.21.1 and Quilt on 1.20.1 reached the title screen 
 started on Windows. The Fabric and Quilt parts of [mod-loaders.md](wiki/mod-loaders.md) are checked against the live servers and
 corrected: Fabric marks a single version stable, and Quilt lists one for 26.4.1 that it doesn't have. The Forge pages and the mod
 pages still wait for their check. `loader/mod.rs` holds what later loader and mod briefs ask. Next: brief 35.
+## [2026-12-29] done | Brief 35: the Accounts screen
+
+Accounts are on screen: a row for each with "Use" and "Remove", "Add Microsoft account" with a dialog for the browser and the
+code, and the sidebar's chip with the active one. The name field left Play, which now goes through `play_with_accounts`; a
+development build makes one offline profile at its first start, named from `offline_name`, and a player's build none. A
+start's warnings show at the foot of Play and no longer only in the log. On Linux a development build went from two empty
+folders to the title screen of 26.4.1, on a virtual display. No real account has signed in, and the Windows launch
+wasn't run. Next: brief 16.
