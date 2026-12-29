@@ -126,6 +126,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 - Live tests carry `#[ignore]` and run before a release (`cargo test -- --ignored`): install vanilla into a temp folder and verify every hash.
 - Waits run on Tokio's paused clock. Paused, the clock jumps to the next timer whenever the runtime is idle, the HTTP client's timeouts included, so a test that also talks to `wiremock` pauses it only while the code sleeps (`skipping_waits` in `crates/core/tests/auth_chain.rs`).
 - Few UI tests, since the UI is thin. Slint's software renderer draws a screen into memory, so they need no window.
+- A window test clicks, then waits. What a worker answers comes through the same channel as the click, and a fast one is there before the test begins to wait. `Desk::catch_up` therefore gives the app only what was in the channel when it began: a helper that empties the channel can take the answer that the next wait looks for, and that wait then ends after 60 s with "no message came". Wait for what the app shows (`wait_until`) where you can.
 
 ## Quality gates
 

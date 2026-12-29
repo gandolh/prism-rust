@@ -99,6 +99,11 @@ for the server that runs.
 That the lists keep their ids when online mode is switched has no test: nothing writes them then. The panel was drawn into memory and
 looked at, at 1280 x 720 and at 960 x 600.
 
+The two tests of a stopped server's panel failed in two of four runs of the whole test program, one in each. The app had its answer and showed
+it, but the helper that hands the clicks over (`Desk::catch_up`) had taken it along, and the wait for it began too late. It now hands over
+only what was there when it began. Slowed down on purpose, the old helper failed in ten tests, seven of them older than this brief, and
+the new one in none.
+
 **To capture a real server's lines,** on a scratch server whose EULA its owner accepted, with two real names:
 
 1. `server players <id> whitelist-add <name>`; `whitelist.json` then has the name and a UUID with hyphens.
