@@ -4,7 +4,8 @@
 use super::ui::ServerRow;
 use super::*;
 use crate::screens::servers::tests::write;
-use crate::screens::servers::{NotStarted, ServersScreen, System};
+use crate::screens::servers::{NotStarted, ServersScreen, System, players};
+use prism_rust_core::server::players::Order;
 use prism_rust_core::server::{EULA_LINK, ServerStore, State};
 
 const HOME: &str = "0000000a";
@@ -325,6 +326,204 @@ fn the_smallest_window_holds_the_servers() {
     assert!(bottom(&desk, "Save") <= 600.0);
 }
 
+const WHITELIST: &str = include_str!("../../../../core/tests/fixtures/server/whitelist.json");
+const OPERATORS: &str = include_str!("../../../../core/tests/fixtures/server/ops.json");
+const BANNED: &str = r#"[
+    {"name": "Birch_Wood", "reason": "Broke the bridge"},
+    {"name": "Old_Oak", "reason": "Banned by an operator."}
+]"#;
+
+impl Desk {
+    fn players<T>(&self, read: impl FnOnce(PlayersView<'_>) -> T) -> T {
+        let window = self.app.window.borrow();
+        read(window.as_ref().unwrap().global::<PlayersView>())
+    }
+
+    /// With the files of a server that ran before. Ids of its own: core knows by id which servers
+    /// run, for every test at once.
+    fn with_players(width: u32, height: u32, id: &str) -> Self {
+        let mut desk = Self::with_servers(width, height, &[(id, "Friends", "eula world")]);
+        let folder = desk.app.paths.servers().join(id);
+        for (file, text) in [
+            ("whitelist.json", WHITELIST),
+            ("ops.json", OPERATORS),
+            ("banned-players.json", BANNED),
+        ] {
+            std::fs::write(folder.join(file), text).unwrap();
+        }
+        desk.manage();
+        desk.open_players();
+        desk
+    }
+
+    fn open_players(&mut self) {
+        self.do_click("Players");
+        self.wait_for_players(|event| matches!(event, players::Event::Read { .. }));
+    }
+
+    fn wait_for_players(&mut self, is_it: impl Fn(&players::Event) -> bool) {
+        while !matches!(
+            self.receive(),
+            Message::Servers(servers::Event::Players(event)) if is_it(&event)
+        ) {}
+    }
+
+    /// Clicks, and waits for what comes of the order.
+    fn order(&mut self, label: &str) {
+        self.do_click(label);
+        self.wait_for_players(|event| matches!(event, players::Event::Answered { .. }));
+    }
+
+    fn type_name(&mut self, name: &str) {
+        self.click_on(&self.control_of("Player name", AccessibleRole::TextInput));
+        for letter in name.chars() {
+            self.press(letter);
+        }
+        self.catch_up();
+    }
+
+    fn listed_players(&self) -> Vec<(String, String)> {
+        let rows = self.players(|view| view.get_rows());
+        rows.iter()
+            .map(|row| (row.name.into(), row.note.into()))
+            .collect()
+    }
+
+    /// What Mojang says about a name.
+    fn mojang_says(&self, name: &str, answer: ResponseTemplate) {
+        let place = "/api.minecraftservices.com/minecraft/profile/lookup/name";
+        let mock = Mock::given(path(format!("{place}/{name}"))).respond_with(answer);
+        self.runtime.block_on(mock.mount(&self.server));
+    }
+
+    /// Where the lowest control of the panel ends.
+    fn bottom_of(&self, label: &str) -> f32 {
+        let control = self.control(label);
+        control.absolute_position().y + control.size().height
+    }
+}
+
+fn row(name: &str, note: &str) -> (String, String) {
+    (name.to_owned(), note.to_owned())
+}
+
+#[test]
+fn a_stopped_servers_players_are_changed_in_its_files() {
+    let id = "0000002a";
+    let mut desk = Desk::with_players(1280, 720, id);
+    desk.mojang_says("nobody_7", ResponseTemplate::new(404));
+    let answer = r#"{"id": "5627dd98e6be3c21b8a8e92344183641", "name": "Steve"}"#;
+    desk.mojang_says("steve", ResponseTemplate::new(200).set_body_string(answer));
+    let banned = "Banned, so this player can't join";
+    let first = [row("Alex", ""), row("Birch_Wood", banned)];
+    assert_eq!(desk.listed_players(), first);
+    desk.screen.picture("players-whitelist");
+
+    desk.type_name("ab");
+    desk.do_click("Add");
+    let note = desk.players(|view| view.get_note());
+    assert_eq!(note, "Names are 3 to 16 letters, digits or underscores.");
+    desk.screen.picture("players-name-rule");
+    for (name, words) in [
+        ("alex", "Alex is already on the whitelist."),
+        ("nobody_7", "No player named nobody_7 exists."),
+    ] {
+        desk.players(|view| view.set_name(name.into()));
+        desk.order("Add");
+        assert_eq!(desk.players(|view| view.get_note()), words);
+        assert_eq!(
+            desk.players(|view| view.get_name()),
+            name,
+            "what is typed stays"
+        );
+        desk.screen.picture(&format!("players-{name}"));
+    }
+    // Return is the button.
+    desk.players(|view| view.set_name("".into()));
+    desk.type_name("steve");
+    desk.press(Key::Return);
+    desk.wait_for_players(|event| matches!(event, players::Event::Answered { .. }));
+    assert_eq!(desk.listed_players()[2], row("Steve", ""));
+    assert_eq!(desk.players(|view| view.get_name()), "");
+    let file = desk.app.paths.servers().join(id).join("whitelist.json");
+    let saved = || std::fs::read_to_string(&file).unwrap();
+    assert!(
+        saved().contains("5627dd98-e6be-3c21-b8a8-e92344183641"),
+        "{}",
+        saved()
+    );
+
+    // The switch is one of the server's settings.
+    let door = "Only listed players can join";
+    assert_eq!(desk.control(door).accessible_checked(), Some(false));
+    desk.screen.picture("players-anyone");
+    desk.order(door);
+    assert_eq!(desk.control(door).accessible_checked(), Some(true));
+    desk.screen.picture("players-only-listed");
+    let properties = file.with_file_name("server.properties");
+    let properties = std::fs::read_to_string(properties).unwrap();
+    assert!(properties.contains("white-list=true"), "{properties}");
+    desk.order("Remove Alex");
+    assert_eq!(desk.listed_players()[0], row("Birch_Wood", banned));
+    assert!(!saved().contains("Alex"), "{}", saved());
+
+    desk.do_click("Operators");
+    let note = "Operator (level 2). Banned, so this player can't join";
+    let expected = [row("Birch_Wood", note), row("Alex", "")];
+    assert_eq!(desk.listed_players(), expected);
+    desk.screen.picture("players-operators");
+    desk.do_click("Banned");
+    assert_eq!(
+        desk.listed_players()[0],
+        row("Birch_Wood", "Broke the bridge")
+    );
+    desk.screen.picture("players-banned");
+    desk.order("Pardon Birch_Wood");
+    desk.order("Pardon Old_Oak");
+    assert_eq!(desk.listed_players(), []);
+    desk.screen.picture("players-nobody-banned");
+    desk.do_click("Online");
+    desk.screen.picture("players-online-stopped");
+    let place = desk.players(|view| view.get_in_their_place());
+    assert_eq!(place, "Start the server to see who is online.");
+
+    // While it starts, nothing can be changed.
+    desk.do_click("Whitelist");
+    desk.tell(servers::Event::State(id.to_owned(), State::Starting));
+    let locked = desk.players(|view| view.get_locked());
+    assert_eq!(locked, "Wait for the server to finish starting.");
+    assert_eq!(desk.control("Add").accessible_enabled(), Some(false));
+    desk.screen.picture("players-starting");
+
+    desk.do_click("Back");
+    assert_eq!(desk.page().name, "Friends");
+}
+
+#[test]
+fn the_smallest_window_holds_the_players() {
+    let mut desk = Desk::with_players(960, 600, "0000002b");
+    // Slint has its own idea of how far a row is from the next.
+    desk.screen.picture("players-small-whitelist");
+    assert!(desk.bottom_of("Remove Birch_Wood") <= 600.0);
+    desk.do_click("Operators");
+    desk.screen.picture("players-small-operators");
+    assert!(desk.bottom_of("Remove operator Alex") <= 600.0);
+    desk.do_click("Banned");
+    let failure = Failure {
+        words: "Can't look the name up right now. Try again in a minute, or start the server and \
+                add the player from its console."
+            .to_owned(),
+        details: "https://api.minecraftservices.com/ answered 429 Too Many Requests".to_owned(),
+    };
+    desk.tell(servers::Event::Players(players::Event::Answered {
+        id: "0000002b".to_owned(),
+        order: Order::Pardon("Old_Oak".to_owned()),
+        answer: Err(failure),
+    }));
+    desk.screen.picture("players-small-banned");
+    assert!(desk.bottom_of("Pardon Birch_Wood") <= 600.0);
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod with_java {
     use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -339,6 +538,7 @@ mod with_java {
     /// Ids of their own: core knows by id which servers run, for every test at once.
     const CONSOLE: &str = "0000001a";
     const JOINED: &str = "0000001b";
+    const PLAYERS: &str = "0000001c";
     const VERSION: &str = "1.21.1";
     const JAVA_INDEX: &str = "launchermeta.mojang.com/v1/products/java-runtime/\
         2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
@@ -354,6 +554,13 @@ case "$*" in
     echo '[12:00:01] [Server thread/INFO]: Done (0.5s)! For help, type "help"'
     while read -r line; do
         echo "[12:00:02] [Server thread/INFO]: You said $line"
+        case "$line" in
+        "whitelist add "*) echo "[12:00:02] [Server thread/INFO]: Added Steve to the whitelist" ;;
+        "whitelist remove "*)
+            echo "[12:00:02] [Server thread/INFO]: Removed Steve from the whitelist" ;;
+        "kick "*) echo "[12:00:02] [Server thread/INFO]: Kicked Steve: Lunch" ;;
+        list) echo "[12:00:02] [Server thread/INFO]: There are 2 of a max of 20 players online: Steve, Alex" ;;
+        esac
         if [ "$line" = many ]; then
             for number in $(seq 1 2100); do echo "line $number"; done
         fi
@@ -580,6 +787,53 @@ esac
 
         desk.runtime.block_on(desk.app.stop_servers());
         assert_eq!(desk.notes(), "saved\n");
+    }
+
+    #[test]
+    fn a_running_server_is_told_about_its_players_and_says_who_is_there() {
+        let _turn = turn();
+        let mut desk = Desk::sized(1280, 720);
+        desk.offer_the_game();
+        write(&desk.app.paths, PLAYERS, "Friends", VERSION, "eula world");
+        on_a_free_port(&desk, PLAYERS);
+        desk.open();
+        desk.open_servers();
+        desk.manage();
+        desk.do_click("Start");
+        desk.wait_for("Running");
+        desk.open_players();
+        desk.type_name("steve");
+        desk.order("Add");
+        assert_eq!(desk.listed_players(), [row("Steve", "")]);
+        desk.screen.picture("players-running");
+        let folder = desk.app.paths.servers().join(PLAYERS);
+        assert!(
+            !folder.join("whitelist.json").exists(),
+            "the server writes it"
+        );
+
+        desk.order("Online");
+        assert_eq!(desk.listed_players(), [row("Steve", ""), row("Alex", "")]);
+        desk.screen.picture("players-online");
+        desk.players(|view| view.set_reason("Lunch".into()));
+        desk.order("Kick Steve");
+        assert_eq!(desk.listed_players(), [row("Alex", "")]);
+        assert_eq!(desk.players(|view| view.get_reason()), "");
+
+        // Also what the launcher's panel didn't ask for.
+        desk.do_click("Whitelist");
+        desk.order("Remove Steve");
+        assert_eq!(desk.listed_players(), []);
+        let server = prism_rust_core::server::running(PLAYERS).unwrap();
+        server.send("whitelist add Steve").unwrap();
+        desk.wait_until(|app| {
+            let window = app.window.borrow();
+            let view = window.as_ref().unwrap().global::<PlayersView>();
+            view.get_rows().row_count() == 1
+        });
+        desk.runtime.block_on(desk.app.stop_servers());
+        desk.wait_for_players(|event| matches!(event, players::Event::Read { .. }));
+        assert_eq!(desk.listed_players(), [], "as the files have it");
     }
 
     #[test]

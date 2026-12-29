@@ -1,0 +1,22 @@
+# The answers of a server's console, as the table in corpus/wiki/servers.md has them: "command => line".
+# The words are those in 26.4.1's jar. No line here was captured from a running server.
+whitelist add Steve => [12:00:00] [Server thread/INFO]: Added Steve to the whitelist
+whitelist remove Steve => [12:00:00] [Server thread/INFO]: Removed Steve from the whitelist
+whitelist on => [12:00:00] [Server thread/INFO]: Whitelist is now turned on
+whitelist off => [12:00:00] [Server thread/INFO]: Whitelist is now turned off
+whitelist reload => [12:00:00] [Server thread/INFO]: Reloaded the whitelist
+whitelist list => [12:00:00] [Server thread/INFO]: There are 2 whitelisted player(s): Steve, Alex
+whitelist list => [12:00:00] [Server thread/INFO]: There are no whitelisted players
+op Steve => [12:00:00] [Server thread/INFO]: Made Steve a server operator
+deop Steve => [12:00:00] [Server thread/INFO]: Made Steve no longer a server operator
+ban Steve => [12:00:00] [Server thread/INFO]: Banned Steve: Banned by an operator.
+ban Steve Broke the bridge: twice => [12:00:00] [Server thread/INFO]: Banned Steve: Broke the bridge: twice
+pardon Steve => [12:00:00] [Server thread/INFO]: Unbanned Steve
+ban-ip 192.0.2.7 => [12:00:00] [Server thread/INFO]: Banned IP 192.0.2.7: Banned by an operator.
+pardon-ip 192.0.2.7 => [12:00:00] [Server thread/INFO]: Unbanned IP 192.0.2.7
+kick Steve => [12:00:00] [Server thread/INFO]: Kicked Steve: Kicked by an operator.
+kick Steve Lunch => [12:00:00] [Server thread/INFO]: Kicked Steve: Lunch
+list => [12:00:00] [Server thread/INFO]: There are 0 of a max of 20 players online: 
+list => [12:00:00] [Server thread/INFO]: There are 1 of a max of 20 players online: Steve
+list => [12:00:00] [Server thread/INFO]: There are 2 of a max of 20 players online: Steve, Alex
+stop => [12:00:00] [Server thread/INFO]: Stopping the server

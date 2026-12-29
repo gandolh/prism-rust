@@ -1,0 +1,15 @@
+[
+  {
+    "uuid": "0f0e0d0c-0b0a-4908-8706-050403020100",
+    "name": "Birch_Wood",
+    "level": 2,
+    "bypassesPlayerLimit": true,
+    "since": { "day": 3 }
+  },
+  {
+    "uuid": "36532b5e-c442-3dbb-a24c-c7e55d0f979a",
+    "name": "Alex",
+    "level": 4,
+    "bypassesPlayerLimit": false
+  }
+]

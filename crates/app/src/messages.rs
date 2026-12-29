@@ -574,6 +574,23 @@ pub const NO_HOME_NETWORK: &str =
 pub const NO_COMMANDS_NOW: &str = "The server isn't running, so it can't take commands.";
 pub const PVP_SENT: &str = "The server was told. Its console has the answer.";
 
+pub const NOBODY_LISTED: &str = "Nobody is on the whitelist yet. Add a friend by name.";
+pub const NO_OPERATORS: &str = "This server has no operators yet.";
+pub const NOBODY_BANNED: &str = "Nobody is banned.";
+pub const NOBODY_ONLINE: &str = "Nobody is online.";
+pub const START_TO_SEE: &str = "Start the server to see who is online.";
+/// Under a name that is on another list than the banned players'.
+pub const BANNED_TOO: &str = "Banned, so this player can't join";
+
+/// Under an operator who may use fewer commands than the others.
+pub fn operator_level(level: u64) -> String {
+    format!("Operator (level {level})")
+}
+
+pub fn players_online(count: u32, most: u32) -> String {
+    format!("{count} of {most} players online.")
+}
+
 /// What a server that starts, or is being made, is doing.
 pub fn server_working(progress: Progress) -> String {
     match progress.stage {

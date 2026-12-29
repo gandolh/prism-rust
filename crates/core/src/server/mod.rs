@@ -4,7 +4,9 @@ pub mod console;
 mod eula;
 pub mod lan;
 mod model;
+pub mod players;
 mod process;
+pub mod profiles;
 pub mod properties;
 mod store;
 

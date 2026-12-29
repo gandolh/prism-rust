@@ -531,3 +531,60 @@ fn what_is_on_disk_says_whether_it_ever_ran_and_who_gets_in() {
     };
     assert!(listed.contains(&damaged), "{listed:?}");
 }
+
+#[test]
+fn the_players_panel_follows_its_server_and_leaves_to_its_page() {
+    let mut screen = running(known(HOME), &[]);
+    let read = || Effect::ReadPlayers(HOME.to_owned());
+    screen.handle(Event::Show(HOME.to_owned()));
+    assert_eq!(screen.handle(Event::OpenPlayers), [read()]);
+    assert_eq!(screen.listens_to(), Some(HOME));
+    let (_, row, status) = screen.players().unwrap();
+    assert_eq!((&*row.name, status), ("Friends", Status::Running));
+
+    // With the details of what went wrong, until the next order.
+    let failure = Failure {
+        words: "The lists can't be read.".to_owned(),
+        details: "ops.json".to_owned(),
+    };
+    screen.handle(Event::Players(players::Event::Read {
+        id: HOME.to_owned(),
+        lists: Err(failure),
+    }));
+    assert_eq!(problem(&screen), "The lists can't be read.");
+    let online = Event::Players(players::Event::Pick(players::Tab::Online));
+    let ask = Effect::Order(HOME.to_owned(), Order::WhoIsOnline);
+    assert_eq!(screen.handle(online), [ask]);
+    assert_eq!(problem(&screen), "");
+
+    let ended = State::Stopped(Ended {
+        reason: EndReason::Stopped,
+        exit: GameExit::Code(0),
+        crash_report: None,
+        last_lines: Vec::new(),
+    });
+    let effects = screen.handle(Event::State(HOME.to_owned(), ended));
+    assert_eq!(effects, [Effect::Read, read()]);
+    assert_eq!(screen.handle(Event::Leave), [Effect::FindAddresses]);
+    assert_eq!(screen.page(), Some(HOME));
+}
+
+/// Windows asks about the network at the first start, whatever the player set before it.
+#[test]
+fn a_server_whose_players_were_set_before_its_first_start_is_still_new() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = DataPaths::current(Some(dir.path().to_owned())).unwrap();
+    write(&paths, HOME, "Friends", "1.21.1", "eula operator");
+    let store = ServerStore::new(&paths);
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.build().unwrap();
+    let is_new = || {
+        let known = runtime.block_on(known::read(&store, HOME)).unwrap();
+        assert!(known.has_operator);
+        known.is_new
+    };
+    assert!(is_new());
+    // The launcher never writes this one, and the server does at its first start.
+    std::fs::write(store.folder(HOME).join("banned-ips.json"), "[]").unwrap();
+    assert!(!is_new());
+}

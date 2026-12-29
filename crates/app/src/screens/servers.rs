@@ -3,12 +3,14 @@
 
 pub mod form;
 pub mod known;
+pub mod players;
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 
 use prism_rust_core::installation::{Entry, Installation};
 use prism_rust_core::server::lan::typed_address;
+use prism_rust_core::server::players::Order;
 use prism_rust_core::server::properties::Properties;
 use prism_rust_core::server::{EULA_LINK, EULA_NEEDED, EndReason, State};
 use prism_rust_core::task::Progress;
@@ -16,6 +18,7 @@ use prism_rust_core::task::Progress;
 use crate::messages::{self, Failure};
 use form::{Changes, NewForm, SettingsForm, Versions, Wanted};
 use known::{Known, Listed};
+use players::PlayersPanel;
 
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -37,6 +40,8 @@ pub enum Event {
     /// For the console of the server on the page.
     Send(String),
     OpenSettings,
+    OpenPlayers,
+    Players(players::Event),
     // From the question.
     Yes,
     No,
@@ -58,6 +63,7 @@ pub enum Event {
     Save,
     // From either form.
     PickMemory(String),
+    /// From the players too.
     Leave,
     // From the workers.
     Listed(Result<Vec<Listed>, Failure>),
@@ -128,6 +134,8 @@ pub enum Effect {
     },
     MakeInstallation(String),
     ReadSettings(String),
+    ReadPlayers(String),
+    Order(String, Order),
     Change(Change),
     Send(String, String),
     TurnPvp(String, bool),
@@ -189,6 +197,7 @@ enum View {
     Server(String),
     New(Box<NewForm>),
     Settings(Box<SettingsForm>),
+    Players(Box<PlayersPanel>),
 }
 
 enum Asking {
@@ -352,6 +361,14 @@ impl ServersScreen {
                 }
                 Err(failure) => self.fail(Some(id), failure),
             },
+            Event::OpenPlayers => {
+                if let Some(id) = self.page().map(str::to_owned) {
+                    self.problem = None;
+                    self.view = View::Players(Box::new(PlayersPanel::new(id.clone())));
+                    return vec![Effect::ReadPlayers(id)];
+                }
+            }
+            Event::Players(event) => return self.change_players(event),
             Event::Yes => return self.agree(),
             Event::No => self.asking = None,
             Event::Listed(Ok(servers)) => self.set_servers(servers),
@@ -424,6 +441,10 @@ impl ServersScreen {
                 let id = form.id.clone();
                 return self.show(id);
             }
+            (View::Players(panel), Event::Leave) => {
+                let id = panel.id.clone();
+                return self.show(id);
+            }
             (View::Settings(form), Event::Set { key, value }) => form.set(&key, value),
             (View::Settings(form), Event::PickMemory(id)) => form.pick_memory(&id),
             (View::Settings(form), Event::TurnPvp(on)) => {
@@ -445,6 +466,26 @@ impl ServersScreen {
             _ => {}
         }
         Vec::new()
+    }
+
+    fn change_players(&mut self, event: players::Event) -> Vec<Effect> {
+        let View::Players(panel) = &mut self.view else {
+            return Vec::new();
+        };
+        let id = panel.id.clone();
+        let status = self.statuses.get(&id).copied();
+        match panel.handle(event, status.unwrap_or(Status::Stopped)) {
+            Ok(effects) => {
+                if !effects.is_empty() {
+                    self.problem = None;
+                }
+                effects
+            }
+            Err(failure) => {
+                self.fail(Some(id), failure);
+                Vec::new()
+            }
+        }
     }
 
     /// Opens a server's own page.
@@ -556,10 +597,12 @@ impl ServersScreen {
                         words: ended.reason.sentence().to_owned(),
                         details: details.unwrap_or_default(),
                     };
-                    self.fail(Some(id), failure);
+                    self.fail(Some(id.clone()), failure);
                 }
                 // It may have made its world and its operator.
-                return vec![Effect::Read];
+                let mut effects = vec![Effect::Read];
+                effects.extend(self.tell_players(&id));
+                return effects;
             }
         };
         // The player pressed Stop while it was starting, and it hasn't heard of that yet.
@@ -567,10 +610,19 @@ impl ServersScreen {
             self.statuses.insert(id.clone(), status);
         }
         self.progress.remove(&id);
+        let mut effects = self.tell_players(&id);
         if status == Status::Running {
-            return vec![Effect::FindAddresses];
+            effects.push(Effect::FindAddresses);
         }
-        Vec::new()
+        effects
+    }
+
+    fn tell_players(&mut self, id: &str) -> Vec<Effect> {
+        let status = self.status(id);
+        match &mut self.view {
+            View::Players(panel) if panel.id == id => panel.server_is(status),
+            _ => Vec::new(),
+        }
     }
 
     fn forget_run(&mut self, id: &str) {
@@ -735,6 +787,15 @@ impl ServersScreen {
         }
     }
 
+    /// The server whose console matters to what is open.
+    pub fn listens_to(&self) -> Option<&str> {
+        match &self.view {
+            View::Server(id) => Some(id),
+            View::Players(panel) => Some(&panel.id),
+            _ => None,
+        }
+    }
+
     pub fn server(&self) -> Option<ServerPage> {
         let known = self.known(self.page()?)?;
         let server = &known.server;
@@ -807,6 +868,16 @@ impl ServersScreen {
         form.is_some_and(|form| self.status(&form.id) == Status::Running)
     }
 
+    /// The players' panel, with its server and what that is doing.
+    pub fn players(&self) -> Option<(&PlayersPanel, Row, Status)> {
+        let View::Players(panel) = &self.view else {
+            return None;
+        };
+        let known = self.known(&panel.id)?;
+        let row = self.row(&Listed::Ready(known.clone()));
+        Some((panel, row, self.status(&panel.id)))
+    }
+
     pub fn total_mb(&self) -> u32 {
         self.total_mb
     }
@@ -851,6 +922,7 @@ impl ServersScreen {
         let own = match &self.view {
             View::Server(own) => Some(own),
             View::Settings(form) => Some(&form.id),
+            View::Players(panel) => Some(&panel.id),
             View::List | View::New(_) => None,
         };
         let known = id.as_ref().and_then(|id| self.known(id));

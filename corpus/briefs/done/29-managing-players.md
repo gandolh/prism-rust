@@ -62,3 +62,76 @@ Read [servers.md](../../wiki/servers.md) ("Player files", "Console commands", "N
 Before the builder session: brief 26's scratch server exists in the WSL data folder with your own EULA acceptance (brief 26's owner step); give its id to the controller.
 
 After the build, on the Windows PC: add a friend while the server is stopped and again while it runs, have them join, make them operator, kick and pardon them, and say what felt wrong.
+
+## Outcome (2026-12-29)
+
+**A server's page has a Players panel, and nobody has used it with a real server yet.** "Players" beside "Server settings" opens four
+tabs: Whitelist with the switch "Only listed players can join", Operators, Banned and Online. A stopped server has its files edited, a
+running one is told through its console and none of its files is written. `server players` in the dev CLI does the first half. No line in
+the tests was captured from a real server: they are the ones of the table in [servers.md](../../wiki/servers.md), and a script stood in
+for the server that runs.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` | **not run here**, a step for later. Format, clippy for the four crates and the app's second build, and the tests of core, the app and the dev CLI pass |
+| The tests the brief lists | yes, below |
+| `live_profile_lookup` | yes, once: `notch` came back as Notch with the id in the fixture, hyphens added, and a made-up name was refused with "No player named … exists." |
+| Each command of the table on a real server, its line in a fixture | **not run**: no server was started. Every line of the table is a fixture instead, and none could be captured |
+| A name added while the server is stopped, another while it runs, both in `whitelist list` | **not run**, for the same reason. The file edit and the running mode are each tested |
+| The corpus lint passes | yes |
+
+| Decision | The test that holds it |
+|---|---|
+| A running server hears commands only, and its files stay as they are | `a_running_server_is_told_by_its_console_and_its_files_stay_as_they_are`, with the lookup never asked |
+| No line break reaches the console | `no_line_break_reaches_the_console`, for every order with a name and both with a reason |
+| Three seconds without an answer | `a_server_that_says_nothing_for_three_seconds_didnt_confirm`, on a clock the test moves; a later answer still counts: `a_change_the_server_confirms_is_on_the_list_also_when_it_comes_late` |
+| Starting and stopping lock the panel | `a_server_that_starts_or_stops_is_told_nothing`, `a_server_that_starts_or_stops_locks_the_panel` |
+| Edits keep unknown keys and the order, a second add changes nothing | `a_stopped_servers_whitelist_keeps_everything_else_in_it`, which also reads `banned-ips.json` before and after |
+| Level 4 for a new operator, an older level never raised | `an_operator_gets_level_four_and_an_older_level_is_never_raised` |
+| Bans with a reason, pardon, the offline id without a request | `a_ban_is_written_as_the_server_writes_one_and_pardoned` |
+| The lookup's 200, 404, 429 and its month in the cache | the four tests beside `profiles.rs` |
+| Names and reasons | `a_name_or_a_reason_that_breaks_the_rules_changes_and_asks_nothing` in core, and its like in the panel |
+| Every line of the table, refusals, older words, a player's chat | `every_answer_of_a_console_is_read`, `a_refusal_is_the_servers_own_line_and_older_words_are_known` |
+| The list of who is online, and a kick | `who_is_online_is_asked_when_it_is_looked_at_and_when_the_server_is_ready` |
+| The whole panel in a window, stopped and running | `a_stopped_servers_players_are_changed_in_its_files`, `a_running_server_is_told_about_its_players_and_says_who_is_there`, `the_smallest_window_holds_the_players` |
+| The dev CLI | `players_are_changed_in_the_files_of_a_stopped_server` |
+
+That the lists keep their ids when online mode is switched has no test: nothing writes them then. The panel was drawn into memory and
+looked at, at 1280 x 720 and at 960 x 600.
+
+**To capture a real server's lines,** on a scratch server whose EULA its owner accepted, with two real names:
+
+1. `server players <id> whitelist-add <name>`; `whitelist.json` then has the name and a UUID with hyphens.
+2. `server start <id> --stop-after 30` with a `--send` for each of: `whitelist list`, `whitelist add <other>`, `whitelist add <other>` again,
+   `whitelist list`, `whitelist remove <other>`, `whitelist remove <other>` again, `whitelist off`, `whitelist off` again, `whitelist on`,
+   `whitelist reload`, `op <other>`, `op <other>` again, `deop <other>`, `ban <other> Broke the bridge`, `ban <other>` again, `pardon <other>`,
+   `ban-ip 192.0.2.7`, `pardon-ip 192.0.2.7`, `kick <other>`, `whitelist add Zq7_nobody_x9_Zq`, `list`.
+3. Each line it prints goes into `crates/core/tests/fixtures/server/console.txt` in the place of the table's.
+
+`parse_response` answers `None` to `whitelist reload`, `whitelist list`, `ban-ip`, `pardon-ip` and `stop`, on purpose: the launcher sends
+none of them and waits for none.
+
+**What the code does that the brief left open:**
+
+- The four tabs are the app's own buttons, the open one in the colour of the sidebar's chosen page. The app had no tabs before.
+- A server counts as new until it has `banned-ips.json` or its world folder. It was `ops.json`, which the launcher now writes itself, and
+  on Windows the note about the firewall would have been lost.
+- A name is asked about once: a 429 or a server fault is told to the player at once, where the client would have waited up to a minute.
+- A player who is on the list under an older name isn't added a second time.
+- The server's own "That player does not exist" and "No player was found" are shown too, and its words before 1.13 are read for each
+  command, all from memory and marked so in [servers.md](../../wiki/servers.md).
+- A list that can't be read is an error, never an empty list that the next change would write.
+- In a rewritten file the keys of an entry come out in alphabetical order. The entries keep theirs.
+
+**Known gaps:**
+
+- The operator picked in the form for a new server becomes one at the first start, so the Operators tab is empty until then.
+- Before 1.13 `list` is said to print the names on a line of its own, which isn't read: the panel shows the count alone.
+- What an operator changes from the game's chat is on the panel once it is opened again.
+
+**For later briefs:** `server::players::{Order, Response, Change, carry_out, parse_response}` and `ServerStore::players(id)`;
+`server::profiles::Profiles` for a name's UUID. The app's part is
+`crates/app/src/screens/servers/players.rs`, `crates/app/src/app/players_panel.rs` and `crates/app/ui/players.slint`. `cargo xtask fixtures`
+records `profile.json` for the tests too; the file here was written by hand in that form, and the live lookup confirmed its two values.
+
+**Left for the owner:** the walk on Windows in the brief's Owner steps, and the capture above.
