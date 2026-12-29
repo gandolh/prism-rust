@@ -39,10 +39,13 @@ them. Each is as the builder reported it; the named lines were read again that d
 
 ## Tests
 
-- **`the_last_installation_gone_leaves_the_way_to_a_new_one` failed once** in the dev build's whole suite, on a busy
-  machine: after the click on the question's Delete the list still had its installation, and "No installations yet."
-  was not shown. It passed in the next 34 runs of the suite and alone. The click is made by the button's place on the
-  screen, so a question that is still being laid out is the first thing to look at.
+- **The list of running games is one for the whole program and goes by installation id** (`RUNNING` in
+  `crates/core/src/launch/mod.rs`; the servers' list in `crates/core/src/server/process.rs` is the same). A launcher
+  has one data folder, so that is right for a person. The app's tests share one program and the ids `00000001` and
+  `00000002`, so while one test's game runs, another test's delete of the same id is refused with "The game is
+  running". It failed two full checks on 2026-12-29. The two delete tests have ids of their own since then
+  (`TO_DELETE` in `crates/app/src/app/tests.rs`); a test that changes mods or deletes a server beside a running one
+  could meet the same. Going by the data folder and the id would end it for all of them.
 
 ## What to do then
 

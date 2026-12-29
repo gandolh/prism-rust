@@ -449,6 +449,12 @@ const TWO: [(&str, &str, &str); 2] = [
     ("00000001", "Old world", "1.20.1"),
     ("00000002", "Survival", "26.4.1"),
 ];
+/// [`TWO`] under ids that no test starts a game with. The core knows a running game by its installation's id, for the
+/// whole test program, and refuses to delete that installation.
+const TO_DELETE: [(&str, &str, &str); 2] = [
+    ("0000de01", "Old world", "1.20.1"),
+    ("0000de02", "Survival", "26.4.1"),
+];
 
 #[test]
 fn the_sidebar_and_play_are_there() {
@@ -704,8 +710,8 @@ fn an_installation_is_edited_with_a_warning_for_an_older_version() {
 
 #[test]
 fn a_delete_is_asked_and_keep_has_the_keyboard() {
-    let mut desk = Desk::ready();
-    let world = desk.app.store.game_folder("00000001").join("saves");
+    let mut desk = Desk::ready_with(1280, 720, &TO_DELETE);
+    let world = desk.app.store.game_folder("0000de01").join("saves");
     std::fs::create_dir_all(&world).unwrap();
     desk.click("Installations");
     for key in [Key::Return, Key::Escape] {
@@ -724,7 +730,7 @@ fn a_delete_is_asked_and_keep_has_the_keyboard() {
     desk.click_on(&delete);
     desk.catch_up();
     desk.wait_until(|app| app.installations.borrow().can_change());
-    assert!(!desk.app.store.folder("00000001").exists());
+    assert!(!desk.app.store.folder("0000de01").exists());
     assert_eq!(desk.form(|form| form.get_rows().row_count()), 1);
     assert_eq!(desk.view(|view| view.get_picker_text()), "Survival");
 }
@@ -755,7 +761,7 @@ fn what_cant_be_played_can_be_opened_or_deleted() {
 
 #[test]
 fn the_last_installation_gone_leaves_the_way_to_a_new_one() {
-    let mut desk = Desk::ready_with(1280, 720, &TWO[..1]);
+    let mut desk = Desk::ready_with(1280, 720, &TO_DELETE[..1]);
     desk.click("Installations");
     desk.do_click("Delete");
     let delete = desk.last_control("Delete");
