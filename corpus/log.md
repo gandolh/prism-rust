@@ -303,3 +303,11 @@ to run again. No game was started with one, nothing real was installed on Window
 [mod-loaders-forge.md](wiki/mod-loaders-forge.md) is checked for installer spec 1 on the client side and corrected: Forge and NeoForge
 for 1.20.1 write the same files, so processors run one at a time in the whole launcher. The older installers and the server steps
 still wait for their check. Next: brief 31.
+## [2026-12-29] done | Brief 18: mods from Modrinth
+
+"Find mods" on the Mods page opens a search of Modrinth for the installation on Play, the most downloaded mods first. Install looks up
+what the mod needs, names every new mod with its version and size in a question, and downloads nothing before the yes. All of the files
+are checked before the first one goes into `mods/`, and a cancel or a failure leaves that folder as it was. Play waits for a running
+install. The dev CLI has `mods search` and `mods install`. On Linux, on a virtual display, Mod Menu went into Fabric 1.21.1 with
+Fabric API and Text Placeholder API, and the game loaded all three; a second installation got the same three from the new files cache
+without a download. Modrinth sent no ETag, so [mod-platforms.md](wiki/mod-platforms.md) no longer counts on one. Next: brief 19.

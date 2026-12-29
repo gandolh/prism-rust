@@ -26,6 +26,7 @@ use crate::screens::accounts::sign_in::{News, Refusal, Tell, Way};
 use crate::screens::accounts::tests::{self as made_up, CLIENT, Store, signed_in};
 use crate::screens::installations::tests::write as write_installations;
 
+mod find_page;
 mod mods_page;
 
 const DEV: bool = cfg!(feature = "dev-offline");

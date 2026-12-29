@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod download;
+mod files_cache;
 mod verify;
 
 pub use reqwest::Url;

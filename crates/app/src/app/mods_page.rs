@@ -9,6 +9,7 @@ use prism_rust_core::installation::Installation;
 use prism_rust_core::mods::{Added, ModStore, Question};
 use slint::{ComponentHandle, Model as _, ModelRc, VecModel};
 
+use super::find_page::show_find;
 use super::ui::{MainWindow, ModRow, ModsView};
 use super::{App, Message, parts};
 use crate::messages::{self, Failure};
@@ -61,7 +62,7 @@ impl App {
         }
     }
 
-    fn read_mods(&self, installation: Installation) {
+    pub(super) fn read_mods(&self, installation: Installation) {
         let (store, logs) = (Arc::clone(&self.mod_store), self.paths.logs());
         let messages = self.messages.clone();
         self.runtime.spawn(async move {
@@ -128,6 +129,7 @@ impl App {
         view.set_can_change(screen.can_change());
         view.set_can_add(screen.can_add());
         view.set_in_their_place(screen.in_their_place().into());
+        view.set_at_work(screen.find().at_work().unwrap_or_default().into());
         let warnings = screen.warnings().into_iter().map(warning);
         let rows: Vec<ModRow> = warnings
             .chain(screen.rows().into_iter().map(Into::into))
@@ -146,10 +148,11 @@ impl App {
             view.set_no(asked.no.into());
             view.set_deletes(asked.deletes);
         }
+        show_find(screen.find(), screen.can_install(), window);
     }
 }
 
-async fn listed(store: &ModStore, installation: Installation, logs: &Path) -> Event {
+pub(super) async fn listed(store: &ModStore, installation: Installation, logs: &Path) -> Event {
     let mods = store.list(&installation).await.map_err(|err| {
         tracing::warn!(
             error = &err as &dyn std::error::Error,
@@ -207,7 +210,10 @@ fn warning(text: String) -> ModRow {
 
 /// Changes only the rows that differ while their number stays, so the switch that has the keyboard
 /// keeps it. Otherwise a new model.
-fn updated<T: Clone + PartialEq + 'static>(old: &ModelRc<T>, new: Vec<T>) -> Option<ModelRc<T>> {
+pub(super) fn updated<T: Clone + PartialEq + 'static>(
+    old: &ModelRc<T>,
+    new: Vec<T>,
+) -> Option<ModelRc<T>> {
     if old.row_count() != new.len() {
         return Some(ModelRc::new(VecModel::from(new)));
     }

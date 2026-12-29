@@ -9,6 +9,7 @@ use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::{Installation, Unusable};
 use prism_rust_core::launch::crash::Reason;
 use prism_rust_core::loader::LoaderVersion;
+use prism_rust_core::modplatform::modrinth::{InstallPlan, PlannedMod, PresentMod, VersionType};
 use prism_rust_core::task::{Progress, Stage};
 use tokio::task::JoinError;
 
@@ -337,6 +338,137 @@ pub fn mod_failure(err: &Error, file: &str, log: &Path) -> Failure {
         }
         // Their sentence is all there is to know.
         ErrorKind::Invalid | ErrorKind::Unsupported => failure.details.clear(),
+        _ => {}
+    }
+    failure
+}
+
+pub const ADD_A_LOADER: &str = "Add a loader to this installation to use mods.";
+pub const SEARCHING: &str = "Searching Modrinth";
+pub const NO_MODRINTH: &str = "Can't reach Modrinth. Check your connection and try again.";
+pub const LOOKING_UP: &str = "Looking up what it needs";
+pub const NOT_INSTALLED: &str = "Not installed";
+pub const NEWEST_VERSION: &str = "Newest version";
+pub const OTHER_VERSIONS: &str = "Other versions";
+
+/// `target` is the game and the loader, as core says them.
+pub fn mods_for(target: &str, is_searching: bool) -> String {
+    let now = if is_searching { " (searching)" } else { "" };
+    format!("Mods for {target}{now}")
+}
+
+pub fn no_mods_match(text: &str, target: &str) -> String {
+    if text.is_empty() {
+        format!("Modrinth has no mods for {target}.")
+    } else {
+        format!("No mods match \"{text}\" for {target}.")
+    }
+}
+
+/// Under a mod's title: "by Someone, 1,234 downloads".
+pub fn credits(author: &str, downloads: u64) -> String {
+    let word = if downloads == 1 {
+        "download"
+    } else {
+        "downloads"
+    };
+    format!("by {author}, {} {word}", grouped(downloads))
+}
+
+/// Empty for a finished version.
+pub fn unfinished(kind: VersionType) -> &'static str {
+    match kind {
+        VersionType::Release => "",
+        VersionType::Beta => "beta",
+        VersionType::Alpha => "alpha",
+    }
+}
+
+/// "Downloading 2 of 3 mods".
+pub fn installing(progress: Progress) -> String {
+    let Progress {
+        stage,
+        files_done,
+        files_total,
+        ..
+    } = progress;
+    match (stage, files_total) {
+        (Stage::Downloading, 1) => "Downloading 1 mod".to_owned(),
+        (Stage::Downloading, 2..) => {
+            let now = files_total.min(files_done + 1);
+            format!("Downloading {now} of {files_total} mods")
+        }
+        _ => "Getting ready".to_owned(),
+    }
+}
+
+pub fn installing_mod(title: &str, progress: Progress) -> String {
+    format!("Installing {title}. {}.", installing(progress))
+}
+
+/// What an install does, line by line, for the player to agree to.
+pub fn install_question(plan: &InstallPlan) -> String {
+    let title = &plan.title;
+    let line = |one: &PlannedMod| {
+        let number = &one.version.version_number;
+        let title = &one.title;
+        match unfinished(one.version.version_type) {
+            "" => format!("{title} {number}"),
+            kind => format!("{title} {number} ({kind})"),
+        }
+    };
+    let mut paragraphs = Vec::new();
+    match &plan.add[..] {
+        [] => paragraphs.push(format!("Switch on {title}?")),
+        [only] if plan.switch_on.is_empty() => {
+            let size = file_size(only.size);
+            paragraphs.push(format!("Install {}? It is {size}.", line(only)));
+        }
+        [first, ..] => {
+            paragraphs.push(format!("Install {} and what it needs?", line(first)));
+            let lines = plan
+                .add
+                .iter()
+                .map(|one| format!("{}, {}", line(one), file_size(one.size)));
+            paragraphs.push(lines.collect::<Vec<_>>().join("\n"));
+        }
+    }
+    let titles = |mods: &[PresentMod]| {
+        let titles: Vec<&str> = mods.iter().map(|one| &*one.title).collect();
+        titles.join(", ")
+    };
+    let mut rest = Vec::new();
+    if !plan.already_there.is_empty() {
+        rest.push(format!(
+            "Already installed: {}",
+            titles(&plan.already_there)
+        ));
+    }
+    if !plan.switch_on.is_empty() && !plan.add.is_empty() {
+        rest.push(format!("Will be switched on: {}", titles(&plan.switch_on)));
+    }
+    if !rest.is_empty() {
+        paragraphs.push(rest.join("\n"));
+    }
+    paragraphs.join("\n\n")
+}
+
+/// As the system's file manager counts, in thousands: "1.4 MB", "38 KB".
+fn file_size(bytes: u64) -> String {
+    if bytes < 1_000_000 {
+        format!("{} KB", bytes.div_ceil(1000))
+    } else {
+        let tenths = (bytes + 50_000) / 100_000;
+        format!("{}.{} MB", grouped(tenths / 10), tenths % 10)
+    }
+}
+
+/// Why something wasn't found on Modrinth or wasn't installed.
+pub fn modrinth_failure(err: &Error, log: &Path) -> Failure {
+    let mut failure = Failure::refused(err, log);
+    match err.kind() {
+        ErrorKind::Offline => failure.words = NO_MODRINTH.to_owned(),
+        ErrorKind::GameRunning => failure.words = CLOSE_MINECRAFT.to_owned(),
         _ => {}
     }
     failure

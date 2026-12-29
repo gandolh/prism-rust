@@ -2,6 +2,8 @@
 //! removed, replaced or added where it won't load. [`ModsScreen::handle`] takes what happened and
 //! says what to do.
 
+pub mod find;
+
 use std::path::PathBuf;
 
 use prism_rust_core::installation::Installation;
@@ -9,6 +11,7 @@ use prism_rust_core::mods::{Allow, Fit, ModInfo, Question, doubles};
 
 use crate::messages::{self, Failure};
 use crate::picker::Picked;
+use find::FindScreen;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -124,6 +127,7 @@ pub struct ModsScreen {
     /// The Play screen is starting a game.
     game_starts: bool,
     problem: Option<Failure>,
+    find: FindScreen,
 }
 
 impl ModsScreen {
@@ -136,7 +140,30 @@ impl ModsScreen {
         self.mods = None;
         self.asking = None;
         self.problem = None;
+        self.find.leave();
         true
+    }
+
+    /// The view that finds mods, over the list.
+    pub fn find(&self) -> &FindScreen {
+        &self.find
+    }
+
+    pub fn handle_find(&mut self, event: find::Event) -> Vec<find::Effect> {
+        // Its row says so while that view is open.
+        if let find::Event::Ended(Err(failure)) = &event
+            && !self.find.is_open()
+        {
+            self.problem = Some(failure.clone());
+        }
+        let can_install = self.can_install();
+        self.find
+            .handle(event, self.installation.as_ref(), can_install)
+    }
+
+    /// Whether the folder can take new mods: no game starts, and no other change is on its way.
+    pub fn can_install(&self) -> bool {
+        !self.game_starts && self.on_their_way.is_empty()
     }
 
     /// Says whether that is news.
@@ -290,7 +317,7 @@ impl ModsScreen {
     }
 
     pub fn can_change(&self) -> bool {
-        self.mods.is_some() && self.asking.is_none() && !self.game_starts
+        self.mods.is_some() && self.asking.is_none() && !self.game_starts && !self.find.is_busy()
     }
 
     pub fn can_add(&self) -> bool {
@@ -299,7 +326,7 @@ impl ModsScreen {
 
     /// Whether a change is on its way. A game that starts now could miss it.
     pub fn is_busy(&self) -> bool {
-        !self.on_their_way.is_empty()
+        !self.on_their_way.is_empty() || self.find.is_busy()
     }
 
     /// For each mod that several files hold.

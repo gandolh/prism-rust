@@ -60,6 +60,11 @@ const NEOFORGE: [(&str, &str); 3] = [
 ];
 /// The versions of the game whose Forge versions stay in the list.
 const FORGE_GAMES: [&str; 4] = ["1.7.10", "1.17.1", "1.20.1", "26.4.1"];
+/// A mod that needs another one, for the version of the game with the most mods of that time.
+const MOD: &str = "sodium-extra";
+const MOD_GAME: &str = "1.21.1";
+const HITS_KEPT: usize = 3;
+const MOD_VERSIONS_KEPT: usize = 4;
 const RUNTIME_FILES_KEPT: usize = 40;
 const RUNTIME_LINKS_KEPT: usize = 10;
 
@@ -80,6 +85,7 @@ async fn record_all() -> anyhow::Result<()> {
         ("fabric", endpoints.fabric_meta.join("v2/")?, FABRIC),
         ("quilt", endpoints.quilt_meta.join("v3/")?, QUILT),
     ];
+    let modrinth = endpoints.modrinth_api.join("v2/")?;
     let client = Client::new(endpoints, &user_agent(None), ClientOptions::default())?;
     let mut fixtures = Fixtures {
         folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/fixtures"),
@@ -132,6 +138,7 @@ async fn record_all() -> anyhow::Result<()> {
         }
     }
     record_forge(&client, &mut fixtures).await?;
+    record_modrinth(&client, &modrinth, &mut fixtures).await?;
     eprintln!("{} files changed", fixtures.changed);
     Ok(())
 }
@@ -177,6 +184,87 @@ async fn record_forge(client: &Client, fixtures: &mut Fixtures) -> anyhow::Resul
             value.as_object_mut().context("no object")?.remove("icon");
             fixtures.write_json(&format!("forge/{name}/{entry}"), &value)?;
         }
+    }
+    Ok(())
+}
+
+async fn record_modrinth(
+    client: &Client,
+    base: &Url,
+    fixtures: &mut Fixtures,
+) -> anyhow::Result<()> {
+    let ask = |path: &str, query: &[(&str, &str)]| -> anyhow::Result<Url> {
+        let mut url = base.join(path)?;
+        url.query_pairs_mut().extend_pairs(query);
+        Ok(url)
+    };
+    let facets = json!([
+        ["project_type:mod"],
+        [format!("versions:{MOD_GAME}")],
+        ["categories:fabric"]
+    ]);
+    let search = ask(
+        "search",
+        &[
+            ("query", "sodium"),
+            ("facets", &facets.to_string()),
+            ("index", "relevance"),
+        ],
+    )?;
+    let mut page: Value = client.get_json(&search).await?;
+    let hits = page["hits"].as_array_mut().context("no hits")?;
+    hits.truncate(HITS_KEPT);
+    for hit in hits {
+        shorten(hit, &["versions", "gallery"])?;
+    }
+    fixtures.write_json("modrinth/search-sodium.json", &page)?;
+
+    let url = base.join(&format!("project/{MOD}"))?;
+    let mut project: Value = client.get_json(&url).await?;
+    // Its page in full and the links to its authors are theirs alone.
+    project["body"] = json!("");
+    if let Some(project) = project.as_object_mut() {
+        project.retain(|name, _| !name.ends_with("_url") && !name.ends_with("_urls"));
+    }
+    shorten(&mut project, &["versions", "game_versions", "gallery"])?;
+    fixtures.write_json(&format!("modrinth/project-{MOD}.json"), &project)?;
+
+    let url = ask(
+        &format!("project/{MOD}/version"),
+        &[
+            ("loaders", r#"["fabric"]"#),
+            ("game_versions", &json!([MOD_GAME]).to_string()),
+            ("include_changelog", "false"),
+        ],
+    )?;
+    let mut versions: Vec<Value> = client.get_json(&url).await?;
+    versions.truncate(MOD_VERSIONS_KEPT);
+    let versions = Value::from(versions);
+    fixtures.write_json(&format!("modrinth/versions-{MOD}.json"), &versions)?;
+
+    let files = versions[0]["files"].as_array().context("no files")?;
+    let file = files.iter().find(|file| file["primary"] == true);
+    let hash = &file.context("no primary file")?["hashes"]["sha512"];
+    let body = json!({ "hashes": [hash], "algorithm": "sha512" });
+    let request = client.request("POST".parse()?, &base.join("version_files")?)?;
+    let request = request
+        .header("content-type", "application/json")
+        .body(body.to_string());
+    let answer = client.send(request).await?.error_for_status()?;
+    let mut found: Value = serde_json::from_slice(&answer.bytes().await?)?;
+    let versions = found.as_object_mut().context("no versions")?;
+    for version in versions.values_mut() {
+        // This call has no way to leave it out.
+        version["changelog"] = Value::Null;
+    }
+    fixtures.write_json("modrinth/version-files.json", &found)
+}
+
+/// Keeps the first few of each of these long lists.
+fn shorten(value: &mut Value, lists: &[&str]) -> anyhow::Result<()> {
+    for list in lists {
+        let list = value[*list].as_array_mut().context("no such list")?;
+        list.truncate(3);
     }
     Ok(())
 }

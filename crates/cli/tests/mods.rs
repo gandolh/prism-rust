@@ -98,3 +98,26 @@ fn mods_are_added_listed_switched_and_removed() {
     let words = "There is no mod file old.jar in this installation.\n";
     assert!(refused.starts_with(words), "{refused}");
 }
+
+#[test]
+fn mods_need_a_loader_before_modrinth_is_asked() {
+    let folder = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| run(folder.path(), args);
+    let (_, made, _) = run(&["installation", "create", "Plain", "--version", "1.21.1"]);
+    let (id, _) = made.split_once("  ").unwrap();
+    let words = "Add a loader to this installation to use mods.";
+    for args in [
+        ["mods", "search", id, "lamps"],
+        ["mods", "install", id, "lamps"],
+    ] {
+        let (code, printed, complaint) = run(&args);
+        assert_eq!((code, &*printed), (Some(1), ""));
+        assert!(complaint.contains(words), "{complaint}");
+    }
+    let mods = folder
+        .path()
+        .join("installations")
+        .join(id)
+        .join("minecraft/mods");
+    assert!(!mods.exists());
+}

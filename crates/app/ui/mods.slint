@@ -1,5 +1,6 @@
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Look } from "look.slint";
+import { FindMods, FindView } from "find.slint";
 import { Picker, TextButton, Toggle, Trouble } from "controls.slint";
 
 export struct ModRow {
@@ -22,6 +23,8 @@ export global ModsView {
     in property <[ModRow]> rows;
     // Where the rows would be, when there are none.
     in property <string> in-their-place;
+    // What an install that was started in the other view does.
+    in property <string> at-work;
     in property <bool> has-installation;
     in property <bool> can-change;
     in property <bool> can-add;
@@ -184,10 +187,18 @@ component List inherits VerticalLayout {
 
                 TextButton {
                     text: "Add from file";
-                    primary: true;
                     enabled: ModsView.can-add;
                     clicked => {
                         ModsView.add();
+                    }
+                }
+
+                TextButton {
+                    text: "Find mods";
+                    primary: true;
+                    enabled: ModsView.has-installation;
+                    clicked => {
+                        FindView.open();
                     }
                 }
             }
@@ -199,6 +210,14 @@ component List inherits VerticalLayout {
         text: ModsView.no-loader;
         font-size: 14px;
         color: Look.warning;
+        wrap: word-wrap;
+    }
+
+    if ModsView.at-work != "": Text {
+        vertical-stretch: 0;
+        text: ModsView.at-work;
+        font-size: 14px;
+        color: Look.quiet;
         wrap: word-wrap;
     }
 
@@ -252,6 +271,14 @@ component List inherits VerticalLayout {
 
 // Over the page until it is answered. No has the keyboard, and Escape is No.
 component Question inherits Rectangle {
+    in property <string> text;
+    in property <string> yes;
+    in property <string> no;
+    // The yes only deletes.
+    in property <bool> deletes;
+    in property <bool> can-agree: true;
+    callback answer(bool);
+
     background: Look.back.with-alpha(0.75);
 
     init => {
@@ -263,7 +290,7 @@ component Question inherits Rectangle {
     FocusScope {
         key-pressed(event) => {
             if event.text == Key.Escape {
-                ModsView.answer(false);
+                root.answer(false);
                 return accept;
             }
             reject
@@ -279,32 +306,46 @@ component Question inherits Rectangle {
 
             content := VerticalLayout {
                 padding: 20px;
+                // Beside the words there is room for a scroll bar.
+                padding-right: 6px;
                 spacing: 18px;
 
-                Text {
-                    text: ModsView.question;
-                    font-size: 15px;
-                    color: Look.text;
-                    wrap: word-wrap;
+                // A long list of mods scrolls, and the buttons stay in sight.
+                ScrollView {
+                    height: min(words.preferred-height, root.height - 48px - 36px - 58px);
+
+                    words := VerticalLayout {
+                        alignment: start;
+                        padding-right: 14px;
+
+                        Text {
+                            text: root.text;
+                            font-size: 15px;
+                            color: Look.text;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
 
                 HorizontalLayout {
+                    padding-right: 14px;
                     alignment: end;
                     spacing: 10px;
 
                     TextButton {
-                        text: ModsView.yes;
-                        primary: !ModsView.deletes;
-                        danger: ModsView.deletes;
+                        text: root.yes;
+                        primary: !root.deletes;
+                        danger: root.deletes;
+                        enabled: root.can-agree;
                         clicked => {
-                            ModsView.answer(true);
+                            root.answer(true);
                         }
                     }
 
                     no := TextButton {
-                        text: ModsView.no;
+                        text: root.no;
                         clicked => {
-                            ModsView.answer(false);
+                            root.answer(false);
                         }
                     }
                 }
@@ -318,7 +359,12 @@ export component ModsPage {
         ModsView.opened();
     }
 
-    List {
+    if !FindView.shown: List {
+        width: 100%;
+        height: 100%;
+    }
+
+    if FindView.shown: FindMods {
         width: 100%;
         height: 100%;
     }
@@ -326,5 +372,24 @@ export component ModsPage {
     if ModsView.asks: Question {
         width: 100%;
         height: 100%;
+        text: ModsView.question;
+        yes: ModsView.yes;
+        no: ModsView.no;
+        deletes: ModsView.deletes;
+        answer(yes) => {
+            ModsView.answer(yes);
+        }
+    }
+
+    if FindView.asks: Question {
+        width: 100%;
+        height: 100%;
+        text: FindView.question;
+        yes: "Install";
+        no: "Cancel";
+        can-agree: FindView.can-agree;
+        answer(yes) => {
+            FindView.answer(yes);
+        }
     }
 }

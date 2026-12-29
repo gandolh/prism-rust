@@ -1,0 +1,294 @@
+[
+  {
+    "author_id": "QXAY01zS",
+    "changelog_url": null,
+    "date_published": "2026-12-08T17:22:04.273663Z",
+    "dependencies": [
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "EE4vxUHj",
+        "version_id": null
+      },
+      {
+        "dependency_type": "required",
+        "file_name": null,
+        "project_id": "AANobbMI",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "Bh37bMuy",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "YL57xq9U",
+        "version_id": null
+      }
+    ],
+    "downloads": 103614,
+    "environment": "client_only",
+    "featured": true,
+    "files": [
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.7+mc1.21.1.jar",
+        "hashes": {
+          "sha1": "9d0cc39450b436230f7902619273111734ec27cb",
+          "sha512": "18b5056217aa58d2660004ce4b4fd7074401bde1dd5aa4eb0be6b82905d0f025c9f9401b11d9dda41d23e34ca2fab851ebcc9f3545c943d009023038af9bb256"
+        },
+        "id": "tX4dJOHK",
+        "primary": true,
+        "size": 492969,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/UsLjElKS/sodium-extra-fabric-0.9.7%2Bmc1.21.1.jar"
+      },
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.7+mc1.21.1-dev-shadow.jar",
+        "hashes": {
+          "sha1": "e483538757cb6117ad666db7bfe799ac564959b9",
+          "sha512": "47a2a32752ecaa60bd6fc6f203ef1eaea08d452af73a2af77b017aeb8146c2478faeb82d69329ecef7e04483f0c30f533ad24590b0a8f15c3adfb3aee0bf73ba"
+        },
+        "id": "2ZI0h9WS",
+        "primary": false,
+        "size": 491504,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/UsLjElKS/sodium-extra-fabric-0.9.7%2Bmc1.21.1-dev-shadow.jar"
+      }
+    ],
+    "game_versions": [
+      "1.21.1"
+    ],
+    "id": "UsLjElKS",
+    "loaders": [
+      "fabric"
+    ],
+    "name": "[Fabric] mc1.21.1-0.9.7",
+    "project_id": "PtjYWJkn",
+    "requested_status": null,
+    "status": "listed",
+    "version_number": "mc1.21.1-0.9.7+fabric",
+    "version_type": "release"
+  },
+  {
+    "author_id": "QXAY01zS",
+    "changelog_url": null,
+    "date_published": "2026-12-08T15:51:52.903750Z",
+    "dependencies": [
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "EE4vxUHj",
+        "version_id": null
+      },
+      {
+        "dependency_type": "required",
+        "file_name": null,
+        "project_id": "AANobbMI",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "YL57xq9U",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "Bh37bMuy",
+        "version_id": null
+      }
+    ],
+    "downloads": 2933,
+    "environment": "client_only",
+    "featured": false,
+    "files": [
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.6+mc1.21.1.jar",
+        "hashes": {
+          "sha1": "10e6117c20dd2317f028561b0c20493f725c2ca2",
+          "sha512": "0a2b12f60fc9999c87c4167065cef071764cc5525cdedbb236819c558fae6e2573ba4346d1b44117a12882b127e40dd4396281e10011463fbd6ff98953e662c9"
+        },
+        "id": "ThoK8Bv0",
+        "primary": true,
+        "size": 492969,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/6p91slJ0/sodium-extra-fabric-0.9.6%2Bmc1.21.1.jar"
+      },
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.6+mc1.21.1-dev-shadow.jar",
+        "hashes": {
+          "sha1": "a62334c21727048a8ae87d40d3f4714ba32ee392",
+          "sha512": "ec798edc1e8685639ff6d1d58571f2f29466445f28fabd4d32a9a0d6c16315d68042a09ed807a2a51d42447f0147495e398c474ebedc866d1bed47fb01b83b95"
+        },
+        "id": "iA6mg6EQ",
+        "primary": false,
+        "size": 491504,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/6p91slJ0/sodium-extra-fabric-0.9.6%2Bmc1.21.1-dev-shadow.jar"
+      }
+    ],
+    "game_versions": [
+      "1.21.1"
+    ],
+    "id": "6p91slJ0",
+    "loaders": [
+      "fabric"
+    ],
+    "name": "[Fabric] mc1.21.1-0.9.6",
+    "project_id": "PtjYWJkn",
+    "requested_status": null,
+    "status": "listed",
+    "version_number": "mc1.21.1-0.9.6+fabric",
+    "version_type": "release"
+  },
+  {
+    "author_id": "QXAY01zS",
+    "changelog_url": null,
+    "date_published": "2026-11-29T10:06:32.695156Z",
+    "dependencies": [
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "YL57xq9U",
+        "version_id": null
+      },
+      {
+        "dependency_type": "required",
+        "file_name": null,
+        "project_id": "AANobbMI",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "EE4vxUHj",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "Bh37bMuy",
+        "version_id": null
+      }
+    ],
+    "downloads": 20979,
+    "environment": "client_only",
+    "featured": true,
+    "files": [
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.6-beta.2+mc1.21.1.jar",
+        "hashes": {
+          "sha1": "c0adebf67550b26898b4c41b8249824a8135462f",
+          "sha512": "ac3d13fd6588daeb157f19487eca5718eeac6d96f88cec331336d25268fc0d3dec6f947b330dbdf21c4e98c4e22d12ac33b6c0d9b26cc3ac6b351e18ebd4f0ac"
+        },
+        "id": "LqKJNu2p",
+        "primary": true,
+        "size": 492978,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/K89zWe7F/sodium-extra-fabric-0.9.6-beta.2%2Bmc1.21.1.jar"
+      },
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.6-beta.2+mc1.21.1-dev-shadow.jar",
+        "hashes": {
+          "sha1": "df47e6b22743f154b8af237093b53dc4baf7f633",
+          "sha512": "607e5a0c5d0c29433df0905d315dac771efb3fc6708ceba733e5d25255fc6b7d97867913aa867cc6ca589bbad970b3ae757879436e1c8210528ce3531b577971"
+        },
+        "id": "HbHII1s8",
+        "primary": false,
+        "size": 491513,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/K89zWe7F/sodium-extra-fabric-0.9.6-beta.2%2Bmc1.21.1-dev-shadow.jar"
+      }
+    ],
+    "game_versions": [
+      "1.21.1"
+    ],
+    "id": "K89zWe7F",
+    "loaders": [
+      "fabric"
+    ],
+    "name": "[Fabric] mc1.21.1-0.9.6-beta.2",
+    "project_id": "PtjYWJkn",
+    "requested_status": null,
+    "status": "listed",
+    "version_number": "mc1.21.1-0.9.6-beta.2+fabric",
+    "version_type": "beta"
+  },
+  {
+    "author_id": "QXAY01zS",
+    "changelog_url": null,
+    "date_published": "2026-11-25T03:14:25.268864Z",
+    "dependencies": [
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "EE4vxUHj",
+        "version_id": null
+      },
+      {
+        "dependency_type": "required",
+        "file_name": null,
+        "project_id": "AANobbMI",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "Bh37bMuy",
+        "version_id": null
+      },
+      {
+        "dependency_type": "optional",
+        "file_name": null,
+        "project_id": "YL57xq9U",
+        "version_id": null
+      }
+    ],
+    "downloads": 8223,
+    "environment": "client_only",
+    "featured": false,
+    "files": [
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.6-beta.1+mc1.21.1.jar",
+        "hashes": {
+          "sha1": "7a4eddd97807ce2f0cbd4b5b91aafc0ecb9b4ef7",
+          "sha512": "0b23f20756b32fa57384cc1e8e9426c33cff38a026ed028305153f31df04ecf476130673bca1240b3a0cba11a424ce6771daad25e8888406e90cec054d0bae02"
+        },
+        "id": "lvvBcsIo",
+        "primary": true,
+        "size": 492947,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/F1bh5wGE/sodium-extra-fabric-0.9.6-beta.1%2Bmc1.21.1.jar"
+      },
+      {
+        "file_type": null,
+        "filename": "sodium-extra-fabric-0.9.6-beta.1+mc1.21.1-dev-shadow.jar",
+        "hashes": {
+          "sha1": "32d180ae427d10ab794a815c21766a575fffa01a",
+          "sha512": "dec2783586cce4d49808ca39c5ff9cfd80ccec2b2ea09ce3a19731d6af48de2e2cca93a542f5a8986448c27d29fd5cbf07c355916070625a1e62100d98a20640"
+        },
+        "id": "NWQHTV3J",
+        "primary": false,
+        "size": 491497,
+        "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/F1bh5wGE/sodium-extra-fabric-0.9.6-beta.1%2Bmc1.21.1-dev-shadow.jar"
+      }
+    ],
+    "game_versions": [
+      "1.21.1"
+    ],
+    "id": "F1bh5wGE",
+    "loaders": [
+      "fabric"
+    ],
+    "name": "[Fabric] mc1.21.1-0.9.6-beta.1",
+    "project_id": "PtjYWJkn",
+    "requested_status": null,
+    "status": "listed",
+    "version_number": "mc1.21.1-0.9.6-beta.1+fabric",
+    "version_type": "beta"
+  }
+]

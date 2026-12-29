@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
 use super::client::{self, Client, RETRY_DELAYS, Refusal};
+use super::files_cache::{self, FilesCache};
 pub use super::verify::Hash;
 use super::verify::{Checker, VerifyIndex};
 use crate::error::{Error, ErrorKind};
@@ -42,6 +43,9 @@ pub struct DownloadItem {
     pub hash: Option<Hash>,
     /// Mode 0755 on Unix.
     pub executable: bool,
+    /// Taken from the files cache when it is there, and put there when it isn't: for a file that more
+    /// than one installation may want. It needs a hash.
+    pub use_files_cache: bool,
 }
 
 impl DownloadItem {
@@ -52,6 +56,7 @@ impl DownloadItem {
             size: None,
             hash: None,
             executable: false,
+            use_files_cache: false,
         }
     }
 
@@ -70,6 +75,12 @@ impl DownloadItem {
     #[must_use]
     pub fn executable(mut self, executable: bool) -> Self {
         self.executable = executable;
+        self
+    }
+
+    #[must_use]
+    pub fn use_files_cache(mut self, use_files_cache: bool) -> Self {
+        self.use_files_cache = use_files_cache;
         self
     }
 }
@@ -173,6 +184,7 @@ struct Downloaded {
     item: Arc<DownloadItem>,
     metadata: Metadata,
     bytes: u64,
+    is_from_cache: bool,
 }
 
 /// Why one try of one URL gave no file.
@@ -287,6 +299,7 @@ impl Engine {
                 files_checked: plan.files_checked,
                 ..DownloadReport::default()
             },
+            from_cache: 0,
             failure: None,
         };
         if wanted == 0 {
@@ -319,7 +332,7 @@ impl Engine {
             outcome.add(done, index, &self.stop);
         }
 
-        if outcome.report.files_downloaded == wanted {
+        if outcome.report.files_downloaded + outcome.from_cache == wanted {
             return Ok(outcome.report);
         }
         match outcome.failure {
@@ -328,10 +341,22 @@ impl Engine {
         }
     }
 
-    /// Gets one file from the first URL that has it.
+    /// Gets one file from the files cache, or else from the first URL that has it.
     async fn fetch(self: &Arc<Self>, item: Arc<DownloadItem>) -> Result<Downloaded, Error> {
-        let part = self.claim_part(&item);
         let mut tally = Tally::new(&self.ctx.progress, item.size);
+        if let Some(metadata) = self.take_from_cache(&item).await? {
+            tally.start_from(metadata.len());
+            self.ctx
+                .progress
+                .send_modify(|progress| progress.files_done += 1);
+            return Ok(Downloaded {
+                metadata,
+                bytes: 0,
+                is_from_cache: true,
+                item,
+            });
+        }
+        let part = self.claim_part(&item);
         let mut was_damaged = false;
         let mut last = None;
         for url in &item.urls {
@@ -339,12 +364,14 @@ impl Engine {
             loop {
                 let trouble = match self.attempt(&item, url, part.as_ref(), &mut tally).await {
                     Ok(metadata) => {
+                        self.keep_in_cache(&item).await?;
                         self.ctx
                             .progress
                             .send_modify(|progress| progress.files_done += 1);
                         return Ok(Downloaded {
                             metadata,
                             bytes: tally.received,
+                            is_from_cache: false,
                             item,
                         });
                     }
@@ -390,6 +417,57 @@ impl Engine {
             let dest = item.dest.display();
             Error::new(ErrorKind::Other, format!("no URL to download {dest} from"))
         }))
+    }
+
+    /// Puts the cached copy in the file's place. `None` when there is none that is right, or when that
+    /// fails: then it is downloaded.
+    async fn take_from_cache(
+        self: &Arc<Self>,
+        item: &Arc<DownloadItem>,
+    ) -> Result<Option<Metadata>, Error> {
+        let Some(hash) = item.hash.filter(|_| item.use_files_cache) else {
+            return Ok(None);
+        };
+        let (engine, item) = (Arc::clone(self), Arc::clone(item));
+        blocking(move || {
+            let entry = FilesCache::new(&engine.options.paths).entry(hash);
+            let name = item.dest.file_name().unwrap_or_default().display();
+            let Ok(mut file) = File::open(&entry) else {
+                return Ok(None);
+            };
+            let mut checker = Checker::new(Some(hash));
+            let read = engine.read_through(&mut file, &entry, &mut checker);
+            drop(file);
+            engine.check_stop()?;
+            if read.is_err() || !checker.is_right(item.size) {
+                tracing::warn!("the files cache holds a damaged {name}, so it is downloaded again");
+                files_cache::forget(&entry);
+                return Ok(None);
+            }
+            let put = files_cache::put(&entry, &item.dest);
+            match put
+                .and_then(|()| fs::metadata(&item.dest).map_err(|err| Error::io(&item.dest, err)))
+            {
+                Ok(metadata) => {
+                    tracing::info!("{name} is taken from the files cache");
+                    Ok(Some(metadata))
+                }
+                Err(err) => {
+                    let error = &err as &dyn StdError;
+                    tracing::warn!(error, "{name} can't be taken from the files cache");
+                    Ok(None)
+                }
+            }
+        })
+        .await?
+    }
+
+    async fn keep_in_cache(&self, item: &Arc<DownloadItem>) -> Result<(), Error> {
+        let Some(hash) = item.hash.filter(|_| item.use_files_cache) else {
+            return Ok(());
+        };
+        let (cache, item) = (FilesCache::new(&self.options.paths), Arc::clone(item));
+        blocking(move || cache.keep(&item.dest, hash)).await
     }
 
     /// A big file with a hash gets a partial download that outlives this job. While another download
@@ -607,7 +685,7 @@ fn persist(temp: NamedTempFile, dest: &Path) -> Result<(), Error> {
     }
 }
 
-fn copy_beside(from: &Path, folder: &Path) -> Result<NamedTempFile, Error> {
+pub(super) fn copy_beside(from: &Path, folder: &Path) -> Result<NamedTempFile, Error> {
     let mut temp = NamedTempFile::new_in(folder).map_err(|err| Error::io(folder, err))?;
     File::open(from)
         .and_then(|mut from| io::copy(&mut from, temp.as_file_mut()))
@@ -735,6 +813,8 @@ fn replace(sum: &mut u64, before: u64, now: u64) {
 
 struct Outcome {
     report: DownloadReport,
+    /// Files that needed no download.
+    from_cache: u64,
     failure: Option<Error>,
 }
 
@@ -747,7 +827,11 @@ impl Outcome {
     ) {
         match done.map_err(stopped_unexpectedly).flatten() {
             Ok(file) => {
-                self.report.files_downloaded += 1;
+                if file.is_from_cache {
+                    self.from_cache += 1;
+                } else {
+                    self.report.files_downloaded += 1;
+                }
                 self.report.bytes_downloaded += file.bytes;
                 if let Some(hash) = file.item.hash {
                     index.record(&file.item.dest, &file.metadata, hash);
@@ -815,7 +899,7 @@ fn delete_old_parts(folder: &Path) {
     }
 }
 
-fn make_folder_of(path: &Path) -> Result<&Path, Error> {
+pub(super) fn make_folder_of(path: &Path) -> Result<&Path, Error> {
     let folder = path.parent().unwrap_or(path);
     fs::create_dir_all(folder).map_err(|err| Error::io(folder, err))?;
     Ok(folder)

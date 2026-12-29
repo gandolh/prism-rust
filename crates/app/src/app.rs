@@ -21,6 +21,7 @@ use prism_rust_core::installation::{Entry, Installation, InstallationStore};
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play_with_accounts};
 use prism_rust_core::loader::{self, LoaderKind};
 use prism_rust_core::meta::manifest::VersionManifest;
+use prism_rust_core::modplatform::modrinth::{ModInstaller, Modrinth};
 use prism_rust_core::mods::ModStore;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
@@ -44,11 +45,12 @@ use crate::screens::about::PARAGRAPHS;
 use crate::screens::accounts::sign_in::SignInFlow;
 use crate::screens::accounts::{self, AccountsScreen, Listed};
 use crate::screens::installations::{self, InstallationsScreen, Row, Versions};
-use crate::screens::mods::{self, ModsScreen};
+use crate::screens::mods::{self, ModsScreen, find};
 use crate::screens::play::{self, Effect, Event, PlayScreen};
 use crate::screens::settings::{self, SettingsScreen};
 use crate::screens::{self, PAGES, about};
 
+mod find_page;
 mod mods_page;
 
 /// What Slint makes of `ui/main.slint`. That code holds what our lints refuse.
@@ -57,8 +59,8 @@ mod ui {
     slint::include_modules!();
 }
 use ui::{
-    AboutView, AccountRow, AccountsView, Choice, InstallationRow, InstallationsView, MainWindow,
-    ModsView, NoticeWindow, Paint, Paragraph, PlayView, SettingsView,
+    AboutView, AccountRow, AccountsView, Choice, FindView, InstallationRow, InstallationsView,
+    MainWindow, ModsView, NoticeWindow, Paint, Paragraph, PlayView, SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -68,6 +70,7 @@ pub enum Message {
     Play(Event),
     Installations(installations::Event),
     Mods(mods::Event),
+    FindMods(find::Event),
     Settings(settings::Event),
     Accounts(accounts::Event),
     /// Play this installation, asked on another page than Play.
@@ -124,6 +127,11 @@ pub struct App {
     endpoints: Endpoints,
     store: Arc<InstallationStore>,
     mod_store: Arc<ModStore>,
+    /// Made with the client, which it uses.
+    installer: Arc<OnceCell<Arc<ModInstaller>>>,
+    install_job: RefCell<Option<CancellationToken>>,
+    /// Runs out when the player stops typing.
+    typing: Timer,
     picker: Box<dyn ModPicker>,
     screen: RefCell<PlayScreen>,
     installations: RefCell<InstallationsScreen>,
@@ -243,6 +251,9 @@ impl App {
         let store = Arc::new(InstallationStore::new(&setup.paths));
         Rc::new(Self {
             mod_store: Arc::new(ModStore::new(Arc::clone(&store))),
+            installer: Arc::default(),
+            install_job: RefCell::default(),
+            typing: Timer::default(),
             store,
             picker: setup.picker,
             paths: setup.paths,
@@ -315,6 +326,7 @@ impl App {
             Message::Accounts(event) => self.accounts_screen(event),
             Message::Installations(event) => self.installations_screen(event),
             Message::Mods(event) => self.mods_screen(event),
+            Message::FindMods(event) => self.find_screen(event),
             Message::Settings(event) => {
                 if self.settings.borrow_mut().handle(event) {
                     self.save_settings();
@@ -706,6 +718,19 @@ impl App {
         }
     }
 
+    fn installer(&self) -> impl Future<Output = Result<Arc<ModInstaller>, Error>> + Send + 'static {
+        let installer = Arc::clone(&self.installer);
+        let (client, paths) = (self.client(), self.paths.clone());
+        let mods = Arc::clone(&self.mod_store);
+        async move {
+            let make = || async {
+                let modrinth = Arc::new(Modrinth::new(client.await?, &paths));
+                Ok(Arc::new(ModInstaller::new(modrinth, mods)))
+            };
+            installer.get_or_try_init(make).await.cloned()
+        }
+    }
+
     fn start_game(&self, installation: Installation, profile: LaunchProfile) {
         let Some(accounts) = self.known_accounts() else {
             return;
@@ -852,6 +877,7 @@ impl App {
         self.connect_installations(&view);
         self.connect_accounts(&window.global::<AccountsView>());
         self.connect_mods(&window.global::<ModsView>());
+        self.connect_find(&window.global::<FindView>());
     }
 
     fn connect_installations(&self, view: &InstallationsView<'_>) {

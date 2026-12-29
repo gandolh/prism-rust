@@ -139,3 +139,82 @@ Prism files, for concepts: `launcher/modplatform/modrinth/ModrinthAPI.cpp` (requ
 
 In a dev build on the Windows PC: search and install a few mods for a Fabric installation, play, and say how finding
 mods felt.
+
+## Outcome (2026-12-29)
+
+Built as asked: the client, the plan and its install in core, the "Find mods" view, `mods search` and `mods install` in the dev CLI,
+and the files cache. Nobody has used it on Windows yet; that is the owner's step.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes, 704 tests. New: 25 of the names, the client and the installer, 4 of the files cache, one refusal in the whole start with a script in Java's place, one of the dev CLI's commands, 9 of the view and 4 of the window |
+| `live_modrinth_search` | yes. That a request carries the User-Agent is checked on the stand-in server, for every search the tests send |
+| An install with a required mod, twice, and in a second installation | yes, the lines are below. The game ran on a virtual X display that no screen shows, drawn by the CPU and with the sound off, not in a WSLg window |
+| The corpus lint passes | yes |
+| Windows | core's 319 tests ran there, and the log has no failure. The app was not built for Windows and not started there. The change was read for what differs there: paths are joined and never written with a separator, a hard link that can't be made becomes a copy, and a held file is waited for like everywhere else in core |
+
+The view was drawn into memory and looked at there, at 1280 x 720 and 960 x 600.
+
+**Seen for real**, on Linux, with Modrinth's own answers:
+
+- "sodium" for Fabric 1.21.1 has Sodium on its first page.
+- Mod Menu 11.0.5 lists two required mods. `mods install <id> modmenu` in a Fabric 1.21.1 installation:
+
+  ```text
+  To install: Mod Menu 11.0.5, 975846 bytes
+  To install: Fabric API 0.116.19+1.21.1, 2453994 bytes
+  To install: Text Placeholder API 2.4.2+1.21, 232325 bytes
+  Added modmenu-11.0.5.jar.
+  Added fabric-api-0.116.19+1.21.1.jar.
+  Added placeholder-api-2.4.2+1.21.jar.
+  ```
+
+- The same line again: `Already installed: Mod Menu (modmenu-11.0.5.jar)`, and no new file.
+- In a second Fabric 1.21.1 installation the launcher's log had `<file> is taken from the files cache` for each of the three.
+- `launch --offline` on a virtual display, from `logs/latest.log`:
+
+  ```text
+  [main/INFO]: Loading 56 mods:
+  	- fabric-api 0.116.19+1.21.1
+  	- modmenu 11.0.5
+  	- placeholder-api 2.4.2+1.21
+  [Render thread/INFO]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
+  ```
+
+**What later briefs call:**
+
+```rust
+// prism_rust_core::modplatform
+made_for(&Installation) -> String                                 // "Minecraft 1.21.1 with Fabric"
+safe_file_name(name, ending) -> Option<String>                    // ending with its dot: ".jar"
+is_device_name(name) -> bool
+// prism_rust_core::modplatform::modrinth
+Modrinth::new(Client, &DataPaths)                                 // one for the whole program: it remembers searches
+    .search(&Search { kind: Kind::{Mod, Modpack}, text, game: Option, loaders, offset }) -> SearchPage { hits, total_hits }
+    .project(id_or_slug)   .project_versions(project, loaders, games)   .versions(ids)
+    .version_files(&[hash], HashAlgo)   .version_files_update(&[hash], HashAlgo, loaders, games, types)
+newest(&[Version]) -> Option<&Version>
+ModInstaller::new(Arc<Modrinth>, Arc<ModStore>)                   // with the program's one ModStore
+    .installed(&Installation) -> Vec<InstalledMod { file_name, enabled, version }>       // by SHA-512
+    .fitting_versions(&Installation, project) -> Vec<Version>     // the newest first
+    .plan_install(&Installation, project, Option<version id>) -> InstallPlan { add, already_there, switch_on, .. }
+    .run_install(plan, DownloadOptions, &Handle) -> JobHandle<Installed { added, switched_on, kept }>
+// prism_rust_core::net::download
+DownloadItem::use_files_cache(true)                               // off by default, and it needs a hash
+```
+
+**Different from the brief:**
+
+- Modrinth sends no ETag today, so a search is asked for again each time. The code for one is there, with its tests.
+- The memory of files by name, size and modification time that brief 17 made is private to `mods/`, which this brief may not change. The
+  installer has one of its own for the SHA-512 values.
+- The refusals ("Sodium Extra needs Sodium, ..."), the "was kept" line and the damaged-file line live in core, because the dev CLI prints
+  them too. The rest is in the app's `messages.rs`.
+- Sentences the brief doesn't have: a mod that Modrinth has nothing of or no longer has, a chain deeper than eight mods, and two mods
+  of one install that don't go together.
+- `incompatible` with a version's id counts for that version alone.
+- Other versions are listed in two steps: "Other versions" in the row's list asks for them, then the list holds them. That way a page of
+  results costs one request and not one for each row.
+
+**Left as it is:** optional mods aren't offered. What a mod that is only switched on needs isn't looked up. An installed mod's own
+`incompatible` list isn't read. Quilted Fabric API and Fabric API count as two mods.

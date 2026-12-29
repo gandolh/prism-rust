@@ -1,0 +1,54 @@
+{
+  "additional_categories": [],
+  "approved": "2021-02-17T04:37:04.928784Z",
+  "body": "",
+  "categories": [
+    "cursed",
+    "optimization",
+    "utility"
+  ],
+  "client_side": "required",
+  "color": 16577485,
+  "description": "A Sodium addon that adds features that shouldn't be in Sodium.",
+  "downloads": 115351099,
+  "environment": [
+    "client_only"
+  ],
+  "followers": 14233,
+  "gallery": [],
+  "game_versions": [
+    "1.16.2",
+    "1.16.3",
+    "1.16.4"
+  ],
+  "id": "PtjYWJkn",
+  "license": {
+    "id": "LGPL-3.0-only",
+    "name": "GNU Lesser General Public License v3.0 only",
+    "url": null
+  },
+  "loaders": [
+    "fabric",
+    "neoforge",
+    "quilt"
+  ],
+  "moderator_message": null,
+  "monetization_status": "monetized",
+  "organization": null,
+  "project_type": "mod",
+  "published": "2021-02-17T04:37:04.928784Z",
+  "queued": null,
+  "requested_status": "approved",
+  "server_side": "unsupported",
+  "slug": "sodium-extra",
+  "status": "approved",
+  "team": "EfhDgRdO",
+  "thread_id": "PtjYWJkn",
+  "title": "Sodium Extra",
+  "updated": "2026-12-18T01:57:57.594028Z",
+  "versions": [
+    "uFWdXpRc",
+    "fQlbGqah",
+    "E1Chj4yH"
+  ]
+}
