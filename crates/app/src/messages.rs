@@ -490,6 +490,71 @@ fn grouped(number: u64) -> String {
     text
 }
 
+pub const NO_SERVERS: &str =
+    "No servers yet. Make one, and friends on your network can play on it.";
+pub const NO_SERVER_NAME: &str = "Give the server a name.";
+pub const NEW_SERVER: &str = "My server";
+/// A server's memory when nobody picked a size.
+pub const USUAL_SERVER_MEMORY: &str = "2 GB (default)";
+pub const STOP_BEFORE_DELETE: &str = "Stop the server before deleting it.";
+pub const STOP_BEFORE_CHANGES: &str = "Stop the server before changing its settings.";
+/// For a server that lets everybody in under any name.
+pub const ONLINE_MODE_OFF: &str = "Anyone who can reach this computer can join under any name, \
+    including yours as an operator. Only use this to test.";
+pub const SERVER_CHECKS_ACCOUNTS: &str = "This server checks accounts. Turn off online mode to join \
+    with the offline profile.";
+/// The command has a line of its own: a line may break after its slash.
+pub const JOIN_NOTE: &str = "While you play, add friends in the game's chat with\n/whitelist add \
+    <name>: you're the server's operator.";
+pub const WINDOWS_FIREWALL: &str = "Windows may ask whether Java can use the network. Tick Private \
+    networks and press Allow. If you press Cancel, friends see Connection timed out while you can \
+    still join from this computer.";
+pub const NO_HOME_NETWORK: &str =
+    "This computer isn't on a home network, so friends can't join yet.";
+/// Core's words, for a server that hasn't run since the launcher started.
+pub const NO_COMMANDS_NOW: &str = "The server isn't running, so it can't take commands.";
+pub const PVP_SENT: &str = "The server was told. Its console has the answer.";
+
+/// What a server that starts, or is being made, is doing.
+pub fn server_working(progress: Progress) -> String {
+    match progress.stage {
+        Stage::Starting => "Starting the server".to_owned(),
+        _ => working(progress),
+    }
+}
+
+pub fn about_server(version: &str, port: u16) -> String {
+    format!("Version {version}, port {port}")
+}
+
+pub fn delete_server_question(name: &str) -> String {
+    format!("Delete {name}? Its worlds are deleted too.")
+}
+
+pub fn port_question(taken: u16, free: u16) -> String {
+    format!("Port {taken} is already in use. Use {free} instead?")
+}
+
+pub fn no_installation_for(version: &str) -> String {
+    format!("No installation plays Minecraft {version}, which this server runs.")
+}
+
+pub fn make_installation(version: &str) -> String {
+    format!("Make an installation for {version}")
+}
+
+/// One address, or every one that may be it.
+pub fn friends_join_with(addresses: &[String]) -> String {
+    format!(
+        "Friends on your network join with {}.",
+        addresses.join(" or ")
+    )
+}
+
+pub fn linux_firewall(port: u16) -> String {
+    format!("If a firewall (ufw or firewalld) is on, open port {port} so friends can join.")
+}
+
 /// The version and what kind of build it is: the line `--version` prints, and About's.
 pub fn version_line() -> String {
     let build = if cfg!(feature = "dev-offline") {

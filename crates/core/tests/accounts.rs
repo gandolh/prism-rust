@@ -860,6 +860,7 @@ async fn a_start_that_is_cancelled_still_saves_the_new_refresh_token() {
         game_dir: computer.folder.path().join("game"),
         profile: LaunchProfile::Account { id },
         memory_mb: None,
+        join: None,
     };
     let (begun, go_on) = computer.store.hold_next_read();
     let job = play_with_accounts(
@@ -893,6 +894,7 @@ async fn a_player_who_cant_play_costs_no_download() {
         game_dir: computer.folder.path().join("game"),
         profile,
         memory_mb: None,
+        join: None,
     };
     let steve = LaunchProfile::Offline {
         name: "Steve".to_owned(),

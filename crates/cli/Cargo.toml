@@ -15,8 +15,11 @@ tracing.workspace = true
 
 [dev-dependencies]
 prism-rust-core = { workspace = true, features = ["fake-services"] }
+serde_json.workspace = true
+sha1.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+wiremock.workspace = true
 zip.workspace = true
 
 [lints]

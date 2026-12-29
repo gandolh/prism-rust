@@ -6,7 +6,7 @@ use tokio::runtime::Handle;
 use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use super::args::{Launch, LaunchCommand, build};
+use super::args::{JoinTarget, Launch, LaunchCommand, build};
 use super::{LaunchProfile, PlayRequest, Source, classpath, offline, play};
 use crate::build_info::{BuildInfo, user_agent};
 use crate::endpoints::Endpoints;
@@ -25,6 +25,7 @@ const V1_7_10: &str = include_str!("../../tests/fixtures/versions/1.7.10.json");
 const V1_12_2: &str = include_str!("../../tests/fixtures/versions/1.12.2.json");
 const V1_13: &str = include_str!("../../tests/fixtures/versions/1.13.json");
 const V1_16_5: &str = include_str!("../../tests/fixtures/versions/1.16.5.json");
+const V1_19_4: &str = include_str!("../../tests/fixtures/versions/1.19.4.json");
 const V1_20_1: &str = include_str!("../../tests/fixtures/versions/1.20.1.json");
 const V1_21_1: &str = include_str!("../../tests/fixtures/versions/1.21.1.json");
 const V26_4_1: &str = include_str!("../../tests/fixtures/versions/26.4.1.json");
@@ -49,6 +50,7 @@ fn client(server: &str) -> Client {
 struct Computer {
     rule_ctx: RuleContext,
     root: String,
+    join: Option<JoinTarget>,
 }
 
 fn computer(os: Os, os_version: &str, root: &str) -> Computer {
@@ -63,6 +65,7 @@ fn computer(os: Os, os_version: &str, root: &str) -> Computer {
             features: Features::default(),
         },
         root: root.to_owned(),
+        join: None,
     }
 }
 
@@ -136,6 +139,7 @@ fn command_logging_to(
         automatic_mb: 4096,
         classpath: &plan.classpath,
         log_argument: log.or(plan.log_argument.as_deref()),
+        join: computer.join.as_ref(),
     })
 }
 
@@ -221,6 +225,43 @@ fn without_version(jar: &str) -> String {
         .strip_prefix(&format!("{artifact}-{version}"))
         .unwrap_or_else(|| panic!("{jar}"));
     format!("{}/{artifact}{classifier}", group.join("/"))
+}
+
+#[test]
+fn a_game_joins_a_server_the_way_its_version_can() {
+    let join = Some(JoinTarget {
+        host: "localhost".to_owned(),
+        port: 25570,
+    });
+    let joining = Computer { join, ..linux() };
+    let last = |command: LaunchCommand| {
+        let args = command.args;
+        args[args.len() - 4..].join(" ")
+    };
+    // 1.20 brought Quick Play, and a loader's file doesn't take it away.
+    let quick = "--quickPlayMultiplayer localhost:25570";
+    let new = command(V1_20_1, &joining, None).unwrap();
+    for command in [&new, &modded(FABRIC_1_20_1, V1_20_1, &joining)] {
+        assert_eq!(
+            after(command, "--quickPlayMultiplayer"),
+            Some("localhost:25570")
+        );
+        assert!(!has(command, "--server") && !has(command, "--port"));
+        assert!(!has(command, "--quickPlaySingleplayer") && !has(command, "--quickPlayRealms"));
+        assert!(!has(command, "--demo") && !has(command, "--width"));
+    }
+    assert!(last(new).ends_with(quick));
+    for version in [V1_19_4, V1_12_2] {
+        let old = command(version, &joining, None).unwrap();
+        assert!(!has(&old, "--quickPlayMultiplayer"));
+        assert_eq!(last(old), "--server localhost --port 25570");
+    }
+    for version in [V1_20_1, V1_19_4] {
+        let alone = command(version, &linux(), None).unwrap();
+        for flag in ["--quickPlayMultiplayer", "--server", "--port"] {
+            assert!(!has(&alone, flag), "{flag}");
+        }
+    }
 }
 
 #[test]
@@ -661,6 +702,7 @@ async fn refused(version_id: &str, name: &str, sentence: &str) -> Vec<String> {
             name: name.to_owned(),
         },
         memory_mb: None,
+        join: None,
     };
     let job = play(request, &paths, &client(&server.uri()), &Handle::current());
     assert_eq!(job.wait().await.unwrap_err().sentence(), sentence);

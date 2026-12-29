@@ -37,6 +37,8 @@ pub const ADD_A_LOADER: &str = "Add a loader to this installation to use mods.";
 pub const ONLINE_MODE_OFF: &str = "Anyone who can reach this computer can join under any name, \
      including yours as an operator. Only use this to test.";
 
+pub const NO_HOME_NETWORK: &str = "This computer isn't on a home network.";
+
 pub fn eula_link() -> String {
     format!("Mojang's EULA: {EULA_LINK}")
 }

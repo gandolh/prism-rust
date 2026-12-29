@@ -101,6 +101,23 @@ async fn a_save_keeps_every_key_it_doesnt_know() {
     assert_eq!(saved, expected);
 }
 
+/// A file from before the note has no word of it, and stays that way until the note was shown.
+#[tokio::test]
+async fn the_join_note_is_remembered_once_it_was_shown() {
+    let folder = Folder::new();
+    folder.write("00000001/server.toml", PLAIN);
+    let file = || folder.read("00000001/server.toml");
+    let update = |change: fn(&mut Server)| folder.store.update("00000001", change);
+    let before = update(|server| server.port = 25570).await.unwrap();
+    assert!(!before.join_note_shown);
+    assert!(!file().contains("join_note_shown"), "{}", file());
+    update(|server| server.join_note_shown = true)
+        .await
+        .unwrap();
+    assert!(file().contains("\njoin_note_shown = true\n"), "{}", file());
+    assert!(folder.store.get("00000001").await.unwrap().join_note_shown);
+}
+
 #[tokio::test]
 async fn a_bad_value_is_a_missing_one_and_a_bad_name_never_becomes_a_command() {
     let folder = Folder::new();

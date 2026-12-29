@@ -1,0 +1,533 @@
+use prism_rust_core::launch::process::GameExit;
+use prism_rust_core::paths::DataPaths;
+use prism_rust_core::server::{Ended, NewServer, Server, ServerStore, Unusable};
+
+use super::*;
+use crate::screens::installations::tests::entries;
+
+const HOME: &str = "0000000a";
+/// As 1.21.1 writes it, without the lines no screen shows.
+const PROPERTIES: &str = "difficulty=easy\ngamemode=survival\nlevel-name=world\nlevel-seed=\n\
+    max-players=20\nmotd=A Minecraft Server\nonline-mode=true\npvp=true\nserver-port=25565\n\
+    simulation-distance=10\nview-distance=10\n";
+
+/// A server as core leaves it on disk. `more` names what else there is: "eula" that is accepted, a
+/// "world", an "operator" or one who is "waiting", and "open" for a server that checks no accounts.
+pub fn write(paths: &DataPaths, id: &str, name: &str, version: &str, more: &str) {
+    let store = ServerStore::new(paths);
+    let folder = store.folder(id);
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = format!(
+        "format_version = 1\nname = \"{name}\"\nport = 25565\n{}\n[[components]]\n\
+         uid = \"net.minecraft\"\nversion = \"{version}\"\n",
+        if more.contains("waiting") {
+            "pending_op = \"Steve\""
+        } else {
+            ""
+        }
+    );
+    std::fs::write(folder.join("server.toml"), text).unwrap();
+    let mut properties = PROPERTIES.to_owned();
+    if more.contains("open") {
+        properties = properties.replace("online-mode=true", "online-mode=false");
+    }
+    std::fs::write(folder.join("server.properties"), properties).unwrap();
+    if more.contains("eula") {
+        std::fs::write(folder.join("eula.txt"), "eula=true\n").unwrap();
+    }
+    if more.contains("world") {
+        std::fs::create_dir_all(folder.join("world")).unwrap();
+    }
+    if more.contains("operator") {
+        std::fs::write(folder.join("ops.json"), r#"[{"name": "Steve"}]"#).unwrap();
+    }
+}
+
+fn known(id: &str) -> Known {
+    let new = NewServer {
+        name: "Friends".to_owned(),
+        minecraft: "1.21.1".to_owned(),
+        memory_mb: None,
+        port: 25565,
+        operator: Some("Steve".to_owned()),
+    };
+    let mut server = Server::new(new).unwrap();
+    server.id = id.to_owned();
+    Known {
+        server,
+        has_eula: true,
+        is_new: false,
+        checks_accounts: true,
+        has_operator: true,
+    }
+}
+
+/// With one server on this system, and a player who owns the game.
+fn screen(system: System, known: Known) -> ServersScreen {
+    let mut screen = ServersScreen::new(system);
+    screen.set_player(Some(Player {
+        name: "Steve".to_owned(),
+        is_offline: false,
+    }));
+    assert_eq!(
+        screen.handle(Event::Listed(Ok(vec![Listed::Ready(known)]))),
+        []
+    );
+    screen
+}
+
+/// Whose server runs, with these installations.
+fn running(known: Known, installations: &[(&str, &str, &str)]) -> ServersScreen {
+    let mut screen = screen(System::Linux, known);
+    screen.handle(Event::Installations {
+        entries: entries(installations),
+        made: false,
+    });
+    screen.handle(Event::State(HOME.to_owned(), State::Running));
+    screen
+}
+
+/// Joins, with what is on disk at that moment.
+fn join(screen: &mut ServersScreen, known: Known) -> Vec<Effect> {
+    let id = known.server.id.clone();
+    assert_eq!(screen.handle(Event::Join(id.clone())), [Effect::Look(id)]);
+    screen.handle(Event::Looked {
+        known: Ok(known),
+        picked: None,
+    })
+}
+
+fn question(screen: &ServersScreen) -> String {
+    screen
+        .question()
+        .map(|asked| asked.text)
+        .unwrap_or_default()
+}
+
+fn problem(screen: &ServersScreen) -> String {
+    screen
+        .problem()
+        .map(|failure| failure.words)
+        .unwrap_or_default()
+}
+
+fn plays(installation: &str) -> [Effect; 1] {
+    [Effect::Join {
+        installation: installation.to_owned(),
+        port: 25565,
+    }]
+}
+
+const FITTING: [(&str, &str, &str); 3] = [
+    ("00000001", "Old", "1.20.1"),
+    ("00000002", "With mods", "1.21.1 with Fabric 0.16.10"),
+    ("00000003", "Plain", "1.21.1"),
+];
+
+#[test]
+fn a_server_that_isnt_stopped_isnt_deleted() {
+    let mut screen = screen(System::Linux, known(HOME));
+    let delete = || Event::AskDelete(HOME.to_owned());
+    for state in [State::Starting, State::Running, State::Stopping] {
+        screen.handle(Event::State(HOME.to_owned(), state));
+        assert_eq!(screen.handle(delete()), []);
+        assert_eq!(question(&screen), "");
+        let words = "Friends: Stop the server before deleting it.";
+        assert_eq!(problem(&screen), words);
+    }
+
+    let ended = Ended {
+        reason: EndReason::Stopped,
+        exit: GameExit::Code(0),
+        crash_report: None,
+        last_lines: Vec::new(),
+    };
+    screen.handle(Event::State(HOME.to_owned(), State::Stopped(ended)));
+    screen.handle(delete());
+    assert_eq!(
+        question(&screen),
+        "Delete Friends? Its worlds are deleted too."
+    );
+    assert_eq!(screen.handle(Event::No), []);
+    assert_eq!(screen.handle(Event::Yes), [], "the answer was Keep");
+    screen.handle(delete());
+    let change = Change::Delete(HOME.to_owned());
+    assert_eq!(screen.handle(Event::Yes), [Effect::Change(change)]);
+}
+
+#[test]
+fn windows_firewall_is_told_before_a_first_start_only() {
+    let start = || Event::Start(HOME.to_owned());
+    let starts = [Effect::Start(HOME.to_owned())];
+    let new = || Known {
+        is_new: true,
+        ..known(HOME)
+    };
+
+    let mut on_windows = screen(System::Windows, new());
+    assert_eq!(on_windows.handle(start()), []);
+    let note = question(&on_windows);
+    assert!(
+        note.contains("Tick Private networks and press Allow."),
+        "{note}"
+    );
+    assert_eq!(on_windows.rows()[0].status, "Stopped");
+    assert_eq!(on_windows.handle(Event::Yes), starts);
+    assert_eq!(on_windows.rows()[0].status, "Starting");
+
+    for (system, known) in [(System::Windows, known(HOME)), (System::Linux, new())] {
+        let mut screen = screen(system, known);
+        assert_eq!(screen.handle(start()), starts, "{system:?}");
+        assert_eq!(question(&screen), "");
+    }
+}
+
+#[test]
+fn the_join_note_comes_once_and_only_for_an_operator() {
+    let mut screen = running(known(HOME), &FITTING);
+    let shown = Change::NoteShown(HOME.to_owned());
+    assert_eq!(join(&mut screen, known(HOME)), [Effect::Change(shown)]);
+    let note = question(&screen);
+    assert!(note.contains("/whitelist add <name>"), "{note}");
+    assert_eq!(screen.handle(Event::Yes), plays("00000003"));
+
+    let mut read = known(HOME);
+    read.server.join_note_shown = true;
+    assert_eq!(join(&mut screen, read), plays("00000003"));
+
+    let no_operator = Known {
+        has_operator: false,
+        ..known(HOME)
+    };
+    assert_eq!(join(&mut screen, no_operator), plays("00000003"));
+    assert_eq!(question(&screen), "");
+}
+
+#[test]
+fn a_join_plays_an_installation_of_the_servers_version() {
+    let mut read = known(HOME);
+    read.server.join_note_shown = true;
+    let mut screen = running(read.clone(), &FITTING);
+    let mut joined_with = |picked: &str| {
+        screen.handle(Event::Looked {
+            known: Ok(read.clone()),
+            picked: Some(picked.to_owned()),
+        })
+    };
+    assert_eq!(joined_with("00000002"), plays("00000002"));
+    assert_eq!(joined_with("00000001"), plays("00000003"));
+
+    // Without one, it is made and then played.
+    let mut screen = running(read.clone(), &FITTING[..1]);
+    assert_eq!(join(&mut screen, read.clone()), []);
+    let asked = screen.question().unwrap();
+    assert_eq!(asked.yes, "Make an installation for 1.21.1");
+    let make = Effect::MakeInstallation("1.21.1".to_owned());
+    assert_eq!(screen.handle(Event::Yes), [make]);
+    assert!(!screen.rows()[0].can_join, "one is on its way");
+    let made = |made| Event::Installations {
+        entries: entries(&FITTING),
+        made,
+    };
+    assert_eq!(screen.handle(made(false)), []);
+    let look = Effect::Look(HOME.to_owned());
+    assert_eq!(screen.handle(made(true)), [look]);
+    let looked = Event::Looked {
+        known: Ok(read),
+        picked: None,
+    };
+    assert_eq!(screen.handle(looked), plays("00000003"));
+}
+
+#[test]
+fn an_offline_profile_doesnt_join_a_server_that_checks_accounts() {
+    let mut read = known(HOME);
+    read.server.join_note_shown = true;
+    let mut screen = running(read.clone(), &FITTING);
+    screen.set_player(Some(Player {
+        name: "Steve".to_owned(),
+        is_offline: true,
+    }));
+    assert_eq!(join(&mut screen, read.clone()), []);
+    let words = "Friends: This server checks accounts. Turn off online mode to join with the offline \
+        profile.";
+    assert_eq!(problem(&screen), words);
+    let open = Known {
+        checks_accounts: false,
+        ..read
+    };
+    assert_eq!(join(&mut screen, open), plays("00000003"));
+}
+
+#[test]
+fn only_a_running_server_can_be_joined() {
+    let mut screen = running(known(HOME), &FITTING);
+    assert!(screen.rows()[0].can_join);
+    screen.set_game_starts(true);
+    assert!(!screen.rows()[0].can_join);
+    screen.set_game_starts(false);
+    for state in [State::Starting, State::Stopping] {
+        screen.handle(Event::State(HOME.to_owned(), state));
+        assert!(!screen.rows()[0].can_join);
+        assert_eq!(screen.handle(Event::Join(HOME.to_owned())), []);
+    }
+}
+
+#[test]
+fn a_taken_port_offers_the_next_one_and_the_start_goes_on() {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::Start(HOME.to_owned()));
+    let taken = NotStarted::PortTaken(25565, 25566);
+    screen.handle(Event::NotStarted(HOME.to_owned(), taken));
+    assert_eq!(screen.rows()[0].status, "Stopped");
+    let asked = screen.question().unwrap();
+    assert_eq!(
+        asked.text,
+        "Port 25565 is already in use. Use 25566 instead?"
+    );
+    assert_eq!(asked.yes, "Use 25566");
+    let change = Change::UsePort(HOME.to_owned(), 25566);
+    assert_eq!(screen.handle(Event::Yes), [Effect::Change(change.clone())]);
+    let start = [Effect::Start(HOME.to_owned())];
+    assert_eq!(
+        screen.handle(Event::Changed(change, Ok(Done::Changed))),
+        start
+    );
+}
+
+#[test]
+fn a_server_without_the_eula_shows_its_page_instead_of_starting() {
+    let mut new = known(HOME);
+    new.has_eula = false;
+    let mut screen = screen(System::Windows, new);
+    let effects = screen.handle(Event::Start(HOME.to_owned()));
+    assert_eq!(effects, [Effect::FindAddresses]);
+    assert_eq!(problem(&screen), EULA_NEEDED);
+    assert!(screen.server().unwrap().needs_eula);
+    let accept = Change::AcceptEula(HOME.to_owned());
+    assert_eq!(screen.handle(Event::AcceptEula), [Effect::Change(accept)]);
+}
+
+#[test]
+fn stop_is_shown_at_once_and_the_reason_of_another_end_is_told() {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::Start(HOME.to_owned()));
+    let stop = [Effect::Stop(HOME.to_owned())];
+    assert_eq!(screen.handle(Event::Stop(HOME.to_owned())), stop);
+    // It says that it runs before it hears of the stop.
+    screen.handle(Event::State(HOME.to_owned(), State::Running));
+    assert_eq!(screen.rows()[0].status, "Stopping");
+
+    let ended = |reason| Ended {
+        reason,
+        exit: GameExit::Code(1),
+        crash_report: None,
+        last_lines: Vec::new(),
+    };
+    let ended = State::Stopped(ended(EndReason::OutOfMemory));
+    let effects = screen.handle(Event::State(HOME.to_owned(), ended));
+    assert_eq!(effects, [Effect::Read]);
+    assert_eq!(screen.rows()[0].status, "Stopped");
+    let why = EndReason::OutOfMemory.sentence();
+    assert_eq!(problem(&screen), format!("Friends: {why}"));
+}
+
+#[test]
+fn every_address_that_may_be_it_is_told_with_the_port_only_when_needed() {
+    let address = |system, port, addresses: &[&str]| {
+        let mut known = known(HOME);
+        known.server.port = port;
+        let mut screen = screen(system, known);
+        screen.handle(Event::Show(HOME.to_owned()));
+        let addresses = addresses.iter().map(|one| one.parse().unwrap()).collect();
+        screen.handle(Event::Addresses(addresses));
+        let page = screen.server().unwrap();
+        (page.address, page.firewall)
+    };
+    let (words, firewall) = address(System::Linux, 25565, &["192.168.1.20"]);
+    assert_eq!(words, "Friends on your network join with 192.168.1.20.");
+    let open = "If a firewall (ufw or firewalld) is on, open port 25565 so friends can join.";
+    assert_eq!(firewall, open);
+    let (words, firewall) = address(System::Windows, 25570, &["192.168.1.20", "10.0.0.7"]);
+    let both = "Friends on your network join with 192.168.1.20:25570 or 10.0.0.7:25570.";
+    assert_eq!((&*words, &*firewall), (both, ""));
+    let (words, firewall) = address(System::Linux, 25565, &[]);
+    assert_eq!(words, messages::NO_HOME_NETWORK);
+    assert_eq!(firewall, "");
+}
+
+fn versions() -> Versions {
+    let manifest = include_str!("../../../../core/tests/fixtures/version_manifest_v2.json");
+    let manifest: prism_rust_core::meta::manifest::VersionManifest =
+        serde_json::from_str(manifest).unwrap();
+    manifest.into()
+}
+
+#[test]
+fn a_new_server_takes_the_latest_release_and_no_eula_by_itself() {
+    let mut screen = screen(System::Linux, known(HOME));
+    assert_eq!(screen.handle(Event::New), [Effect::LoadVersions]);
+    assert_eq!(screen.handle(Event::Create), [], "no version yet");
+    screen.handle(Event::Versions(Ok(versions())));
+    let form = screen.new_form().unwrap();
+    let latest = form.versions()[0].id.clone();
+    assert_eq!(form.version(), latest);
+    assert_eq!((form.operator(), form.makes_operator()), ("Steve", true));
+    assert!(!form.accepts_eula());
+
+    screen.handle(Event::Rename("  Friends ".to_owned()));
+    screen.handle(Event::NameOperator("no spaces".to_owned()));
+    assert_eq!(screen.handle(Event::Create), []);
+    assert_ne!(screen.new_form().unwrap().operator_problem(), "");
+    screen.handle(Event::MakeOperator(false));
+    screen.handle(Event::PickMemory("4096".to_owned()));
+    let wanted = Wanted {
+        server: NewServer {
+            name: "Friends".to_owned(),
+            minecraft: latest,
+            memory_mb: Some(4096),
+            port: 25565,
+            operator: None,
+        },
+        with_snapshots: false,
+        accepts_eula: false,
+    };
+    let create = Change::Create(wanted);
+    assert_eq!(
+        screen.handle(Event::Create),
+        [Effect::Change(create.clone())]
+    );
+    assert_eq!(screen.handle(Event::Leave), [Effect::CancelCreate]);
+    screen.handle(Event::Changed(create, Ok(Done::Cancelled)));
+    assert!(screen.new_form().is_some(), "what was typed stays");
+    assert_eq!(screen.creating(), "");
+}
+
+/// With the settings open, of a server with these.
+fn settings_of(properties: &str) -> ServersScreen {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::Show(HOME.to_owned()));
+    let read = [Effect::ReadSettings(HOME.to_owned())];
+    assert_eq!(screen.handle(Event::OpenSettings), read);
+    screen.handle(Event::Settings {
+        id: HOME.to_owned(),
+        read: Ok(Properties::parse(properties.as_bytes())),
+    });
+    screen
+}
+
+fn set(screen: &mut ServersScreen, key: &str, value: &str) {
+    let (key, value) = (key.to_owned(), value.to_owned());
+    screen.handle(Event::Set { key, value });
+}
+
+#[test]
+fn only_changed_settings_are_saved_and_only_of_a_stopped_server() {
+    let mut screen = settings_of(PROPERTIES);
+    set(&mut screen, "max-players", "eight");
+    assert_eq!(screen.handle(Event::Save), []);
+    let players = |screen: &ServersScreen| {
+        let fields = &screen.settings().unwrap().fields;
+        let field = fields.iter().find(|field| field.key == "max-players");
+        field.unwrap().problem.clone()
+    };
+    assert_eq!(
+        players(&screen),
+        "max-players is a number from 1 to 2147483647."
+    );
+
+    set(&mut screen, "max-players", " 8 ");
+    set(&mut screen, "gamemode", "creative");
+    set(&mut screen, "pvp", "false");
+    screen.handle(Event::State(HOME.to_owned(), State::Running));
+    assert_eq!(screen.handle(Event::Save), []);
+    assert_eq!(
+        problem(&screen),
+        "Stop the server before changing its settings."
+    );
+    screen.forget_run(HOME);
+    let pair = |key: &str, value: &str| (key.to_owned(), value.to_owned());
+    let changes = Changes {
+        properties: vec![pair("gamemode", "creative"), pair("max-players", "8")],
+        pvp: Some(false),
+        memory_mb: None,
+    };
+    let save = Change::Save(HOME.to_owned(), changes);
+    let mut effects = screen.handle(Event::Save);
+    if let [Effect::Change(Change::Save(_, changes))] = &mut effects[..] {
+        changes.properties.sort();
+    }
+    assert_eq!(effects, [Effect::Change(save)]);
+}
+
+#[test]
+fn pvp_is_a_switch_or_a_rule_of_the_running_game() {
+    let screen = settings_of(PROPERTIES);
+    assert!(!screen.settings().unwrap().has_pvp_rule());
+
+    let mut screen = settings_of(&PROPERTIES.replace("pvp=true\n", ""));
+    let form = screen.settings().unwrap();
+    assert!(form.has_pvp_rule());
+    assert!(form.fields.iter().all(|field| field.key != "pvp"));
+    let turn = [Effect::TurnPvp(HOME.to_owned(), false)];
+    assert_eq!(screen.handle(Event::TurnPvp(false)), turn);
+}
+
+#[test]
+fn settings_show_words_for_old_numbers_and_warn_of_open_doors() {
+    let old = PROPERTIES.replace("gamemode=survival", "gamemode=1");
+    let mut screen = settings_of(&old);
+    let field = |screen: &ServersScreen, key| {
+        let fields = &screen.settings().unwrap().fields;
+        fields.iter().find(|field| field.key == key).cloned()
+    };
+    assert_eq!(field(&screen, "gamemode").unwrap().text(), "Creative");
+    assert_eq!(field(&screen, "online-mode").unwrap().warning(), "");
+    set(&mut screen, "online-mode", "false");
+    let warning = field(&screen, "online-mode").unwrap().warning();
+    assert!(warning.contains("under any name"), "{warning}");
+}
+
+#[test]
+fn what_is_on_disk_says_whether_it_ever_ran_and_who_gets_in() {
+    let folder = tempfile::tempdir().unwrap();
+    let paths = DataPaths::current(Some(folder.path().to_owned())).unwrap();
+    write(&paths, "0000000a", "New", "1.21.1", "waiting");
+    write(
+        &paths,
+        "0000000b",
+        "Played",
+        "1.21.1",
+        "eula world operator",
+    );
+    write(&paths, "0000000c", "Empty", "1.21.1", "eula world open");
+    let store = ServerStore::new(&paths);
+    std::fs::create_dir_all(store.folder("0000000d")).unwrap();
+    std::fs::write(store.folder("0000000d").join("server.toml"), "name =").unwrap();
+    // `create` leaves a log of its own.
+    std::fs::create_dir_all(store.folder("0000000a").join("logs")).unwrap();
+    std::fs::write(store.folder("0000000a").join("logs/latest.log"), "Loading").unwrap();
+    std::fs::write(store.folder("0000000c").join("ops.json"), "[]").unwrap();
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listed = runtime.block_on(known::read_all(&store)).unwrap();
+    let mut facts = Vec::new();
+    for one in &listed {
+        if let Listed::Ready(known) = one {
+            let access = (known.checks_accounts, known.has_operator);
+            facts.push((&*known.server.id, known.has_eula, known.is_new, access));
+        }
+    }
+    facts.sort_unstable();
+    let expected = [
+        ("0000000a", false, true, (true, true)),
+        ("0000000b", true, false, (true, true)),
+        ("0000000c", true, false, (false, false)),
+    ];
+    assert_eq!(facts, expected);
+    let damaged = Listed::Unusable {
+        id: "0000000d".to_owned(),
+        why: Unusable::Damaged,
+    };
+    assert!(listed.contains(&damaged), "{listed:?}");
+}

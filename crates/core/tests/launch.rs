@@ -352,6 +352,7 @@ echo "<log4j:Event level=\"INFO\" thread=\"main\"><log4j:Message><![CDATA[UUID o
                 name: "Steve".to_owned(),
             },
             memory_mb: Some(512),
+            join: None,
         };
         let job = play(request, &paths, &client, &Handle::current());
         let game = job.wait().await.unwrap();
@@ -721,6 +722,7 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
                 game_dir: folder.path().join(name),
                 profile: accounts.active_profile().unwrap(),
                 memory_mb: None,
+                join: None,
             };
             let handle = Handle::current();
             let job = play_with_accounts(request, &accounts, &paths, &client, &handle);
@@ -792,6 +794,7 @@ while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1));
             game_dir: game_dir.clone(),
             profile: accounts.active_profile().unwrap(),
             memory_mb: None,
+            join: None,
         };
         let mut job = play_with_accounts(request, &accounts, &paths, &client, &Handle::current());
         let warning = loop {

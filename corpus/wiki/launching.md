@@ -160,8 +160,9 @@ Name: what the developer types. UUID: Java's `UUID.nameUUIDFromBytes("OfflinePla
 ## Quick Play
 
 - 23w14a (1.20) on: set `is_quick_play_singleplayer` and fill `quickPlaySingleplayer` with the world's folder name, or set `is_quick_play_multiplayer` with `host:port`. Realms takes a Realm id. From 25w19a (1.21.6) the world name may be empty (last played world). Detect support from the merged `arguments.game` containing the feature, as Prism does.
+- In a game folder without an `options.txt`, 1.21.1 didn't join in five minutes. With `onboardAccessibility:false` in that file it tried at once: the log says `Connecting to localhost, 25999` (both seen 2026-12-29 on Linux, against a port nothing listened on). So its accessibility welcome page seems to hold the join until the player leaves it (inferred: nobody looked at the screen).
 - `has_quick_plays_support` turns on `--quickPlayPath`, a file relative to the game folder where the game writes a JSON log of what it joined. Leave it off.
-- 13w16a to 23w13a: append `--server <host> --port <port>` to the game arguments (Prism does). No singleplayer equivalent. Older versions: unverified, offer nothing.
+- 13w16a to 23w13a: append `--server <host> --port <port>` to the game arguments (Prism does). 1.19.4's file lists neither argument and has no such feature, so the feature's absence is what decides. No singleplayer equivalent. Older versions: unverified, offer nothing.
 
 ## Test set
 

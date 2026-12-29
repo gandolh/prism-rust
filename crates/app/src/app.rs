@@ -25,6 +25,7 @@ use prism_rust_core::modplatform::modrinth::{ModInstaller, Modrinth};
 use prism_rust_core::mods::ModStore;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
+use prism_rust_core::server::RunningServer;
 use prism_rust_core::settings::Settings;
 use prism_rust_core::task::JobHandle;
 use slint::{
@@ -47,20 +48,23 @@ use crate::screens::accounts::{self, AccountsScreen, Listed};
 use crate::screens::installations::{self, FORGE_PAGE, InstallationsScreen, Row, Versions};
 use crate::screens::mods::{self, ModsScreen, find};
 use crate::screens::play::{self, Effect, Event, PlayScreen};
+use crate::screens::servers::{self, ServersScreen};
 use crate::screens::settings::{self, SettingsScreen};
 use crate::screens::{self, PAGES, about};
 
 mod find_page;
 mod mods_page;
+mod servers_page;
 
 /// What Slint makes of `ui/main.slint`. That code holds what our lints refuse.
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::todo)]
 mod ui {
     slint::include_modules!();
 }
+use servers_page::ServerWork;
 use ui::{
     AboutView, AccountRow, AccountsView, Choice, FindView, InstallationRow, InstallationsView,
-    MainWindow, ModsView, NoticeWindow, Paint, Paragraph, PlayView, SettingsView,
+    MainWindow, ModsView, NoticeWindow, Paint, Paragraph, PlayView, ServersView, SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -73,6 +77,11 @@ pub enum Message {
     FindMods(find::Event),
     Settings(settings::Event),
     Accounts(accounts::Event),
+    Servers(servers::Event),
+    /// The process of a server runs.
+    ServerRuns(RunningServer),
+    /// The console on the Servers page has more lines.
+    ServerPrints,
     /// Play this installation, asked on another page than Play.
     PlayThis(String),
     /// Make one, asked on another page than Installations.
@@ -145,6 +154,8 @@ pub struct App {
     passwords: Arc<dyn SecretStore>,
     sign_in: ChainConfig,
     flow: Box<dyn SignInFlow>,
+    servers: RefCell<ServersScreen>,
+    server_work: ServerWork,
     runtime: Handle,
     messages: UnboundedSender<Message>,
     /// Made by the first worker that needs it: setting up TLS takes a while.
@@ -250,6 +261,8 @@ impl App {
         let screen = PlayScreen::new(settings.selected_installation.clone(), setup.autoplay);
         let store = Arc::new(InstallationStore::new(&setup.paths));
         Rc::new(Self {
+            servers: RefCell::new(ServersScreen::new(servers::System::THIS)),
+            server_work: ServerWork::new(&setup.paths),
             mod_store: Arc::new(ModStore::new(Arc::clone(&store))),
             installer: Arc::default(),
             install_job: RefCell::default(),
@@ -327,7 +340,13 @@ impl App {
             Message::Installations(event) => self.installations_screen(event),
             Message::Mods(event) => self.mods_screen(event),
             Message::FindMods(event) => self.find_screen(event),
+            Message::Servers(event) => self.servers_screen(event),
+            Message::ServerRuns(server) => self.server_runs(server),
+            Message::ServerPrints => self.print_console(),
             Message::Settings(event) => {
+                if let settings::Event::Memory(total_mb) = event {
+                    self.servers_screen(servers::Event::Memory(total_mb));
+                }
                 if self.settings.borrow_mut().handle(event) {
                     self.save_settings();
                 }
@@ -343,6 +362,10 @@ impl App {
                 self.installations_screen(installations::Event::New);
             }
             Message::Stored { entries, made } => {
+                if let Ok(entries) = entries.clone() {
+                    let made = made.is_some();
+                    self.servers_screen(servers::Event::Installations { entries, made });
+                }
                 self.installations_screen(installations::Event::Listed(entries.clone()));
                 self.play_screen(Event::Listed(entries));
                 if let Some(id) = made {
@@ -350,6 +373,9 @@ impl App {
                 }
             }
             Message::Changed(Ok(())) => self.installations_screen(installations::Event::Done),
+            Message::Changed(Err(failure)) if self.servers.borrow().makes_installation() => {
+                self.servers_screen(servers::Event::InstallationNotMade(failure));
+            }
             Message::Changed(Err(failure)) => {
                 // Only a first start changes them from the Play screen, which still loads then.
                 if self.screen.borrow().is_loading() {
@@ -413,6 +439,8 @@ impl App {
                 self.carry_out_accounts(effect);
             }
             self.with_window(|window| self.show_accounts(window));
+            self.servers.borrow_mut().set_game_starts(starts);
+            self.with_window(|window| self.show_servers(window));
         }
         self.mods_follow_play();
     }
@@ -461,6 +489,8 @@ impl App {
             .borrow_mut()
             .set_listed(Listed::from(accounts));
         self.with_window(|window| self.show_accounts(window));
+        let active = accounts.active().map(Into::into);
+        self.servers.borrow_mut().set_player(active);
         let player = accounts.active_profile();
         let player = player.map_err(|err| Failure::plain(err.sentence()));
         self.play_screen(Event::Player(player));
@@ -736,7 +766,9 @@ impl App {
             return;
         };
         let settings = self.settings.borrow().settings().clone();
-        let request = PlayRequest::from_installation(installation, &self.store, &settings, profile);
+        let mut request =
+            PlayRequest::from_installation(installation, &self.store, &settings, profile);
+        request.join = self.server_work.take_join();
         let stop = CancellationToken::new();
         self.job.replace(Some(stop.clone()));
         let (client, paths) = (self.client(), self.paths.clone());
@@ -797,10 +829,13 @@ impl App {
         self.show_settings(&window);
         self.show_offline_name(&window);
         self.show_accounts(&window);
+        self.show_server_names(&window);
+        self.show_servers(&window);
         self.windows_opened.set(self.windows_opened.get() + 1);
         self.log_first_frame(&window);
         window.show()?;
         self.window.replace(Some(window));
+        self.follow_console();
 
         let messages = self.messages.clone();
         self.runtime.spawn_blocking(move || match hero() {
@@ -819,6 +854,7 @@ impl App {
             drop(window);
             tracing::info!("window {} is gone", self.windows_opened.get());
         }
+        self.follow_console();
     }
 
     fn connect(&self, window: &MainWindow) {
@@ -880,6 +916,7 @@ impl App {
         self.connect_accounts(&window.global::<AccountsView>());
         self.connect_mods(&window.global::<ModsView>());
         self.connect_find(&window.global::<FindView>());
+        self.connect_servers(&window.global::<ServersView>());
     }
 
     fn connect_installations(&self, view: &InstallationsView<'_>) {
@@ -1264,8 +1301,7 @@ fn failed(err: &Error, logs: &Path) -> Failure {
 /// What never changes while the window is open.
 fn fill(window: &MainWindow) {
     window.set_name(messages::NAME.into());
-    window.set_pages(texts(PAGES.map(|(name, _)| name)));
-    window.set_notes(texts(PAGES.map(|(_, note)| note)));
+    window.set_pages(texts(PAGES));
     let about = window.global::<AboutView>();
     about.set_title(messages::version_line().into());
     let paragraphs = PARAGRAPHS.map(|about::Paragraph { text, link }| {

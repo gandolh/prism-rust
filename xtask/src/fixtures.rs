@@ -19,7 +19,7 @@ use sha1::{Digest, Sha1};
 use zip::ZipArchive;
 
 /// Pinned, so that recording again changes contents and never names.
-const VERSIONS: [&str; 10] = [
+const VERSIONS: [&str; 11] = [
     "1.7.10",
     "1.12.2",
     "1.13",
@@ -27,6 +27,7 @@ const VERSIONS: [&str; 10] = [
     "1.16.5",
     "1.18.2",
     "1.19",
+    "1.19.4",
     "1.20.1",
     "1.21.1",
     "26.4.1",

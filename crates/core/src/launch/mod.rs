@@ -35,7 +35,7 @@ use crate::paths::DataPaths;
 use crate::platform::{Platform, os_version};
 use crate::settings::Settings;
 use crate::task::{JobContext, JobHandle, Stage, spawn_job};
-use args::Launch;
+use args::{JoinTarget, Launch};
 pub use process::{GameExit, RunningGame};
 
 /// Beside the game's own `latest.log`.
@@ -50,6 +50,7 @@ pub struct PlayRequest {
     pub profile: LaunchProfile,
     /// In MiB. `None` is the version's own default, or a part of this computer's memory.
     pub memory_mb: Option<u32>,
+    pub join: Option<JoinTarget>,
 }
 
 /// Where the version to start comes from.
@@ -73,6 +74,7 @@ impl PlayRequest {
             memory_mb: installation.memory_mb.or(settings.default_memory_mb),
             source: Source::Installation(installation),
             profile,
+            join: None,
         }
     }
 }
@@ -215,6 +217,7 @@ async fn start(
         automatic_mb: automatic_memory_mb(total_mb),
         classpath: &jars,
         log_argument: installed.log_argument.as_deref(),
+        join: request.join.as_ref(),
     })?;
     let logs = game_dir.join("logs");
     let output = logs.join(OUTPUT_FILE);

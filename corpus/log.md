@@ -320,3 +320,13 @@ ignore list asks for, and on Windows puts Java's own arguments in a file past 30
 screen on Linux, and its second start ran no processor. Forge 26.4.1 and NeoForge were read and not started, and nothing was started
 on Windows. [mod-loaders-forge.md](wiki/mod-loaders-forge.md) says what each needs at launch, with what is read and not tried marked as
 such; [launching.md](wiki/launching.md) has the argument file. The rest of the installer pages still waits for its check. Next: brief 21.
+## [2026-12-29] done | Brief 32: the Servers screen and joining
+
+The sidebar's Servers page makes, starts, stops, sets up and deletes vanilla servers, shows their console with a line to type in, and
+joins one with an installation of its version, which it offers to make. A server without the player's own EULA tick doesn't start. The
+page tells the address friends on the network use (`if-addrs`), and what a firewall may ask. Servers run on while the window is closed
+for a game, and end with the app. The dev CLI has `server lan` and `server start --join`. 1.21.1 was started with a join against a port
+nothing listened on, and tried it; no real server was joined, which is the owner's step. `logs/latest.log` turned out to be no sign of
+a first start ([servers.md](wiki/servers.md)), and a new game folder seems to hold a join until its welcome page is left
+([launching.md](wiki/launching.md)). Tests no longer open pages or folders: everything the window opens goes through one function. The
+placeholder page is gone, since every page of the sidebar is built. Next: brief 27.

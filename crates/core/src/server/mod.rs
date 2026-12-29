@@ -2,6 +2,7 @@
 
 pub mod console;
 mod eula;
+pub mod lan;
 mod model;
 mod process;
 pub mod properties;

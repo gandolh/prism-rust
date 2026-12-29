@@ -4,18 +4,18 @@ import { Choice, TextButton } from "controls.slint";
 import { FindRow, FindView } from "find.slint";
 import { InstallationRow, InstallationsPage, InstallationsView } from "installations.slint";
 import { ModRow, ModsPage, ModsView } from "mods.slint";
-import { AboutView, Paragraph, PlainPage } from "pages.slint";
+import { AboutView, Paragraph } from "pages.slint";
 import { PlayPage, PlayView } from "play.slint";
+import { ServerRow, ServersPage, ServersView, SettingRow } from "servers.slint";
 import { SettingsPage, SettingsView } from "settings.slint";
 import { Sidebar } from "sidebar.slint";
 
-export { AboutView, AccountRow, AccountsView, Choice, FindRow, FindView, InstallationRow, InstallationsView, ModRow, ModsView, Paint, Paragraph, PlayView, SettingsView }
+export { AboutView, AccountRow, AccountsView, Choice, FindRow, FindView, InstallationRow, InstallationsView, ModRow, ModsView, Paint, Paragraph, PlayView, ServerRow, ServersView, SettingRow, SettingsView }
 
 export component MainWindow inherits Window {
     in property <string> name;
-    // Play, Installations, and at the end Accounts and Settings.
+    // Play, Installations, Mods, Servers, and at the end Accounts and Settings.
     in property <[string]> pages;
-    in property <[string]> notes;
     in-out property <int> page;
 
     title: root.name;
@@ -55,10 +55,9 @@ export component MainWindow inherits Window {
                 height: 100%;
             }
 
-            if root.page > 2 && root.page < root.pages.length - 2: PlainPage {
+            if root.page == 3: ServersPage {
                 width: 100%;
-                title: root.pages[root.page];
-                note: root.notes[root.page];
+                height: 100%;
             }
 
             if root.page == root.pages.length - 2: AccountsPage {
