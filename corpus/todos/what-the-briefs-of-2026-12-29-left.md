@@ -81,6 +81,20 @@ Read in the code by their builders; none was tried against a real server or a st
 - **`.disabled` on old Forge is still unverified** in [mod-files.md](../wiki/mod-files.md): put a small mod for 1.12.2
   into `mods/`, start, rename it to `<name>.jar.disabled`, and start again.
 
+## From brief 27
+
+- **Every new server downloads the game's server jar again,** 52 MB for 1.21.1. It isn't taken from a cache, as the
+  game's own files are. Two servers of one version cost two downloads.
+- **No Fabric or Quilt server has been started.** Brief 27's two commands, `server create` with a loader and
+  `server start --until-eula`, are in its outcome and are the owner's to run.
+- **With Modrinth out of reach no server is made from an installation,** because Modrinth says which mods run on a
+  server. A mod's own jar says it for Fabric and Quilt; for a Forge jar `said_by_jar` in
+  `crates/core/src/server/mods.rs` says nothing, so briefs 28 and 33 copy such a mod and name it as unsure.
+- **The free-memory rule never goes under 2048 MB,** so on a full machine a server can get more than what is free
+  after the game's share.
+- **A modpack can't bring `eula.txt`, operators, a whitelist or bans,** nor turn `online-mode` off or rcon on. That is
+  on purpose and is in brief 27's outcome; here so that a person who misses them finds the reason.
+
 ## What to do then
 
 Read each again in the code, then file briefs for the ones that hold. The two word changes wait for a drawing.
