@@ -12,8 +12,8 @@ pub use install::{
     InstallPlan, Installed, InstalledMod, Kept, ModInstaller, PlannedMod, PresentMod, newest,
 };
 pub use mrpack::{
-    Choices, Pack, PackFile, PackIndex, PackInstaller, PackPlan, delete_unfinished, plan,
-    read_index,
+    Choices, Pack, PackFile, PackIndex, PackInstaller, PackPlan, delete_listed, delete_unfinished,
+    plan, read_index, unfinished,
 };
 
 #[cfg(test)]

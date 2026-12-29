@@ -786,18 +786,24 @@ fn copy_overrides(file: &Path, game: &Path, job_ctx: &JobContext) -> Result<(), 
     Ok(())
 }
 
-/// Deletes the unfinished installations of an earlier start that was cut off. For the start of the
-/// program, before any install, by whoever holds the data folder's lock. Blocks.
-pub fn delete_unfinished(paths: &DataPaths) {
+/// The unfinished installations an earlier start left when it was cut off. Reads names only, so it is
+/// for the start of the program, before anything can begin an install: a folder made after this was
+/// read belongs to an install that runs, and isn't in the answer.
+pub fn unfinished(paths: &DataPaths) -> Vec<PathBuf> {
     let Ok(folders) = fs::read_dir(paths.installations()) else {
-        return;
+        return Vec::new();
     };
-    for folder in folders.flatten() {
+    let named = folders.flatten().filter(|folder| {
         let name = folder.file_name();
-        if !name.to_string_lossy().starts_with(UNFINISHED) {
-            continue;
-        }
-        match remove_retry(&folder.path()) {
+        name.to_string_lossy().starts_with(UNFINISHED)
+    });
+    named.map(|folder| folder.path()).collect()
+}
+
+/// Deletes the folders that [`unfinished`] named. Blocks.
+pub fn delete_listed(folders: &[PathBuf]) {
+    for folder in folders {
+        match remove_retry(folder) {
             Ok(()) => tracing::info!("deleted an unfinished installation"),
             Err(err) => {
                 let error = &err as &dyn std::error::Error;
@@ -805,6 +811,12 @@ pub fn delete_unfinished(paths: &DataPaths) {
             }
         }
     }
+}
+
+/// Deletes the unfinished installations of an earlier start that was cut off. For the start of the
+/// program, before any install, by whoever holds the data folder's lock. Blocks.
+pub fn delete_unfinished(paths: &DataPaths) {
+    delete_listed(&unfinished(paths));
 }
 
 #[cfg(test)]

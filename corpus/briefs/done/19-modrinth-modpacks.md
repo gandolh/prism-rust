@@ -159,6 +159,8 @@ PackInstaller::new(Arc<Modrinth>, Arc<InstallationStore>, &DataPaths, loader::su
     .fetch(Version, DownloadOptions, &Handle) -> JobHandle<Pack>  .open(PathBuf) -> Pack
     .install(Pack, Choices { optional, hosts }, DownloadOptions, &Handle) -> JobHandle<Installation>
 delete_unfinished(&DataPaths)                                     // at a start, by whoever holds the lock; blocks
+unfinished(&DataPaths) -> Vec<PathBuf>                            // the leftovers' names; read before anything can install
+delete_listed(&[PathBuf])                                         // deletes those; blocks (the app: on a worker)
 // crates/app: App::modrinth(), the one client of every page; ModPicker::ask(Wanted::{Mod, Modpack}, window)
 ```
 

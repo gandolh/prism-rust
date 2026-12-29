@@ -22,7 +22,7 @@ use prism_rust_core::installation::{Entry, Installation, InstallationStore};
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play_with_accounts};
 use prism_rust_core::loader::{self, LoaderKind};
 use prism_rust_core::meta::manifest::VersionManifest;
-use prism_rust_core::modplatform::modrinth::{ModInstaller, Modrinth, delete_unfinished};
+use prism_rust_core::modplatform::modrinth::{ModInstaller, Modrinth, delete_listed, unfinished};
 use prism_rust_core::mods::ModStore;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
@@ -308,9 +308,8 @@ impl App {
 
     /// Opens the first window and starts loading what it shows.
     pub fn start(self: &Rc<Self>) -> Result<(), PlatformError> {
-        let paths = self.paths.clone();
-        self.runtime
-            .spawn_blocking(move || delete_unfinished(&paths));
+        let left = unfinished(&self.paths);
+        self.runtime.spawn_blocking(move || delete_listed(&left));
         self.open_window()?;
         self.load();
         let messages = self.messages.clone();

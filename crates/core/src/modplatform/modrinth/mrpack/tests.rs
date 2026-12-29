@@ -758,6 +758,17 @@ async fn the_next_start_deletes_what_a_cut_off_install_left() {
 }
 
 #[tokio::test]
+async fn an_install_begun_after_the_leftovers_were_listed_keeps_its_folder() {
+    let depot = Depot::new().await;
+    let folder = depot.paths.installations();
+    fs::create_dir_all(folder.join(".pack-old/game")).unwrap();
+    let listed = unfinished(&depot.paths);
+    fs::create_dir_all(folder.join(".pack-new/game")).unwrap();
+    delete_listed(&listed);
+    assert_eq!(depot.left(), [".pack-new"]);
+}
+
+#[tokio::test]
 async fn a_packs_versions_start_with_the_newest_release() {
     let depot = Depot::new().await;
     let one = |id: &str, kind: &str, day: u8| {
