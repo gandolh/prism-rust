@@ -12,7 +12,7 @@
 
 Brief 19 installs Modrinth packs as new installations; brief 24 added CurseForge mods and the manual-download list. This brief installs a CurseForge pack zip (`manifest.json` and `overrides/`) the same way: from the browser or from a file, as a new installation, ready for Play. Like brief 19, it keeps no pack record.
 
-Read [mod-platforms-curseforge.md](../../wiki/mod-platforms-curseforge.md) ("Modrinth modpacks: manifest.json" and the traps), brief 19 (`corpus/briefs/todo/19-modrinth-modpacks.md`, the staging, path rules and `PackPlan` shape to follow) and [engineering.md](../../wiki/engineering.md) (zip-slip). Prism files, for concepts: `launcher/modplatform/flame/FlameInstanceCreationTask.cpp`, `PackManifest.cpp`, `launcher/ui/dialogs/BlockedModsDialog.cpp`.
+Read [mod-platforms-curseforge.md](../../wiki/mod-platforms-curseforge.md) ("Modrinth modpacks: manifest.json" and the traps), brief 19 (`corpus/briefs/done/19-modrinth-modpacks.md`, the staging, path rules and `PackPlan` shape to follow) and [engineering.md](../../wiki/engineering.md) (zip-slip). Prism files, for concepts: `launcher/modplatform/flame/FlameInstanceCreationTask.cpp`, `PackManifest.cpp`, `launcher/ui/dialogs/BlockedModsDialog.cpp`.
 
 ## Decisions
 

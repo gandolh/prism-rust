@@ -1,0 +1,151 @@
+{
+  "hits": [
+    {
+      "all_project_types": [
+        "modpack"
+      ],
+      "author": "robotkoer",
+      "author_id": "2avTeeAE",
+      "categories": [
+        "fabric",
+        "lightweight",
+        "multiplayer",
+        "optimization"
+      ],
+      "client_side": "required",
+      "color": 13879726,
+      "date_created": "2022-02-10T06:28:19.045034+00:00",
+      "date_modified": "2026-12-27T10:46:26.864869+00:00",
+      "description": "Beautiful graphics, speedy performance and familiar features in a simple package. Deep Freeze alpha!",
+      "disclosure_types": [],
+      "display_categories": [
+        "lightweight",
+        "multiplayer",
+        "optimization"
+      ],
+      "downloads": 20595943,
+      "environment": [
+        "client_only"
+      ],
+      "featured_gallery": "https://cdn.modrinth.com/data/1KVo5zza/images/38f70f307f1a0b17d8ed4526d1636317e8c12d1d_350.webp",
+      "follows": 5229,
+      "gallery": [
+        "https://cdn.modrinth.com/data/1KVo5zza/images/ce41746dbf8f3d2a9661875c18b5667778233ccf_350.webp",
+        "https://cdn.modrinth.com/data/1KVo5zza/images/044a5b9cb85394be95656a1ebcfe135466420da9.png",
+        "https://cdn.modrinth.com/data/1KVo5zza/images/9d5ddd3392ce89295caa1030ca930f71f5c6b49a_350.webp"
+      ],
+      "icon_url": "https://cdn.modrinth.com/data/1KVo5zza/a39a1c98b424bcd29aaf3141c4f1589b2fdb51f8_96.webp",
+      "latest_version": "WeBjFcra",
+      "license": "BSD-3-Clause",
+      "organization": "Fabulously Optimized",
+      "organization_id": "d8z9840y",
+      "project_id": "1KVo5zza",
+      "project_type": "modpack",
+      "server_side": "unsupported",
+      "slug": "fabulously-optimized",
+      "title": "Fabulously Optimized",
+      "versions": [
+        "1.16.5",
+        "1.17.1",
+        "1.18.1"
+      ]
+    },
+    {
+      "all_project_types": [
+        "modpack"
+      ],
+      "author": "FlameFire",
+      "author_id": "P3U9o13d",
+      "categories": [
+        "challenging",
+        "combat",
+        "forge",
+        "multiplayer"
+      ],
+      "client_side": "required",
+      "color": 2170391,
+      "date_created": "2024-04-16T06:56:50.108903+00:00",
+      "date_modified": "2025-12-13T12:35:17.892775+00:00",
+      "description": "僵尸入侵 100 天（高版本惊变重制）—— Same as Forge Labs 100 Days Zombie Apocalypse in new Minecraft",
+      "disclosure_types": [],
+      "display_categories": [
+        "challenging",
+        "combat"
+      ],
+      "downloads": 15681851,
+      "environment": [
+        "client_and_server"
+      ],
+      "featured_gallery": null,
+      "follows": 708,
+      "gallery": [],
+      "icon_url": "https://cdn.modrinth.com/data/l9m9tuPN/fefe3f67c37744344d100638452c7bf059d586a1_96.webp",
+      "latest_version": "M8j2mfGj",
+      "license": "LicenseRef-All-Rights-Reserved",
+      "organization": null,
+      "organization_id": null,
+      "project_id": "l9m9tuPN",
+      "project_type": "modpack",
+      "server_side": "required",
+      "slug": "zombie-invade-100-days",
+      "title": "Zombie Invade 100 Days",
+      "versions": [
+        "1.19.2",
+        "1.20.1"
+      ]
+    },
+    {
+      "all_project_types": [
+        "modpack"
+      ],
+      "author": "CobbledStudios",
+      "author_id": "TKyBPHpN",
+      "categories": [
+        "adventure",
+        "fabric",
+        "lightweight",
+        "multiplayer",
+        "optimization"
+      ],
+      "client_side": "required",
+      "color": 3415591,
+      "date_created": "2023-02-09T23:43:12.944222+00:00",
+      "date_modified": "2026-10-27T10:50:19.498193+00:00",
+      "description": "The official modpack of the Cobblemon mod, for Fabric!",
+      "disclosure_types": [],
+      "display_categories": [
+        "adventure",
+        "lightweight",
+        "multiplayer"
+      ],
+      "downloads": 11795081,
+      "environment": [
+        "client_and_server"
+      ],
+      "featured_gallery": "https://cdn.modrinth.com/data/5FFgwNNP/images/43765359395bb8216a238d18c02a045106d7bad4_350.webp",
+      "follows": 2860,
+      "gallery": [
+        "https://cdn.modrinth.com/data/5FFgwNNP/images/b35c1c743230736b7f1a658681b9e2474551d3de_350.webp",
+        "https://cdn.modrinth.com/data/5FFgwNNP/images/3867190664feae606c624ebda171faf5a2289c1b_350.webp",
+        "https://cdn.modrinth.com/data/5FFgwNNP/images/f6a1ac1010bf832d30a9747e2d54ff03ac57c546_350.webp"
+      ],
+      "icon_url": "https://cdn.modrinth.com/data/5FFgwNNP/e7f9ee2e9d361623847853fe2ddce42f519ee64f.png",
+      "latest_version": "YQpPe5Iu",
+      "license": "MPL-2.0",
+      "organization": "Cobbled Studios",
+      "organization_id": "xDVugH2u",
+      "project_id": "5FFgwNNP",
+      "project_type": "modpack",
+      "server_side": "required",
+      "slug": "cobblemon-fabric",
+      "title": "Cobblemon Official Modpack [Fabric]",
+      "versions": [
+        "1.20.1",
+        "1.21.1"
+      ]
+    }
+  ],
+  "limit": 10,
+  "offset": 0,
+  "total_hits": 19666
+}

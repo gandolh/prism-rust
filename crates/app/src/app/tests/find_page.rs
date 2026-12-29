@@ -10,7 +10,7 @@ use crate::screens::mods::find::State;
 use prism_rust_core::net::download::Hash;
 use prism_rust_core::task::{Progress, Stage};
 
-const API: &str = "/api.modrinth.com/v2";
+pub(super) const API: &str = "/api.modrinth.com/v2";
 const LONG_NAME: &str = "A Mod Whose Author Couldn't Stop Naming It Until the Line Was Full and Then \
     Went On for a While";
 
@@ -85,7 +85,7 @@ fn version(title: &str, number: &str, kind: &str, day: u8, needs: &[&str]) -> Va
 }
 
 impl Desk {
-    fn serve(&self, mock: wiremock::MockBuilder, answer: &Value) {
+    pub(super) fn serve(&self, mock: wiremock::MockBuilder, answer: &Value) {
         let answer = ResponseTemplate::new(200).set_body_json(answer);
         self.runtime
             .block_on(mock.respond_with(answer).mount(&self.server));
@@ -146,14 +146,14 @@ impl Desk {
         read(window.as_ref().unwrap().global::<FindView>())
     }
 
-    fn type_in(&self, text: &str) {
+    pub(super) fn type_in(&self, text: &str) {
         for letter in text.chars() {
             self.press(letter);
         }
     }
 
     /// Lets this much time go by.
-    fn wait(&self, time: Duration) {
+    pub(super) fn wait(&self, time: Duration) {
         let clock = &self.screen.clock;
         clock.set(clock.get() + time);
         update_timers_and_animations();
@@ -172,7 +172,7 @@ impl Desk {
         rows.map(|row| (row.title, row.state)).collect()
     }
 
-    fn asked(&self, start: &str) -> usize {
+    pub(super) fn asked(&self, start: &str) -> usize {
         let all = self.runtime.block_on(self.server.received_requests());
         let all = all.unwrap().into_iter();
         all.filter(|one| one.url.path().starts_with(start)).count()

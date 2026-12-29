@@ -20,7 +20,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
 use crate::OFFLINE_POLICY;
-use crate::picker::{Answer, Picked};
+use crate::picker::{Answer, Picked, Wanted};
 use crate::screens::accounts::Change as AccountChange;
 use crate::screens::accounts::sign_in::{News, Refusal, Tell, Way};
 use crate::screens::accounts::tests::{self as made_up, CLIENT, Store, signed_in};
@@ -28,6 +28,7 @@ use crate::screens::installations::tests::write as write_installations;
 
 mod find_page;
 mod forge;
+mod modpacks_page;
 mod mods_page;
 mod servers_page;
 
@@ -147,7 +148,7 @@ impl StubFlow {
 struct Stub(Rc<RefCell<Picked>>);
 
 impl ModPicker for Stub {
-    fn ask(&self, _window: &slint::Window) -> Answer {
+    fn ask(&self, _wanted: Wanted, _window: &slint::Window) -> Answer {
         Box::pin(std::future::ready(self.0.borrow().clone()))
     }
 }

@@ -14,6 +14,7 @@ use super::ui::{MainWindow, ModRow, ModsView};
 use super::{App, Message, parts};
 use crate::messages::{self, Failure};
 use crate::panics::newest_log;
+use crate::picker::Wanted;
 use crate::screens::MODS;
 use crate::screens::mods::{Change, Effect, Event, Row};
 
@@ -25,7 +26,7 @@ impl App {
             Some(Effect::Read(installation)) => self.read_mods(installation),
             Some(Effect::Change(installation, change)) => self.change_mods(installation, change),
             Some(Effect::PickFile) => self.with_window(|window| {
-                let answer = self.picker.ask(window.window());
+                let answer = self.picker.ask(Wanted::Mod, window.window());
                 let messages = self.messages.clone();
                 self.runtime.spawn(async move {
                     let _ = messages.send(Message::Mods(Event::Picked(answer.await)));

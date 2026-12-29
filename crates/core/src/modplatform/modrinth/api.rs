@@ -75,6 +75,10 @@ pub struct Hit {
     pub description: String,
     pub author: String,
     pub downloads: u64,
+    /// The versions of the game it is for, in no useful order.
+    pub versions: Vec<String>,
+    /// Its loaders are among them.
+    pub categories: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]

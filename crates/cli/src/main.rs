@@ -56,6 +56,7 @@ commands! {
     Java => java,
     Installation => installation,
     Mods => mods,
+    Modpack => modpack,
     Launch => launch,
     SignIn => sign_in,
     Accounts => accounts,

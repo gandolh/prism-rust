@@ -477,6 +477,65 @@ pub fn modrinth_failure(err: &Error, log: &Path) -> Failure {
     failure
 }
 
+/// The row of the filter that leaves nothing out.
+pub const ANY_GAME: &str = "Any version";
+pub const GETTING_PACK: &str = "Getting the modpack";
+pub const NO_PACK_VERSION: &str =
+    "This modpack has no version for a Minecraft that Prism Rust plays.";
+pub const NO_PACK_PICKER: &str = "Prism Rust can't open a file picker here. Find the modpack on \
+    Modrinth instead.";
+
+/// "Minecraft 1.21.1 with Fabric or Quilt". A pack that says no loader has none.
+pub fn pack_plays_on(game: &str, loaders: &[&str]) -> String {
+    match loaders {
+        [] => format!("Minecraft {game}"),
+        [others @ .., last] if !others.is_empty() => {
+            format!("Minecraft {game} with {} or {last}", others.join(", "))
+        }
+        _ => format!("Minecraft {game} with {}", loaders.concat()),
+    }
+}
+
+pub fn no_packs_match(text: &str, game: Option<&str>) -> String {
+    let target = game.map_or_else(String::new, |game| format!(" for Minecraft {game}"));
+    if text.is_empty() {
+        format!("Modrinth has no modpacks{target}.")
+    } else {
+        format!("No modpacks match \"{text}\"{target}.")
+    }
+}
+
+/// "Downloading mods (12 of 140)", then the files that the pack itself holds.
+pub fn installing_pack(progress: Progress) -> String {
+    let total = progress.files_total;
+    match (progress.stage, total) {
+        (Stage::Downloading, 1..) => {
+            let now = total.min(progress.files_done + 1);
+            format!("Downloading mods ({} of {})", grouped(now), grouped(total))
+        }
+        (Stage::Preparing, 1..) => "Copying the modpack's files".to_owned(),
+        _ => "Getting ready".to_owned(),
+    }
+}
+
+pub fn pack_at_work(title: &str, what: &str) -> String {
+    format!("Installing {title}. {what}.")
+}
+
+pub fn pack_installed(name: &str) -> String {
+    format!("{name} is installed. Press Play to start it.")
+}
+
+pub fn choose_files(name: &str) -> String {
+    format!("{name} has optional files. Switch on the ones you want.")
+}
+
+/// An optional file, by its place in the mods folder or else in the game's.
+pub fn optional_file(path: &str, size: u64) -> String {
+    let name = path.strip_prefix("mods/").unwrap_or(path);
+    format!("{name}, {}", file_size(size))
+}
+
 /// 1234567 as "1,234,567".
 fn grouped(number: u64) -> String {
     let digits = number.to_string();
