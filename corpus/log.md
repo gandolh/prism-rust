@@ -401,3 +401,14 @@ reach a file or the console, so no line break can start a second command. The de
 No server was started: the console's lines in the tests are those of the table in [servers.md](wiki/servers.md), and the outcome lists
 the commands that would capture real ones. A server's first start is now told by `banned-ips.json`, since the launcher writes `ops.json`
 itself. Next: brief 27.
+
+## [2026-12-29] done | Brief 27: Fabric and Quilt servers with mods
+
+A new server can have Fabric or Quilt, picked in the form, or taken from an installation or from an `.mrpack` file. From an installation
+it gets copies of the mods that may run on a server: Modrinth's word counts first, then the jar's own, and a mod nobody can tell about
+is copied and named. From a modpack it gets the files the pack has for a server. What was left out, and why, is the first thing the new
+server shows. Its Mods view lists, switches, removes and adds mods while it is stopped. Join takes only an installation with the same
+loader in the same version. The dev CLI has `server create --loader`, `from-installation`, `from-pack` and `mods`.
+A Fabric and a Quilt server of 1.21.1 were prepared with the real files and every hash was checked, with a shell script in Java's place:
+no Java ran, so neither server has been started. The outcome has the two commands. [mod-loaders.md](wiki/mod-loaders.md) says what is
+put in a server's folder and [servers.md](wiki/servers.md) how a mod is judged. Next: brief 28.

@@ -48,6 +48,8 @@ const RUNTIMES: [(&str, &str); 3] = [
 const LOADER_GAMES: [&str; 3] = ["1.20.1", "1.21.1", "26.4.1"];
 const FABRIC: &str = "0.20.1";
 const QUILT: &str = "0.30.1";
+const SERVER_GAME: &str = "1.21.1";
+const INSTALLERS_KEPT: usize = 3;
 /// Forge's installers, by their version in its Maven repository.
 const FORGE: [&str; 11] = [
     "26.4.1-68.0.1",
@@ -151,6 +153,7 @@ async fn record_all() -> anyhow::Result<()> {
             fixtures.write_json(&name, &client.get_json(&profile).await?)?;
         }
     }
+    record_loader_servers(&client, &mut fixtures).await?;
     record_forge(&client, &mut fixtures).await?;
     record_modrinth(&client, &modrinth, &mut fixtures).await?;
     let services = &client.endpoints().minecraft_services;
@@ -158,6 +161,18 @@ async fn record_all() -> anyhow::Result<()> {
     fixtures.write_json("server/profile.json", &client.get_json(&player).await?)?;
     eprintln!("{} files changed", fixtures.changed);
     Ok(())
+}
+
+/// What a server with Fabric or Quilt is made from. Fabric's own jar stays out.
+async fn record_loader_servers(client: &Client, fixtures: &mut Fixtures) -> anyhow::Result<()> {
+    let endpoints = client.endpoints();
+    let installers = endpoints.fabric_meta.join("v2/versions/installer")?;
+    let mut installers: Vec<Value> = client.get_json(&installers).await?;
+    installers.truncate(INSTALLERS_KEPT);
+    fixtures.write_json("server/fabric-installers.json", &installers.into())?;
+    let path = format!("v3/versions/loader/{SERVER_GAME}/{QUILT}/server/json");
+    let server: Value = client.get_json(&endpoints.quilt_meta.join(&path)?).await?;
+    fixtures.write_json(&format!("server/quilt-{SERVER_GAME}.json"), &server)
 }
 
 /// The lists of versions, and what each installer says. The jar itself stays out.

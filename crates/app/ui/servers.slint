@@ -1,7 +1,9 @@
 import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
 import { Look } from "look.slint";
 import { Choice, Picker, TextButton, TextLink, Toggle, Trouble } from "controls.slint";
-import { PlayersPanel, PlayersView } from "players.slint";
+import { OptionalFile } from "modpacks.slint";
+import { PlayersPanel, PlayersView, Tab } from "players.slint";
+import { ServerModsPanel, ServerModsView } from "server_mods.slint";
 
 export struct ServerRow {
     id: string,
@@ -11,6 +13,8 @@ export struct ServerRow {
     can-start: bool,
     can-stop: bool,
     can-join: bool,
+    // It can have mods.
+    has-loader: bool,
     // Otherwise it can be opened or deleted only.
     usable: bool,
 }
@@ -58,6 +62,31 @@ export global ServersView {
 
     // The form for a new one.
     in property <bool> form-open;
+    // What the server is made of.
+    in property <[string]> tabs;
+    in property <int> tab;
+    in property <string> tab-note;
+    in property <string> loader-text;
+    in property <[Choice]> loaders;
+    in property <int> loader-chosen;
+    in property <bool> has-loader;
+    in property <string> loader-version-text;
+    in property <[Choice]> loader-versions;
+    in property <int> loader-version-chosen: -1;
+    in property <bool> can-pick-loader-version;
+    in property <string> loader-problem;
+    in property <bool> can-retry-loader;
+    in property <string> installation-text;
+    in property <[Choice]> installations;
+    in property <int> installation-chosen: -1;
+    in property <bool> can-pick-installation;
+    // Why no server can be made of it, or empty.
+    in property <string> installation-problem;
+    in property <bool> can-choose-file;
+    // The modpack that was read, or how far that is.
+    in property <string> pack-text;
+    in property <string> optional-text;
+    in property <[OptionalFile]> optional;
     in-out property <string> name;
     in property <string> name-problem;
     in property <string> version-text;
@@ -105,6 +134,15 @@ export global ServersView {
     callback send(string);
     callback open-settings();
     callback open-players();
+    callback open-mods();
+    callback make-of(int);
+    callback open-loaders();
+    callback pick-loader(string);
+    callback pick-loader-version(string);
+    callback retry-loader();
+    callback pick-installation(string);
+    callback choose-file();
+    callback tick(string, bool);
     callback rename(string);
     callback pick-version(string);
     callback show-snapshots(bool);
@@ -428,6 +466,13 @@ component Page inherits VerticalLayout {
             }
         }
 
+        if ServersView.server.has-loader: TextButton {
+            text: "Mods";
+            clicked => {
+                ServersView.open-mods();
+            }
+        }
+
         TextButton {
             text: "Open folder";
             clicked => {
@@ -563,6 +608,146 @@ component Memory inherits VerticalLayout {
     }
 }
 
+component Loader inherits VerticalLayout {
+    in property <bool> enabled: true;
+
+    spacing: 6px;
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 12px;
+
+        VerticalLayout {
+            width: (root.width - 12px) / 2;
+            spacing: 6px;
+
+            Label {
+                text: "Loader";
+            }
+
+            Picker {
+                label: "Loader";
+                down: true;
+                text: ServersView.loader-text;
+                choices: ServersView.loaders;
+                chosen: ServersView.loader-chosen;
+                enabled: root.enabled;
+                opened => {
+                    ServersView.open-loaders();
+                }
+                picked(loader) => {
+                    ServersView.pick-loader(loader);
+                }
+            }
+        }
+
+        if ServersView.has-loader: VerticalLayout {
+            width: (root.width - 12px) / 2;
+            spacing: 6px;
+
+            Label {
+                text: "Loader version";
+            }
+
+            Picker {
+                label: "Loader version";
+                down: true;
+                text: ServersView.loader-version-text;
+                choices: ServersView.loader-versions;
+                chosen: ServersView.loader-version-chosen;
+                enabled: ServersView.can-pick-loader-version && root.enabled;
+                picked(version) => {
+                    ServersView.pick-loader-version(version);
+                }
+            }
+        }
+    }
+
+    if ServersView.loader-problem != "": Warning {
+        text: ServersView.loader-problem;
+    }
+
+    if ServersView.can-retry-loader: HorizontalLayout {
+        alignment: start;
+
+        TextButton {
+            text: "Retry";
+            clicked => {
+                ServersView.retry-loader();
+            }
+        }
+    }
+}
+
+component FromInstallation inherits VerticalLayout {
+    in property <bool> enabled: true;
+
+    spacing: 6px;
+
+    Label {
+        text: "Installation";
+    }
+
+    Picker {
+        label: "Installation";
+        down: true;
+        text: ServersView.installation-text;
+        choices: ServersView.installations;
+        chosen: ServersView.installation-chosen;
+        enabled: ServersView.can-pick-installation && root.enabled;
+        picked(id) => {
+            ServersView.pick-installation(id);
+        }
+    }
+
+    if ServersView.installation-problem != "": Warning {
+        text: ServersView.installation-problem;
+    }
+}
+
+component FromPack inherits VerticalLayout {
+    in property <bool> enabled: true;
+
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        TextButton {
+            text: "Choose a file";
+            enabled: ServersView.can-choose-file && root.enabled;
+            clicked => {
+                ServersView.choose-file();
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: ServersView.pack-text;
+            font-size: 14px;
+            color: Look.text;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+
+    if ServersView.optional-text != "": Text {
+        text: ServersView.optional-text;
+        font-size: 14px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    for file in ServersView.optional: Toggle {
+        text: file.text;
+        on: file.on;
+        enabled: root.enabled;
+        toggled(on) => {
+            ServersView.tick(file.path, on);
+        }
+    }
+}
+
 component NewServer inherits VerticalLayout {
     private property <bool> can-edit: ServersView.creating == "";
 
@@ -574,6 +759,35 @@ component NewServer inherits VerticalLayout {
         text: "New server";
         font-size: 28px;
         color: Look.text;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+
+        for tab[index] in ServersView.tabs: Tab {
+            text: tab;
+            chosen: index == ServersView.tab;
+            enabled: root.can-edit;
+            clicked => {
+                ServersView.make-of(index);
+            }
+        }
+    }
+
+    if ServersView.tab-note != "": Text {
+        text: ServersView.tab-note;
+        font-size: 14px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    if ServersView.tab == 1: FromInstallation {
+        enabled: root.can-edit;
+    }
+
+    if ServersView.tab == 2: FromPack {
+        enabled: root.can-edit;
     }
 
     VerticalLayout {
@@ -599,7 +813,7 @@ component NewServer inherits VerticalLayout {
         }
     }
 
-    VerticalLayout {
+    if ServersView.tab == 0: VerticalLayout {
         spacing: 6px;
 
         Label {
@@ -645,6 +859,10 @@ component NewServer inherits VerticalLayout {
                 }
             }
         }
+    }
+
+    if ServersView.tab == 0: Loader {
+        enabled: ServersView.can-pick-version && root.can-edit;
     }
 
     Memory {
@@ -945,7 +1163,7 @@ export component ServersPage {
         ServersView.opened();
     }
 
-    if !ServersView.page-open && !ServersView.form-open && !ServersView.settings-open && !PlayersView.open: List {
+    if !ServersView.page-open && !ServersView.form-open && !ServersView.settings-open && !PlayersView.open && !ServerModsView.open: List {
         width: 100%;
         height: 100%;
     }
@@ -956,6 +1174,11 @@ export component ServersPage {
     }
 
     if PlayersView.open: PlayersPanel {
+        width: 100%;
+        height: 100%;
+    }
+
+    if ServerModsView.open: ServerModsPanel {
         width: 100%;
         height: 100%;
     }

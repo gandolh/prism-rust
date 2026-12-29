@@ -6,11 +6,14 @@ use serde::Serialize;
 
 use crate::error::{Error, ErrorKind};
 use crate::installation::{Component, MINECRAFT};
+use crate::loader::LoaderKind;
 use crate::settings::{FileProblem, take, take_format_version};
 
 pub(super) const FILE: &str = "server.toml";
 pub const DEFAULT_PORT: u16 = 25565;
 pub const DEFAULT_MEMORY_MB: u32 = 2048;
+/// The same for a server with a loader, whose mods need more.
+pub const LOADER_MEMORY_MB: u32 = 4096;
 const FORMAT_VERSION: u32 = 1;
 
 /// What a player says about a new server.
@@ -19,7 +22,9 @@ pub struct NewServer {
     pub name: String,
     /// A version id.
     pub minecraft: String,
-    /// `None` is [`DEFAULT_MEMORY_MB`].
+    /// One at most, with its version.
+    pub loader: Option<(LoaderKind, String)>,
+    /// `None` is [`DEFAULT_MEMORY_MB`], or [`LOADER_MEMORY_MB`] with a loader.
     pub memory_mb: Option<u32>,
     pub port: u16,
     /// Who becomes an operator at the first start.
@@ -33,7 +38,7 @@ pub struct Server {
     pub id: String,
     format_version: u32,
     pub name: String,
-    /// `None` is [`DEFAULT_MEMORY_MB`].
+    /// `None` is [`DEFAULT_MEMORY_MB`], or [`LOADER_MEMORY_MB`] with a loader.
     pub memory_mb: Option<u32>,
     /// What `server.properties` said last.
     pub port: u16,
@@ -42,7 +47,7 @@ pub struct Server {
     /// The player has read how to let friends in from the game.
     #[serde(skip_serializing_if = "is_false")]
     pub join_note_shown: bool,
-    /// As an installation's, with [`MINECRAFT`] among them.
+    /// As an installation's: [`MINECRAFT`], and after it the loader.
     components: Vec<Component>,
     /// Keys this version doesn't know, written back as they were.
     #[serde(flatten)]
@@ -66,6 +71,10 @@ impl Server {
         if let Some(operator) = &new.operator {
             check_player_name(operator)?;
         }
+        let mut components = vec![component(MINECRAFT, &new.minecraft)?];
+        if let Some((kind, version)) = &new.loader {
+            components.push(component(kind.uid(), version)?);
+        }
         Ok(Self {
             id: String::new(),
             format_version: FORMAT_VERSION,
@@ -74,7 +83,7 @@ impl Server {
             port: new.port,
             pending_op: new.operator,
             join_note_shown: false,
-            components: vec![component(MINECRAFT, &new.minecraft)?],
+            components,
             extra: toml::Table::new(),
         })
     }
@@ -89,9 +98,18 @@ impl Server {
         game.map_or("", |part| &part.version)
     }
 
-    /// In MiB.
+    /// The mod loader on top of the game, with its version.
+    pub fn loader(&self) -> Option<(LoaderKind, &str)> {
+        let mut parts = self.components.iter();
+        parts.find_map(|part| Some((LoaderKind::from_uid(&part.uid)?, &*part.version)))
+    }
+
+    /// In MiB. A start gives a server whose player chose nothing less when little is free.
     pub fn memory(&self) -> u32 {
-        self.memory_mb.unwrap_or(DEFAULT_MEMORY_MB)
+        self.memory_mb.unwrap_or(match self.loader() {
+            Some(_) => LOADER_MEMORY_MB,
+            None => DEFAULT_MEMORY_MB,
+        })
     }
 
     /// Without a name, or without its components, the file is damaged: one cut short looks like that.

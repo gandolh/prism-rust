@@ -68,6 +68,7 @@ impl Mojang {
         let new = Server::new(NewServer {
             name: "Friends".to_owned(),
             minecraft: VERSION.to_owned(),
+            loader: None,
             memory_mb: None,
             port,
             operator: None,

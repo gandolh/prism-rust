@@ -8,10 +8,12 @@ use prism_rust_core::auth::{Kind, XboxRefusal};
 use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::installation::{Installation, Unusable};
 use prism_rust_core::launch::crash::Reason;
-use prism_rust_core::loader::LoaderVersion;
+use prism_rust_core::loader::{LoaderKind, LoaderVersion};
 use prism_rust_core::modplatform::modrinth::{
     Checked, InstallPlan, NotUpdated, PlannedMod, PresentMod, Update, Updated, VersionType,
 };
+use prism_rust_core::mods::Question;
+use prism_rust_core::server::Server;
 use prism_rust_core::task::{Progress, Stage};
 use tokio::task::JoinError;
 
@@ -146,8 +148,11 @@ pub fn about_installation(installation: &Installation) -> String {
 
 /// "1.21.1, Fabric 0.16.10", or the version of the game alone.
 pub fn what_it_plays(installation: &Installation) -> String {
-    let game = installation.minecraft();
-    match installation.loader() {
+    plays(installation.minecraft(), installation.loader())
+}
+
+pub fn plays(game: &str, loader: Option<(LoaderKind, &str)>) -> String {
+    match loader {
         Some((kind, version)) => format!("{game}, {} {version}", kind.name()),
         None => game.to_owned(),
     }
@@ -680,8 +685,19 @@ pub const NO_SERVERS: &str =
     "No servers yet. Make one, and friends on your network can play on it.";
 pub const NO_SERVER_NAME: &str = "Give the server a name.";
 pub const NEW_SERVER: &str = "My server";
-/// A server's memory when nobody picked a size.
-pub const USUAL_SERVER_MEMORY: &str = "2 GB (default)";
+/// Under the tabs of the form for a new server.
+pub const FROM_INSTALLATION: &str = "The server gets the installation's version, its loader and the \
+    mods that may run on a server. The installation stays as it is.";
+pub const FROM_PACK: &str =
+    "The server gets the files that a Modrinth modpack (.mrpack) has for one.";
+pub const PICK_AN_INSTALLATION: &str = "Pick an installation";
+pub const NO_FILE: &str = "No file chosen";
+pub const READING_PACK: &str = "Reading the modpack";
+pub const NO_SERVER_PACK_PICKER: &str = "Prism Rust can't open a file picker here. Add the modpack in \
+    Installations, then make the server from that installation.";
+pub const NO_SERVER_MOD_PICKER: &str = "Prism Rust can't open a file picker here. Use Open folder on \
+    the server's page and copy the file into mods.";
+pub const STOP_BEFORE_MODS: &str = "Stop the server before changing its mods.";
 pub const STOP_BEFORE_DELETE: &str = "Stop the server before deleting it.";
 pub const STOP_BEFORE_CHANGES: &str = "Stop the server before changing its settings.";
 /// For a server that lets everybody in under any name.
@@ -726,8 +742,37 @@ pub fn server_working(progress: Progress) -> String {
     }
 }
 
-pub fn about_server(version: &str, port: u16) -> String {
-    format!("Version {version}, port {port}")
+/// A server's memory when nobody picked a size.
+pub fn server_memory(has_loader: bool) -> &'static str {
+    if has_loader {
+        "4 GB (default)"
+    } else {
+        "2 GB (default)"
+    }
+}
+
+pub fn about_server(server: &Server) -> String {
+    let plays = plays(server.minecraft(), server.loader());
+    format!("Version {plays}, port {}", server.port)
+}
+
+/// For a file that the installation or the modpack has and the new server doesn't.
+pub fn left_out(file: &str, why: &str) -> String {
+    format!("{file} was left out. {why}.")
+}
+
+/// Core asks it about an installation.
+pub fn server_mod_question(question: &Question) -> String {
+    let sentence = question.sentence();
+    sentence.replacen("his installation", "his server", 1)
+}
+
+/// For a server with a loader, which takes nobody with another one.
+pub fn join_needs(loader: &str, version: &str, game: &str) -> String {
+    format!(
+        "Join needs an installation with {loader} {version} for Minecraft {game}. The one this server \
+         came from works."
+    )
 }
 
 pub fn delete_server_question(name: &str) -> String {

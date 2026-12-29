@@ -105,6 +105,12 @@ Quilt has no ready jar. Its installer (`install server <game> [loader] --downloa
 4. Download the vanilla server to `server.jar` next to it.
 5. Start: `<java> -jar quilt-server-launch.jar nogui`.
 
+What core does (`crates/core/src/server/loaders.rs`), when a server is made and again before each start, with no network when all is right:
+
+- **Fabric:** the newest stable installer comes from `/v2/versions/installer`, kept at `meta/fabric-installers.json`. Nobody publishes a hash of the server jar, so it is checked by the sums inside the zip and by its `install.properties`, which must name this game and this loader. A wrong one is downloaded again. The loader's own libraries are fetched by Fabric's jar at the first start, not by us.
+- **Quilt:** the server JSON, with a `sha1` added to each library from its repository's `.sha1`, is kept at `meta/quilt-loader/server-<game>-<loader>.json`. The launch jar's manifest wraps at 72 bytes a line, as Java wants it.
+- A loader version older than 0.12 is refused for Fabric. `support(kind, Side::Server, game)` decides which loaders the form offers. `--initSettings` runs the game's own jar, so no mod loads before the player has accepted the EULA.
+
 ## How Prism does Forge, and why we do not
 
 - Prism's meta publishes one converted component per Forge/NeoForge build: `mainClass` `io.github.zekerzhayard.forgewrapper.installer.Main`; `libraries` = Prism's ForgeWrapper fork (`io.github.zekerzhayard:ForgeWrapper:prism-2026-08-01`) plus the loader runtime jars; `mavenFiles` = the installer jar (`...:installer`) and every processor library, downloaded but kept off the classpath.

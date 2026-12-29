@@ -1,12 +1,19 @@
 //! The two forms of the Servers screen: a new server's, and the settings of one there is.
 
 use prism_rust_core::error::Error;
+use prism_rust_core::installation::Installation;
+use prism_rust_core::loader::{LoaderKind, LoaderSupport, Side, support};
 use prism_rust_core::meta::manifest::{VersionManifest, VersionSupport, VersionType};
+use prism_rust_core::modplatform::modrinth::Choices;
+use prism_rust_core::server::mods::ServerPack;
 use prism_rust_core::server::properties::{ONLINE_MODE, Properties};
-use prism_rust_core::server::{DEFAULT_PORT, NewServer, check_player_name};
+use prism_rust_core::server::{DEFAULT_PORT, NewServer, Server, check_player_name, not_yet};
 
 use super::super::Choice;
+use super::super::modpacks::Optional;
 use super::super::settings::{MemoryPicker, size_of};
+use super::Effect;
+use super::loader::LoaderPicker;
 use crate::messages::{self, Failure};
 
 const PVP: &str = "pvp";
@@ -14,11 +21,22 @@ const PVP: &str = "pvp";
 const GAME_MODES: [&str; 4] = ["survival", "creative", "adventure", "spectator"];
 const DIFFICULTIES: [&str; 4] = ["peaceful", "easy", "normal", "hard"];
 
-/// The versions a server can be made of, newest first, each with whether it is a snapshot.
+/// A mod loader and its version, if there is one.
+type Loader = Option<(LoaderKind, String)>;
+
+/// The versions a server can be made of, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Versions {
     latest: String,
-    all: Vec<(String, bool)>,
+    all: Vec<Version>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Version {
+    id: String,
+    is_snapshot: bool,
+    /// Those this build makes a server of it with.
+    loaders: Vec<LoaderKind>,
 }
 
 impl From<VersionManifest> for Versions {
@@ -28,17 +46,28 @@ impl From<VersionManifest> for Versions {
         Self {
             latest: manifest.latest.release,
             all: playable
-                .map(|entry| (entry.id, entry.kind != VersionType::Release))
+                .map(|entry| {
+                    let is_offered = |kind: &LoaderKind| {
+                        support(*kind, Side::Server, &entry) == LoaderSupport::Yes
+                    };
+                    Version {
+                        loaders: LoaderKind::ALL.into_iter().filter(is_offered).collect(),
+                        is_snapshot: entry.kind != VersionType::Release,
+                        id: entry.id,
+                    }
+                })
                 .collect(),
         }
     }
 }
 
 impl Versions {
+    fn find(&self, id: &str) -> Option<&Version> {
+        self.all.iter().find(|version| version.id == id)
+    }
+
     fn is_snapshot(&self, id: &str) -> bool {
-        self.all
-            .iter()
-            .any(|(one, snapshot)| one == id && *snapshot)
+        self.find(id).is_some_and(|version| version.is_snapshot)
     }
 }
 
@@ -48,8 +77,53 @@ pub enum List {
     Ready(Versions),
 }
 
+/// What the new server is made of, in the order of the tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MadeOf {
+    Nothing,
+    Installation,
+    Pack,
+}
+
+impl MadeOf {
+    pub const ALL: [Self; 3] = [Self::Nothing, Self::Installation, Self::Pack];
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Nothing => "New",
+            Self::Installation => "From an installation",
+            Self::Pack => "From a modpack file",
+        }
+    }
+
+    /// Under the tabs, for the picked one.
+    fn note(self) -> &'static str {
+        match self {
+            Self::Nothing => "",
+            Self::Installation => messages::FROM_INSTALLATION,
+            Self::Pack => messages::FROM_PACK,
+        }
+    }
+}
+
+/// A modpack's file, on its way or read.
+enum PackFile {
+    None,
+    /// The file dialog is open.
+    Picking,
+    Reading,
+    /// With the paths of the optional files to have.
+    Ready(Box<ServerPack>, Vec<String>),
+}
+
 pub struct NewForm {
     name: String,
+    /// Until the player types a name it is the installation's or the modpack's.
+    has_own_name: bool,
+    made_of: MadeOf,
+    installation: Option<Installation>,
+    pack: PackFile,
+    pub loader: LoaderPicker,
     versions: List,
     /// Empty until there is a list to pick from.
     version: String,
@@ -67,6 +141,11 @@ impl NewForm {
     pub fn new(player: &str) -> Self {
         Self {
             name: messages::NEW_SERVER.to_owned(),
+            has_own_name: false,
+            made_of: MadeOf::Nothing,
+            installation: None,
+            pack: PackFile::None,
+            loader: LoaderPicker::default(),
             versions: List::Loading,
             version: String::new(),
             snapshots: false,
@@ -81,7 +160,102 @@ impl NewForm {
 
     pub fn rename(&mut self, name: String) {
         self.name = name;
+        self.has_own_name = true;
         self.name_problem.clear();
+    }
+
+    fn fit_name(&mut self) {
+        if self.has_own_name {
+            return;
+        }
+        let name = match (self.made_of, &self.installation, &self.pack) {
+            (MadeOf::Installation, Some(installation), _) => &*installation.name,
+            (MadeOf::Pack, _, PackFile::Ready(pack, _)) => &*pack.plan.name,
+            _ => messages::NEW_SERVER,
+        };
+        name.clone_into(&mut self.name);
+        self.name_problem.clear();
+    }
+
+    pub fn make_of(&mut self, made_of: MadeOf) {
+        self.made_of = made_of;
+        self.fit_name();
+    }
+
+    pub fn pick_installation(&mut self, installation: Option<Installation>) {
+        self.installation = installation;
+        self.fit_name();
+    }
+
+    /// The file dialog opens, unless a modpack is on its way already.
+    pub fn choose_file(&mut self) -> bool {
+        let can_choose = self.can_choose_file();
+        if can_choose {
+            self.pack = PackFile::Picking;
+        }
+        can_choose
+    }
+
+    /// Whether the form waits for the answer of the dialog.
+    pub fn take_file(&mut self, is_picked: bool) -> bool {
+        let waits = matches!(self.pack, PackFile::Picking);
+        if waits {
+            self.pack = if is_picked {
+                PackFile::Reading
+            } else {
+                PackFile::None
+            };
+        }
+        waits && is_picked
+    }
+
+    /// Why it can't be used, if the form still waits for it.
+    pub fn take_pack(&mut self, read: Result<Box<ServerPack>, Failure>) -> Option<Failure> {
+        if !matches!(self.pack, PackFile::Reading) {
+            return None;
+        }
+        match read {
+            Ok(pack) => {
+                self.pack = PackFile::Ready(pack, Vec::new());
+                self.fit_name();
+                None
+            }
+            Err(failure) => {
+                self.pack = PackFile::None;
+                Some(failure)
+            }
+        }
+    }
+
+    pub fn tick(&mut self, path: String, on: bool) {
+        if let PackFile::Ready(_, optional) = &mut self.pack {
+            optional.retain(|one| *one != path);
+            if on {
+                optional.push(path);
+            }
+        }
+    }
+
+    /// Keeps the loader to the version of the game, and asks for the versions that takes.
+    pub fn fit_loader(&mut self) -> Vec<Effect> {
+        let List::Ready(versions) = &self.versions else {
+            return Vec::new();
+        };
+        let version = versions.find(&self.version);
+        let offered = version.map_or_else(Vec::new, |version| version.loaders.clone());
+        self.loader.play_on(&self.version, offered);
+        let kinds = self.loader.fit();
+        self.load(kinds)
+    }
+
+    pub fn open_loaders(&mut self) -> Vec<Effect> {
+        let kinds = self.loader.open();
+        self.load(kinds)
+    }
+
+    fn load(&self, kinds: Vec<LoaderKind>) -> Vec<Effect> {
+        let load = |kind| Effect::LoadLoader(kind, self.version.clone());
+        kinds.into_iter().map(load).collect()
     }
 
     pub fn name_operator(&mut self, name: String) {
@@ -135,8 +309,47 @@ impl NewForm {
         }
     }
 
+    /// The version of the game, the loader and where the files come from. `None` while one is missing.
+    fn parts(&self) -> Option<(String, Loader, Origin)> {
+        match self.made_of {
+            MadeOf::Nothing if self.version.is_empty() => None,
+            MadeOf::Nothing => {
+                let loader = self.loader.picked().ok()?;
+                Some((self.version.clone(), loader, Origin::Nothing))
+            }
+            MadeOf::Installation => {
+                let from = self.installation.as_ref()?;
+                let loader = from.loader();
+                let loader = loader.map(|(kind, version)| (kind, version.to_owned()));
+                let origin = Origin::Installation(from.id.clone());
+                Some((from.minecraft().to_owned(), loader, origin))
+            }
+            MadeOf::Pack => {
+                let PackFile::Ready(pack, optional) = &self.pack else {
+                    return None;
+                };
+                let choices = Choices {
+                    optional: optional.clone(),
+                    hosts: Vec::new(),
+                };
+                let plan = &pack.plan;
+                let origin = Origin::Pack(pack.clone(), choices);
+                Some((plan.minecraft.clone(), plan.loader.clone(), origin))
+            }
+        }
+    }
+
+    /// Whether there is enough to make a server of.
+    pub fn is_ready(&self) -> bool {
+        self.installation_problem().is_empty() && self.parts().is_some()
+    }
+
     /// What to make, or `None` when a field says why not.
     pub fn read(&mut self) -> Option<Wanted> {
+        if !self.is_ready() {
+            return None;
+        }
+        let (minecraft, loader, origin) = self.parts()?;
         let name = self.name.trim();
         let operator =
             Some(self.operator.trim()).filter(|name| self.makes_operator && !name.is_empty());
@@ -150,11 +363,13 @@ impl NewForm {
         is_whole.then(|| Wanted {
             server: NewServer {
                 name: name.to_owned(),
-                minecraft: self.version.clone(),
+                minecraft,
+                loader,
                 memory_mb: self.memory_mb,
                 port: DEFAULT_PORT,
                 operator: operator.map(str::to_owned),
             },
+            origin,
             with_snapshots: self.snapshots,
             accepts_eula: self.accepts_eula,
         })
@@ -194,11 +409,87 @@ impl NewForm {
         };
         let shown = versions.all.iter();
         shown
-            .filter(|(_, snapshot)| self.snapshots || !snapshot)
-            .map(|(id, snapshot)| {
-                Choice::new(&**id, &**id, if *snapshot { "snapshot" } else { "" })
-            })
+            .filter(|version| self.snapshots || !version.is_snapshot)
+            .map(
+                |Version {
+                     id, is_snapshot, ..
+                 }| {
+                    Choice::new(&**id, &**id, if *is_snapshot { "snapshot" } else { "" })
+                },
+            )
             .collect()
+    }
+
+    pub fn made_of(&self) -> MadeOf {
+        self.made_of
+    }
+
+    pub fn note(&self) -> &'static str {
+        self.made_of.note()
+    }
+
+    pub fn installation(&self) -> Option<&Installation> {
+        self.installation.as_ref()
+    }
+
+    /// Why no server can be made of the picked installation, or empty.
+    pub fn installation_problem(&self) -> String {
+        let installation = self.installation.as_ref();
+        let installation = installation.filter(|_| self.made_of == MadeOf::Installation);
+        let (Some(installation), List::Ready(versions)) = (installation, &self.versions) else {
+            return String::new();
+        };
+        let game = installation.minecraft();
+        let version = versions.find(game);
+        match installation.loader() {
+            Some((kind, _)) if version.is_some_and(|version| !version.loaders.contains(&kind)) => {
+                not_yet(kind, game).sentence().to_owned()
+            }
+            _ => String::new(),
+        }
+    }
+
+    pub fn can_choose_file(&self) -> bool {
+        matches!(self.pack, PackFile::None | PackFile::Ready(..))
+    }
+
+    /// The modpack that was read, or how far that is.
+    pub fn pack_text(&self) -> String {
+        match &self.pack {
+            PackFile::None | PackFile::Picking => messages::NO_FILE.to_owned(),
+            PackFile::Reading => messages::READING_PACK.to_owned(),
+            PackFile::Ready(pack, _) => {
+                let plan = &pack.plan;
+                let loader = plan.loader.as_ref();
+                let loader = loader.map(|(kind, version)| (*kind, version.as_str()));
+                format!(
+                    "{}: {}",
+                    plan.name,
+                    messages::plays(&plan.minecraft, loader)
+                )
+            }
+        }
+    }
+
+    pub fn optional_text(&self) -> String {
+        match &self.pack {
+            PackFile::Ready(pack, _) if !pack.plan.optional.is_empty() => {
+                messages::choose_files(&pack.plan.name)
+            }
+            _ => String::new(),
+        }
+    }
+
+    pub fn optional(&self) -> Vec<Optional> {
+        let PackFile::Ready(pack, ticked) = &self.pack else {
+            return Vec::new();
+        };
+        let files = pack.plan.optional.iter().map(|file| Optional {
+            path: file.path.clone(),
+            text: messages::optional_file(&file.path, file.size),
+            on: ticked.contains(&file.path),
+        });
+        files.collect()
     }
 
     pub fn version(&self) -> &str {
@@ -226,14 +517,34 @@ impl NewForm {
     }
 
     pub fn memory(&self, total_mb: u32) -> MemoryPicker {
-        MemoryPicker::new(messages::USUAL_SERVER_MEMORY, self.memory_mb, total_mb)
+        let has_loader = match (self.made_of, &self.installation, &self.pack) {
+            (MadeOf::Nothing, ..) => !self.loader.kind().is_empty(),
+            (MadeOf::Installation, Some(from), _) => from.loader().is_some(),
+            (MadeOf::Pack, _, PackFile::Ready(pack, _)) => pack.plan.loader.is_some(),
+            _ => false,
+        };
+        MemoryPicker::new(
+            messages::server_memory(has_loader),
+            self.memory_mb,
+            total_mb,
+        )
     }
+}
+
+/// Where a new server's files come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    Nothing,
+    /// The installation's id.
+    Installation(String),
+    Pack(Box<ServerPack>, Choices),
 }
 
 /// A server to make.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
     pub server: NewServer,
+    pub origin: Origin,
     pub with_snapshots: bool,
     /// The player's own yes to Mojang's EULA.
     pub accepts_eula: bool,
@@ -349,12 +660,13 @@ pub struct SettingsForm {
     properties: Properties,
     pub fields: Vec<Field>,
     memory_mb: Option<u32>,
+    has_loader: bool,
     /// What came of asking the running server about PvP.
     pub told: String,
 }
 
 impl SettingsForm {
-    pub fn new(id: String, properties: Properties, memory_mb: Option<u32>) -> Self {
+    pub fn new(server: &Server, properties: Properties) -> Self {
         let mut fields: Vec<Field> = properties
             .settings()
             .into_iter()
@@ -362,10 +674,11 @@ impl SettingsForm {
             .collect();
         fields.extend(properties.get(PVP).map(|value| Field::new(PVP, value)));
         Self {
-            id,
+            id: server.id.clone(),
             fields,
             properties,
-            memory_mb,
+            memory_mb: server.memory_mb,
+            has_loader: server.loader().is_some(),
             told: String::new(),
         }
     }
@@ -418,7 +731,8 @@ impl SettingsForm {
     }
 
     pub fn memory(&self, total_mb: u32) -> MemoryPicker {
-        MemoryPicker::new(messages::USUAL_SERVER_MEMORY, self.memory_mb, total_mb)
+        let usual = messages::server_memory(self.has_loader);
+        MemoryPicker::new(usual, self.memory_mb, total_mb)
     }
 }
 

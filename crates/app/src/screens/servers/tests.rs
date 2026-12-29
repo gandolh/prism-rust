@@ -1,5 +1,7 @@
 use prism_rust_core::launch::process::GameExit;
+use prism_rust_core::mods::{Fit, ModInfo};
 use prism_rust_core::paths::DataPaths;
+use prism_rust_core::server::mods::{LeftOut, SaidBy, ServerMod, ServerSide, Why};
 use prism_rust_core::server::{Ended, NewServer, Server, ServerStore, Unusable};
 
 use super::*;
@@ -12,7 +14,8 @@ const PROPERTIES: &str = "difficulty=easy\ngamemode=survival\nlevel-name=world\n
     simulation-distance=10\nview-distance=10\n";
 
 /// A server as core leaves it on disk. `more` names what else there is: "eula" that is accepted, a
-/// "world", an "operator" or one who is "waiting", and "open" for a server that checks no accounts.
+/// "world", an "operator" or one who is "waiting", "open" for a server that checks no accounts, and
+/// "fabric" for its loader.
 pub fn write(paths: &DataPaths, id: &str, name: &str, version: &str, more: &str) {
     let store = ServerStore::new(paths);
     let folder = store.folder(id);
@@ -26,7 +29,9 @@ pub fn write(paths: &DataPaths, id: &str, name: &str, version: &str, more: &str)
             ""
         }
     );
-    std::fs::write(folder.join("server.toml"), text).unwrap();
+    let loader = "[[components]]\nuid = \"net.fabricmc.fabric-loader\"\nversion = \"0.16.10\"\n";
+    let loader = if more.contains("fabric") { loader } else { "" };
+    std::fs::write(folder.join("server.toml"), text + loader).unwrap();
     let mut properties = PROPERTIES.to_owned();
     if more.contains("open") {
         properties = properties.replace("online-mode=true", "online-mode=false");
@@ -47,6 +52,7 @@ fn known(id: &str) -> Known {
     let new = NewServer {
         name: "Friends".to_owned(),
         minecraft: "1.21.1".to_owned(),
+        loader: None,
         memory_mb: None,
         port: 25565,
         operator: Some("Steve".to_owned()),
@@ -385,10 +391,12 @@ fn a_new_server_takes_the_latest_release_and_no_eula_by_itself() {
         server: NewServer {
             name: "Friends".to_owned(),
             minecraft: latest,
+            loader: None,
             memory_mb: Some(4096),
             port: 25565,
             operator: None,
         },
+        origin: Origin::Nothing,
         with_snapshots: false,
         accepts_eula: false,
     };
@@ -587,4 +595,320 @@ fn a_server_whose_players_were_set_before_its_first_start_is_still_new() {
     // The launcher never writes this one, and the server does at its first start.
     std::fs::write(store.folder(HOME).join("banned-ips.json"), "[]").unwrap();
     assert!(!is_new());
+}
+
+/// The same server with a loader on it.
+fn with_loader(kind: LoaderKind, version: &str) -> Known {
+    let mut known = known(HOME);
+    known.server = {
+        let new = NewServer {
+            name: "Friends".to_owned(),
+            minecraft: "1.21.1".to_owned(),
+            loader: Some((kind, version.to_owned())),
+            memory_mb: None,
+            port: 25565,
+            operator: None,
+        };
+        let mut server = Server::new(new).unwrap();
+        server.id = HOME.to_owned();
+        server
+    };
+    known.has_operator = false;
+    known
+}
+
+#[test]
+fn a_loader_server_is_joined_only_with_the_very_same_loader() {
+    let server = with_loader(LoaderKind::Fabric, "0.16.10");
+    let mut screen = running(
+        server.clone(),
+        &[
+            ("00000001", "Plain", "1.21.1"),
+            ("00000002", "Newer loader", "1.21.1 with Fabric 0.17.0"),
+            ("00000003", "Older game", "1.21 with Fabric 0.16.10"),
+            ("00000004", "Same", "1.21.1 with Fabric 0.16.10"),
+            ("00000005", "Same again", "1.21.1 with Fabric 0.16.10"),
+        ],
+    );
+    let note = &screen.rows()[0].note;
+    assert_eq!(note, "Version 1.21.1, Fabric 0.16.10, port 25565");
+    assert_eq!(join(&mut screen, server.clone()), plays("00000004"));
+    // The one that is picked on Play goes first, and only if it can join.
+    for (picked, plays_on) in [("00000005", "00000005"), ("00000002", "00000004")] {
+        screen.handle(Event::Join(HOME.to_owned()));
+        let looked = Event::Looked {
+            known: Ok(server.clone()),
+            picked: Some(picked.to_owned()),
+        };
+        assert_eq!(screen.handle(looked), plays(plays_on));
+    }
+
+    let quilts = with_loader(LoaderKind::Quilt, "0.30.1");
+    let mut screen = running(quilts.clone(), &FITTING);
+    assert_eq!(join(&mut screen, quilts), []);
+    let words = "Friends: Join needs an installation with Quilt 0.30.1 for Minecraft 1.21.1. The one \
+                 this server came from works.";
+    assert_eq!(problem(&screen), words);
+    assert_eq!(question(&screen), "", "none is made for it");
+}
+
+fn listed(versions: &[&str]) -> Vec<LoaderVersion> {
+    let all = versions.iter().map(|version| LoaderVersion {
+        version: (*version).to_owned(),
+        stable: false,
+    });
+    all.collect()
+}
+
+fn choice_ids(choices: &[Choice]) -> Vec<&str> {
+    choices.iter().map(|choice| &*choice.id).collect()
+}
+
+#[test]
+fn a_new_server_offers_the_loaders_this_build_makes_servers_with() {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::New);
+    screen.handle(Event::Versions(Ok(versions())));
+    screen.handle(Event::PickVersion("1.21.1".to_owned()));
+    let form = screen.new_form().unwrap();
+    let kinds = form.loader.kinds();
+    let (fabric, quilt) = (LoaderKind::Fabric.uid(), LoaderKind::Quilt.uid());
+    assert_eq!(
+        choice_ids(&kinds),
+        ["", fabric, quilt],
+        "no Forge, no NeoForge"
+    );
+    assert_eq!(form.memory(8192).choices[0].text, "2 GB (default)");
+
+    let game = || "1.21.1".to_owned();
+    let asked = screen.handle(Event::PickLoader(fabric.to_owned()));
+    assert_eq!(asked, [Effect::LoadLoader(LoaderKind::Fabric, game())]);
+    assert!(!screen.can_create(), "which version of it isn't known yet");
+    screen.handle(Event::LoaderVersions {
+        kind: LoaderKind::Fabric,
+        game: game(),
+        listed: Ok(listed(&["0.17.0", "0.16.10"])),
+    });
+    let form = screen.new_form().unwrap();
+    assert_eq!(form.loader.version(), "0.17.0");
+    assert_eq!(form.memory(8192).choices[0].text, "4 GB (default)");
+    screen.handle(Event::PickLoaderVersion("0.16.10".to_owned()));
+    let Some(Effect::Change(Change::Create(wanted))) = screen.handle(Event::Create).pop() else {
+        panic!("nothing is made");
+    };
+    let loader = Some((LoaderKind::Fabric, "0.16.10".to_owned()));
+    assert_eq!(
+        (wanted.server.minecraft, wanted.server.loader),
+        (game(), loader)
+    );
+}
+
+#[test]
+fn a_loader_without_a_version_for_the_game_makes_no_server() {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::New);
+    screen.handle(Event::Versions(Ok(versions())));
+    screen.handle(Event::PickVersion("1.21.1".to_owned()));
+    screen.handle(Event::PickLoader(LoaderKind::Quilt.uid().to_owned()));
+    let failed = Failure::plain("No answer.");
+    let versions_of_quilt = |listed| Event::LoaderVersions {
+        kind: LoaderKind::Quilt,
+        game: "1.21.1".to_owned(),
+        listed,
+    };
+    screen.handle(versions_of_quilt(Err(failed)));
+    let loader = &screen.new_form().unwrap().loader;
+    assert_eq!(
+        (&*loader.problem(), loader.can_retry()),
+        ("No answer.", true)
+    );
+    let asks_again = [Effect::LoadLoader(LoaderKind::Quilt, "1.21.1".to_owned())];
+    assert_eq!(screen.handle(Event::RetryLoader), asks_again);
+    screen.handle(versions_of_quilt(Ok(Vec::new())));
+    assert_ne!(screen.new_form().unwrap().loader.problem(), "");
+    assert_eq!(screen.handle(Event::Create), []);
+}
+
+#[test]
+fn a_server_from_an_installation_takes_its_version_and_loader() {
+    let mut screen = screen(System::Linux, known(HOME));
+    let installations = [
+        ("00000001", "With mods", "1.21.1 with Fabric 0.16.10"),
+        ("00000002", "Neo", "1.21.1 with NeoForge 21.1.1"),
+    ];
+    let told = |installations: &[_]| Event::Installations {
+        entries: entries(installations),
+        made: false,
+    };
+    screen.handle(told(&installations));
+    screen.handle(Event::New);
+    screen.handle(Event::Versions(Ok(versions())));
+    screen.handle(Event::MakeOf(MadeOf::Installation));
+    assert!(!screen.can_create(), "none is picked");
+    screen.handle(Event::PickInstallation("00000002".to_owned()));
+    let words = "This version of Prism Rust can't make NeoForge servers for Minecraft 1.21.1 yet.";
+    assert_eq!(screen.new_form().unwrap().installation_problem(), words);
+    assert_eq!(screen.handle(Event::Create), []);
+
+    screen.handle(Event::PickInstallation("00000001".to_owned()));
+    assert_eq!(screen.new_form().unwrap().name(), "With mods");
+    let Some(Effect::Change(Change::Create(wanted))) = screen.handle(Event::Create).pop() else {
+        panic!("nothing is made");
+    };
+    assert_eq!(wanted.origin, Origin::Installation("00000001".to_owned()));
+    let loader = Some((LoaderKind::Fabric, "0.16.10".to_owned()));
+    let server = wanted.server.clone();
+    assert_eq!((&*server.minecraft, server.loader), ("1.21.1", loader));
+    screen.handle(Event::Changed(Change::Create(wanted), Ok(Done::Cancelled)));
+
+    // Its folder is gone, and with it what would be copied.
+    screen.handle(told(&installations[1..]));
+    assert_eq!(screen.handle(Event::Create), []);
+}
+
+#[test]
+fn what_wasnt_put_on_a_new_server_is_the_first_thing_to_read() {
+    let mut screen = screen(System::Linux, with_loader(LoaderKind::Fabric, "0.16.10"));
+    screen.handle(Event::New);
+    screen.handle(Event::Versions(Ok(versions())));
+    let made = screen.handle(Event::Create).pop();
+    let Some(Effect::Change(change)) = made else {
+        panic!("nothing is made");
+    };
+    let notes = Notes {
+        left_out: vec![LeftOut {
+            file: "zoom.jar".to_owned(),
+            why: Why::ForPlayers(SaidBy::Modrinth),
+        }],
+        unsure: vec!["silent.jar".to_owned()],
+    };
+    let done = Done::Made(HOME.to_owned(), notes);
+    let reads = [Effect::ReadMods(HOME.to_owned(), 1)];
+    assert_eq!(screen.handle(Event::Changed(change, Ok(done))), reads);
+    let sentences = |screen: &ServersScreen| {
+        let lines = screen.mod_lines().into_iter().map(|line| line.sentence);
+        lines.collect::<Vec<_>>()
+    };
+    let told = [
+        "zoom.jar was left out. Only for the game window, says Modrinth.",
+        "Prism Rust couldn't tell if silent.jar works on a server.",
+    ];
+    assert_eq!(sentences(&screen), told);
+    // To its page and back.
+    screen.handle(Event::Leave);
+    assert_eq!(screen.page(), Some(HOME));
+    screen.handle(Event::OpenMods);
+    assert_eq!(sentences(&screen), told);
+}
+
+fn server_mod(file: &str, side: ServerSide) -> ServerMod {
+    let name = file.trim_end_matches(".disabled").trim_end_matches(".jar");
+    ServerMod {
+        info: ModInfo {
+            file_name: file.to_owned(),
+            enabled: !file.ends_with(".disabled"),
+            name: name.to_owned(),
+            version: Some("1.0".to_owned()),
+            mod_id: Some(name.to_owned()),
+            made_for: vec!["fabric"],
+            fit: Fit::Yes,
+        },
+        side,
+    }
+}
+
+#[test]
+fn a_servers_mods_change_only_while_it_is_stopped() {
+    let mut screen = screen(System::Linux, with_loader(LoaderKind::Fabric, "0.16.10"));
+    screen.handle(Event::Show(HOME.to_owned()));
+    let reads = |round| [Effect::ReadMods(HOME.to_owned(), round)];
+    assert_eq!(screen.handle(Event::OpenMods), reads(1));
+    let read = |round, by_modrinth, mods| {
+        Event::Mods(mods::Event::Listed {
+            round,
+            by_modrinth,
+            mods: Ok(mods),
+        })
+    };
+    // Modrinth knows better than the mod, also while it is asked the next time.
+    screen.handle(read(
+        1,
+        false,
+        vec![server_mod("zoom.jar", ServerSide::Yes)],
+    ));
+    assert_eq!(screen.mod_lines()[0].about, "May run on a server");
+    screen.handle(read(1, true, vec![server_mod("zoom.jar", ServerSide::No)]));
+    let about = |screen: &ServersScreen| {
+        let line = screen.mod_lines().remove(0);
+        (line.about, line.is_misfit, line.on)
+    };
+    let for_the_window = |on| ("Only for the game window".to_owned(), true, on);
+    assert_eq!(about(&screen), for_the_window(true));
+
+    let off = mods::Change::Switch {
+        file: "zoom.jar".to_owned(),
+        on: false,
+    };
+    let switch = || {
+        Event::Mods(mods::Event::Switch {
+            file: "zoom.jar".to_owned(),
+            on: false,
+        })
+    };
+    let changes = [Effect::ChangeMods(HOME.to_owned(), off.clone())];
+    assert_eq!(screen.handle(switch()), changes);
+    assert_eq!(screen.handle(switch()), [], "one at a time");
+    let changed = Event::Mods(mods::Event::Changed {
+        server: HOME.to_owned(),
+        change: off,
+        ended: Ok(None),
+    });
+    assert_eq!(screen.handle(changed), reads(2));
+    screen.handle(read(1, true, Vec::new()));
+    assert_eq!(screen.mod_lines().len(), 1, "an answer that came too late");
+    let now = vec![server_mod("zoom.jar.disabled", ServerSide::Yes)];
+    screen.handle(read(2, false, now));
+    assert_eq!(about(&screen), for_the_window(false));
+
+    screen.handle(Event::State(HOME.to_owned(), State::Running));
+    assert_eq!(
+        screen.locks_mods(),
+        "Stop the server before changing its mods."
+    );
+    assert_eq!(screen.handle(switch()), []);
+    assert_eq!(screen.handle(Event::Mods(mods::Event::Add)), []);
+}
+
+#[test]
+fn a_mod_that_is_in_the_way_or_doesnt_fit_is_asked_about() {
+    let mut screen = screen(System::Linux, with_loader(LoaderKind::Fabric, "0.16.10"));
+    screen.handle(Event::Show(HOME.to_owned()));
+    screen.handle(Event::OpenMods);
+    let adds = |allow| mods::Change::Add {
+        source: "wires.jar".into(),
+        allow,
+    };
+    let asks = [Effect::AskForMod];
+    assert_eq!(screen.handle(Event::Mods(mods::Event::Add)), asks);
+    let picked = mods::Event::Picked(Picked::File("wires.jar".into()));
+    let first = [Effect::ChangeMods(HOME.to_owned(), adds(Allow::default()))];
+    assert_eq!(screen.handle(Event::Mods(picked)), first);
+    let misfit = Question::Misfit {
+        made_for: vec!["forge"],
+        loader: Some(LoaderKind::Fabric),
+    };
+    screen.handle(Event::Mods(mods::Event::Changed {
+        server: HOME.to_owned(),
+        change: adds(Allow::default()),
+        ended: Ok(Some(misfit)),
+    }));
+    let words =
+        "This mod is made for Forge, and this server uses Fabric. It won't load. Add anyway?";
+    assert_eq!(question(&screen), words);
+    let anyway = Allow {
+        misfit: true,
+        replace: false,
+    };
+    let again = [Effect::ChangeMods(HOME.to_owned(), adds(anyway))];
+    assert_eq!(screen.handle(Event::Yes), again);
 }

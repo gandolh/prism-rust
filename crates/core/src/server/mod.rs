@@ -3,7 +3,9 @@
 pub mod console;
 mod eula;
 pub mod lan;
+mod loaders;
 mod model;
+pub mod mods;
 pub mod players;
 mod process;
 pub mod profiles;
@@ -24,17 +26,22 @@ use crate::net::client::Client;
 use crate::net::download::{DownloadItem, DownloadOptions, Hash, download};
 use crate::paths::DataPaths;
 use crate::platform::Platform;
+use crate::settings::Settings;
 use crate::task::{JobContext, JobHandle, Stage, spawn_job};
 
+use mods::{Notes, Source};
+
 pub use eula::{EULA_LINK, EULA_NEEDED, accept_eula, is_eula_accepted};
-pub use model::{DEFAULT_MEMORY_MB, DEFAULT_PORT, NewServer, Server, check_player_name};
+pub use loaders::{check_loader, not_yet};
+pub use model::{
+    DEFAULT_MEMORY_MB, DEFAULT_PORT, LOADER_MEMORY_MB, NewServer, Server, check_player_name,
+};
 pub use process::{
     EndReason, Ended, Log4jFix, RunningServer, ServerCommand, State, is_port_free, is_running,
     log4j_args, next_free_port, running, spawn, stop_all,
 };
 pub use store::{Entry, ServerStore, Unusable};
 
-const JAR: &str = "server.jar";
 /// 25w35a, from which on PvP is a game rule and `server.properties` has no `pvp`.
 const PVP_IS_A_RULE: &str = "2025-08-26T11:51:22+00:00";
 
@@ -60,24 +67,78 @@ pub fn create(
 ) -> JobHandle<Server> {
     let (store, paths, client) = (store.clone(), paths.clone(), client.clone());
     spawn_job(handle, move |ctx| async move {
-        let minecraft = new.minecraft.clone();
-        let server = Server::new(new)?;
-        let version = Version::load(&minecraft, &client, &paths).await?;
-        check_supported(&version)?;
-        if version.kind == Some(VersionType::Snapshot) && !with_snapshots {
-            let words = format!("Minecraft {minecraft} is a snapshot. Allow snapshots to use it.");
-            return Err(Error::new(ErrorKind::Invalid, words));
-        }
-        let fill = |server: Server, folder: PathBuf| {
-            let store = store.clone();
-            async move {
-                let runs = prepare(&version, &folder, &paths, &client, &ctx).await?;
-                ctx.start_stage(Stage::Preparing, 0, 0);
-                write_settings(&runs, &server, &folder, &store, &ctx).await
-            }
-        };
-        store.create(server, fill).await
+        let made = make(
+            new,
+            &Source::Nothing,
+            with_snapshots,
+            &store,
+            &paths,
+            &client,
+            &ctx,
+        );
+        Ok(made.await?.server)
     })
+}
+
+/// A new server, and what became of the files it was to have.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Made {
+    pub server: Server,
+    pub notes: Notes,
+}
+
+/// The same with the mods of an installation, or with a modpack's files. A modpack says itself which
+/// version of the game and which loader it is for. A snapshot is no question here: somebody picked it
+/// for the installation, or for the modpack.
+pub fn create_from(
+    mut new: NewServer,
+    source: Source,
+    store: &ServerStore,
+    paths: &DataPaths,
+    client: &Client,
+    handle: &Handle,
+) -> JobHandle<Made> {
+    if let Source::Pack(pack, _) = &source {
+        new.minecraft.clone_from(&pack.plan.minecraft);
+        new.loader.clone_from(&pack.plan.loader);
+    }
+    let (store, paths, client) = (store.clone(), paths.clone(), client.clone());
+    spawn_job(handle, move |ctx| async move {
+        make(new, &source, true, &store, &paths, &client, &ctx).await
+    })
+}
+
+async fn make(
+    new: NewServer,
+    source: &Source,
+    with_snapshots: bool,
+    store: &ServerStore,
+    paths: &DataPaths,
+    client: &Client,
+    ctx: &JobContext,
+) -> Result<Made, Error> {
+    let minecraft = new.minecraft.clone();
+    let server = Server::new(new)?;
+    let version = Version::load(&minecraft, client, paths).await?;
+    check_supported(&version)?;
+    if version.kind == Some(VersionType::Snapshot) && !with_snapshots {
+        let words = format!("Minecraft {minecraft} is a snapshot. Allow snapshots to use it.");
+        return Err(Error::new(ErrorKind::Invalid, words));
+    }
+    loaders::check(&server, client, paths).await?;
+    let own_paths = paths.clone();
+    let settings = store::blocking(move || Settings::load(&own_paths)).await?;
+    let options = DownloadOptions::new(paths, settings.settings.concurrent_downloads);
+    let mut notes = Notes::default();
+    let filled = &mut notes;
+    let fill = |server: Server, folder: PathBuf| async move {
+        *filled = mods::fill(source, &server, &folder, client, options, ctx).await?;
+        let runs = prepare(&version, &server, &folder, paths, client, ctx).await?;
+        ctx.start_stage(Stage::Preparing, 0, 0);
+        write_settings(&runs, &server, &folder, store, ctx).await
+    };
+    let server = store.create(server, fill).await?;
+    Ok(Made { server, notes })
 }
 
 /// Starts a server. The job ends when its process runs; [`RunningServer::state`] says when players
@@ -120,7 +181,7 @@ async fn start_now(
     }
     let version = Version::load(server.minecraft(), client, paths).await?;
     let folder = store.folder(id);
-    let runs = prepare(&version, &folder, paths, client, ctx).await?;
+    let runs = prepare(&version, &server, &folder, paths, client, ctx).await?;
     ctx.start_stage(Stage::Starting, 0, 0);
     // The player may have written another one into the file.
     let port = store.properties(id).await?.port();
@@ -134,9 +195,10 @@ async fn start_now(
     if ctx.cancel.is_cancelled() {
         return Err(Error::new(ErrorKind::Cancelled, "starting the server"));
     }
-    let memory = server.memory();
+    let (own, own_paths) = (server.clone(), paths.clone());
+    let memory = store::blocking(move || loaders::memory_for(&own, &own_paths)).await?;
     let memory = [format!("-Xms{memory}M"), format!("-Xmx{memory}M")];
-    let command = runs.command(&memory, &["nogui"], &folder);
+    let command = runs.command(&memory, runs.jar, &["nogui"], &folder);
     tracing::info!("starting the server {id}: {command:?}");
     let started = spawn(&command, &server, store)?;
     tracing::info!("the server {id} runs as process {}", started.pid());
@@ -176,14 +238,24 @@ pub async fn set_pvp(
 struct Runs {
     java: PathBuf,
     log4j: Option<String>,
+    /// What a start gives to Java: the loader's jar where there is one.
+    jar: &'static str,
+    /// The game's own.
+    game_jar: String,
 }
 
 impl Runs {
-    fn command(&self, java_args: &[String], args: &[&str], folder: &Path) -> ServerCommand {
+    fn command(
+        &self,
+        java_args: &[String],
+        jar: &str,
+        args: &[&str],
+        folder: &Path,
+    ) -> ServerCommand {
         let mut all = java_args.to_vec();
         all.extend(self.log4j.clone());
         all.extend(
-            ["-jar", JAR]
+            ["-jar", jar]
                 .iter()
                 .chain(args)
                 .map(|arg| (*arg).to_owned()),
@@ -199,24 +271,33 @@ impl Runs {
 /// Makes the server's files and its Java be there and right.
 async fn prepare(
     version: &Version,
+    server: &Server,
     folder: &Path,
     paths: &DataPaths,
     client: &Client,
     ctx: &JobContext,
 ) -> Result<Runs, Error> {
-    let (items, fix) = files(version, folder)?;
+    let game_jar = loaders::game_jar(server);
+    let (items, fix) = files(version, &game_jar, folder)?;
     let options = DownloadOptions::new(paths, 2);
     download(client, items, &options, ctx).await?;
+    loaders::prepare(server, folder, paths, client, ctx).await?;
     let java = java::ensure(version, Platform::current()?, paths, client, ctx).await?;
     Ok(Runs {
         java: console_java(&java.java),
         log4j: fix.argument(),
+        jar: loaders::start_jar(server),
+        game_jar,
     })
 }
 
-/// What has to be downloaded into the server's folder.
-fn files(version: &Version, folder: &Path) -> Result<(Vec<DownloadItem>, Log4jFix), Error> {
-    let mut items = vec![server_jar(version, folder)?];
+/// What of Mojang's has to be downloaded into the server's folder, with the game's own jar there.
+fn files(
+    version: &Version,
+    game_jar: &str,
+    folder: &Path,
+) -> Result<(Vec<DownloadItem>, Log4jFix), Error> {
+    let mut items = vec![server_jar(version, &folder.join(game_jar))?];
     let released = version.release_time.as_deref().unwrap_or_default();
     let fix = log4j_args(&version.id, released);
     if let Log4jFix::ConfigFile { name, url, sha1 } = fix {
@@ -227,7 +308,7 @@ fn files(version: &Version, folder: &Path) -> Result<(Vec<DownloadItem>, Log4jFi
     Ok((items, fix))
 }
 
-fn server_jar(version: &Version, folder: &Path) -> Result<DownloadItem, Error> {
+fn server_jar(version: &Version, place: &Path) -> Result<DownloadItem, Error> {
     let Some(RemoteFile {
         url: Some(url),
         sha1: Some(sha1),
@@ -238,7 +319,7 @@ fn server_jar(version: &Version, folder: &Path) -> Result<DownloadItem, Error> {
         let words = format!("Minecraft {} has no server download.", version.id);
         return Err(Error::new(ErrorKind::Unsupported, words));
     };
-    let item = DownloadItem::new(vec![url.clone()], folder.join(JAR));
+    let item = DownloadItem::new(vec![url.clone()], place);
     Ok(item.size(*size).hash(*sha1))
 }
 
@@ -254,7 +335,7 @@ fn console_java(java: &Path) -> PathBuf {
 }
 
 /// Lets the server write `server.properties` and `eula.txt`, then puts ours into the first. The
-/// second stays as it is: `eula=false`.
+/// second stays as it is: `eula=false`. The game's own jar does it, so no mod is loaded for this.
 async fn write_settings(
     runs: &Runs,
     server: &Server,
@@ -264,7 +345,11 @@ async fn write_settings(
 ) -> Result<(), Error> {
     // A version that doesn't know the first writes them on any start, and stops for the EULA.
     for args in [&["--initSettings", "nogui"][..], &["nogui"]] {
-        let run = spawn(&runs.command(&[], args, folder), server, store)?;
+        let run = spawn(
+            &runs.command(&[], &runs.game_jar, args, folder),
+            server,
+            store,
+        )?;
         let mut state = run.state();
         tokio::select! {
             _ = state.wait_for(|state| matches!(state, State::Running | State::Stopped(_))) => {}
@@ -309,7 +394,7 @@ mod tests {
     fn a_servers_files_are_mojangs_with_their_sums() {
         let listed = |json: &str| {
             let version: Version = serde_json::from_str(json).unwrap();
-            let (items, _) = files(&version, Path::new("s")).unwrap();
+            let (items, _) = files(&version, "server.jar", Path::new("s")).unwrap();
             let words = items.iter().map(|item| {
                 let place = item.dest.strip_prefix("s").unwrap().display();
                 format!("{place} {} {:?} {:?}", item.urls[0], item.hash, item.size)
@@ -339,7 +424,7 @@ mod tests {
             .unwrap()
             .remove("server");
         let version = serde_json::from_value(without).unwrap();
-        let refused = files(&version, Path::new("s")).unwrap_err();
+        let refused = files(&version, "server.jar", Path::new("s")).unwrap_err();
         let words = "Minecraft 1.21.1 has no server download.";
         assert_eq!(refused.sentence(), words);
     }
@@ -349,8 +434,10 @@ mod tests {
         let runs = Runs {
             java: PathBuf::from("java"),
             log4j: Some("-Dfix".to_owned()),
+            jar: "server.jar",
+            game_jar: "server.jar".to_owned(),
         };
-        let command = runs.command(&["-Xmx1M".to_owned()], &["nogui"], Path::new("s"));
+        let command = runs.command(&["-Xmx1M".to_owned()], runs.jar, &["nogui"], Path::new("s"));
         assert_eq!(
             command.args,
             ["-Xmx1M", "-Dfix", "-jar", "server.jar", "nogui"]

@@ -27,6 +27,7 @@ impl Folder {
         let new = Server::new(NewServer {
             name: "Stub".to_owned(),
             minecraft: "1.21.1".to_owned(),
+            loader: None,
             memory_mb: None,
             port: 25565,
             operator: operator.map(str::to_owned),

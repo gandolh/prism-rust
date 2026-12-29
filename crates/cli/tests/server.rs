@@ -92,3 +92,48 @@ fn a_server_is_listed_set_up_and_deleted_and_doesnt_start_without_its_eula() {
     let words = "There is no server with the id 1a2b3c4d.\n";
     assert!(gone.stderr.contains(words), "{}", gone.stderr);
 }
+
+#[test]
+fn a_loader_servers_mods_are_switched_and_no_loader_is_offered_that_cant_be() {
+    let folder = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| run(folder.path(), args);
+    let own = folder.path().join("servers/1a2b3c4d");
+    fs::create_dir_all(own.join("mods")).unwrap();
+    let parts = "[[components]]\nuid = \"net.minecraft\"\nversion = \"1.21.1\"\n\
+                 [[components]]\nuid = \"net.fabricmc.fabric-loader\"\nversion = \"0.16.10\"\n";
+    fs::write(
+        own.join("server.toml"),
+        format!("name = \"Friends\"\n{parts}"),
+    )
+    .unwrap();
+    fs::write(own.join("mods/zoom.jar"), "a jar").unwrap();
+    let listed = "1a2b3c4d  Friends: Minecraft 1.21.1, Fabric 0.16.10, port 25565, 4096 MB\n";
+    assert_eq!(run(&["list"]).stdout, listed);
+
+    let off = run(&["mods", "1a2b3c4d", "disable", "zoom.jar"]);
+    assert_eq!(
+        (off.code, &*off.stdout),
+        (Some(0), "Off: zoom.jar.disabled\n")
+    );
+    assert!(own.join("mods/zoom.jar.disabled").exists());
+    let on = run(&["mods", "1a2b3c4d", "enable", "zoom.jar.disabled"]);
+    assert_eq!((on.code, &*on.stdout), (Some(0), "On: zoom.jar\n"));
+    let refused = run(&["mods", "1a2b3c4d", "disable", "map.jar"]);
+    assert_eq!(refused.code, Some(1));
+    let words = "There is no mod file map.jar on this server.";
+    assert!(refused.stderr.contains(words), "{}", refused.stderr);
+
+    for loader in ["forge", "neoforge"] {
+        let asked = [
+            "create",
+            "--name",
+            "A",
+            "--version",
+            "1.21.1",
+            "--loader",
+            loader,
+        ];
+        let refused = run(&asked);
+        assert_eq!(refused.code, Some(2), "{loader}: {}", refused.stderr);
+    }
+}
