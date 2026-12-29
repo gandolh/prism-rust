@@ -19,11 +19,13 @@ use sha1::{Digest, Sha1};
 use zip::ZipArchive;
 
 /// Pinned, so that recording again changes contents and never names.
-const VERSIONS: [&str; 11] = [
+const VERSIONS: [&str; 13] = [
     "1.7.10",
     "1.12.2",
     "1.13",
+    "1.13.2",
     "1.14 Pre-Release 1",
+    "1.14.4",
     "1.16.5",
     "1.18.2",
     "1.19",
@@ -47,11 +49,14 @@ const LOADER_GAMES: [&str; 3] = ["1.20.1", "1.21.1", "26.4.1"];
 const FABRIC: &str = "0.20.1";
 const QUILT: &str = "0.30.1";
 /// Forge's installers, by their version in its Maven repository.
-const FORGE: [&str; 4] = [
+const FORGE: [&str; 7] = [
     "26.4.1-68.0.1",
     "1.20.1-47.4.32",
     "1.18.2-40.3.0",
     "1.17.1-37.1.1",
+    "1.16.5-36.2.34",
+    "1.14.4-28.2.26",
+    "1.13.2-25.0.223",
 ];
 /// NeoForge's, by their artifact and its version.
 const NEOFORGE: [(&str, &str); 3] = [

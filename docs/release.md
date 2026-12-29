@@ -41,12 +41,14 @@ What comes out, in `dist/`, which git ignores:
 
 | File | What is in it |
 |---|---|
-| `prism-rust-<version>-windows-x64.zip` | `prism-rust.exe`, `README.txt`, `LICENSE`, `THIRD-PARTY-NOTICES.txt` |
+| `prism-rust-<version>-windows-x64.zip` | `prism-rust.exe`, `README.txt`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`, `RUST-LIBRARY-NOTICES.html` |
 | `prism-rust-<version>-linux-x64.tar.gz` | the same with `prism-rust`, its menu entry (`prism-rust.desktop`) and its icon, all in one folder |
 | `SHA256SUMS` | a line for each archive; `sha256sum -c SHA256SUMS` in `dist/` checks them |
 
 `dist` refuses a program that has the development build's offline profile in it, or the path of your
-home folder. It stops too when a library has a licence that `about.toml` doesn't accept.
+home folder. It stops too when a library has a licence that `about.toml` doesn't accept, and before it
+compiles anything when a toolchain lacks a licence that belongs in the archive: Rust's page about its own
+library, or for Windows one of the three texts of llvm-mingw. The message names the file.
 
 The Linux program needs a glibc at least as new as that of the system it was built on.
 

@@ -1,5 +1,6 @@
 //! The lists of versions, and what comes before the processors. Whole installs are in `tests/forge.rs`.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write as _;
 use std::time::Duration;
@@ -219,15 +220,20 @@ async fn a_list_that_was_read_once_is_there_without_the_server() {
 }
 
 #[test]
-fn only_the_newest_kind_of_installer_is_taken_and_its_keys_tell() {
+fn an_installers_keys_tell_which_kind_it_is() {
     let known = fixture!("forge-1.20.1-47.4.32/install_profile.json");
     parse_profile(Maker::Forge, known.as_bytes()).unwrap();
-    let mut older: Value = serde_json::from_str(known).unwrap();
-    older["spec"] = 0.into();
-    let mut newer = older.clone();
+    // The last builds for 1.12.2 are of the kind of 1.13 to 1.16.5, with no program to run.
+    let late = json!({"spec": 0, "minecraft": "1.12.2", "json": "/version.json", "libraries": [],
+        "path": "net.minecraftforge:forge:1.12.2-14.23.5.2860", "data": {}, "processors": []});
+    let late = parse_profile(Maker::Forge, late.to_string().as_bytes()).unwrap();
+    assert_eq!(late.minecraft, "1.12.2");
+    assert_eq!(late.processors(Side::Client).len(), 0);
+
+    let mut newer: Value = serde_json::from_str(known).unwrap();
     newer["spec"] = 2.into();
     let oldest = json!({"install": {"minecraft": "1.7.10"}, "versionInfo": {"id": "1.7.10-Forge"}});
-    for other in [older, newer, oldest] {
+    for other in [newer, oldest] {
         let refused = parse_profile(Maker::Forge, other.to_string().as_bytes()).unwrap_err();
         assert_eq!(
             refused.sentence(),
@@ -241,6 +247,24 @@ fn only_the_newest_kind_of_installer_is_taken_and_its_keys_tell() {
 #[test]
 fn every_recorded_installer_is_understood() {
     for (profile, version, game, id) in [
+        (
+            fixture!("forge-1.13.2-25.0.223/install_profile.json"),
+            fixture!("forge-1.13.2-25.0.223/version.json"),
+            "1.13.2",
+            "1.13.2-forge-25.0.223",
+        ),
+        (
+            fixture!("forge-1.14.4-28.2.26/install_profile.json"),
+            fixture!("forge-1.14.4-28.2.26/version.json"),
+            "1.14.4",
+            "1.14.4-forge-28.2.26",
+        ),
+        (
+            fixture!("forge-1.16.5-36.2.34/install_profile.json"),
+            fixture!("forge-1.16.5-36.2.34/version.json"),
+            "1.16.5",
+            "1.16.5-forge-36.2.34",
+        ),
         (
             fixture!("forge-1.17.1-37.1.1/install_profile.json"),
             fixture!("forge-1.17.1-37.1.1/version.json"),
@@ -310,6 +334,16 @@ async fn put(
     let profile = json!({"spec": 1, "minecraft": "26.9", "json": "/version.json",
         "libraries": libraries, "data": {},
         "processors": [{"jar": "a:tool:1", "classpath": [], "args": []}]});
+    put_all(served, &profile, &version, copies).await
+}
+
+/// Puts what both lists of an installer name.
+async fn put_all(
+    served: &Served,
+    profile: &Value,
+    version: &Value,
+    copies: &[(&str, &str)],
+) -> Result<Sources, Error> {
     let (profile, version) = (profile.to_string(), version.to_string());
     let mut entries = vec![
         ("install_profile.json", &*profile),
@@ -398,6 +432,46 @@ async fn a_library_comes_from_the_folder_the_installer_or_a_server() {
             "/maven.minecraftforge.net/spoilt.jar"
         ]
     );
+}
+
+/// Each file is its library's name here, with that text's checksum in both lists.
+#[tokio::test]
+async fn forge_1_16_5_brings_its_own_two_jars_and_a_server_has_the_others() {
+    let served = Served::new().await;
+    let parsed = |list: &str| -> Value { serde_json::from_str(list).unwrap() };
+    let mut profile = parsed(fixture!("forge-1.16.5-36.2.34/install_profile.json"));
+    let mut version = parsed(fixture!("forge-1.16.5-36.2.34/version.json"));
+    let mut on_servers = BTreeSet::new();
+    for list in [&mut profile, &mut version] {
+        for library in list["libraries"].as_array_mut().unwrap() {
+            let name = library["name"].as_str().unwrap().to_owned();
+            let artifact = &mut library["downloads"]["artifact"];
+            artifact["sha1"] = sha1_in(name.as_bytes()).into();
+            artifact["size"] = name.len().into();
+            let at = artifact["url"].as_str().unwrap().strip_prefix("https:/");
+            if let Some(at) = at
+                && on_servers.insert(at.to_owned())
+            {
+                served.serve(at, name).await;
+            }
+        }
+    }
+    let own = "net/minecraftforge/forge/1.16.5-36.2.34/forge-1.16.5-36.2.34";
+    let (main, universal) = (format!("{own}.jar"), format!("{own}-universal.jar"));
+    let main_name = "net.minecraftforge:forge:1.16.5-36.2.34";
+    let universal_name = "net.minecraftforge:forge:1.16.5-36.2.34:universal";
+    let copies = [
+        (&*format!("maven/{main}"), main_name),
+        (&*format!("maven/{universal}"), universal_name),
+    ];
+    let sources = put_all(&served, &profile, &version, &copies).await.unwrap();
+    assert_eq!(sources.unlisted, [], "no processor makes a listed one");
+    let asked = served.asked().await;
+    assert_eq!(asked.into_iter().collect::<BTreeSet<_>>(), on_servers);
+    let folder = served.paths().libraries();
+    for (file, name) in [(main, main_name), (universal, universal_name)] {
+        assert_eq!(fs::read_to_string(inside(&folder, &file)).unwrap(), name);
+    }
 }
 
 #[tokio::test]

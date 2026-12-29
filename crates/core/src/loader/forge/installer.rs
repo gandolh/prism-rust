@@ -15,7 +15,7 @@ use zip::ZipArchive;
 use zip::result::ZipError;
 
 use super::versions::Artifact;
-use super::{Maker, or_cancelled};
+use super::{Maker, or_cancelled, spec0};
 use crate::endpoints::Endpoints;
 use crate::error::{Error, ErrorKind};
 use crate::install::libraries::{self, LibraryFile, from_name};
@@ -45,8 +45,8 @@ pub(crate) struct Installer {
     pub(crate) version_text: Vec<u8>,
 }
 
-/// `install_profile.json`, as `spec: 1` has it. What only the installer's own window shows is left
-/// out.
+/// `install_profile.json`, as `spec: 0` and `spec: 1` have it. What only the installer's own window
+/// shows is left out.
 #[derive(Debug, Deserialize)]
 pub(crate) struct InstallProfile {
     /// The version of the game.
@@ -242,14 +242,18 @@ pub(super) fn read(maker: Maker, file: PathBuf, sha1: Hash) -> Result<Installer,
 pub(super) fn parse_profile(maker: Maker, bytes: &[u8]) -> Result<InstallProfile, Error> {
     let damaged = |err| Error::new(ErrorKind::Corrupted, PROFILE).with_source(err);
     let profile: Value = serde_json::from_slice(bytes).map_err(damaged)?;
-    if profile["spec"] != 1 {
-        let name = maker.name();
-        return Err(Error::new(
-            ErrorKind::Unsupported,
-            format!("This {name} version needs a newer Prism Rust."),
-        ));
-    }
-    InstallProfile::deserialize(profile).map_err(damaged)
+    let parsed = match profile["spec"].as_u64() {
+        Some(0) => spec0::parse(profile),
+        Some(1) => InstallProfile::deserialize(profile),
+        _ => {
+            let name = maker.name();
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                format!("This {name} version needs a newer Prism Rust."),
+            ));
+        }
+    };
+    parsed.map_err(damaged)
 }
 
 impl Installer {

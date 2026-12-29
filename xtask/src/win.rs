@@ -167,15 +167,18 @@ fn start(exe: &Path, args: &[OsString]) -> anyhow::Result<ExitCode> {
     Ok(crate::exit_code(status))
 }
 
+/// The folder llvm-mingw should be in.
+pub fn llvm_mingw() -> anyhow::Result<PathBuf> {
+    if let Some(folder) = env::var_os("PRISM_RUST_LLVM_MINGW") {
+        return Ok(folder.into());
+    }
+    let home = env::home_dir().context("no home folder")?;
+    Ok(home.join(".local/share/llvm-mingw").join(LLVM_MINGW))
+}
+
 /// cargo with llvm-mingw's programs on its `PATH`.
 pub fn cargo_for_windows() -> anyhow::Result<Command> {
-    let folder = match env::var_os("PRISM_RUST_LLVM_MINGW") {
-        Some(folder) => PathBuf::from(folder),
-        None => env::home_dir()
-            .context("no home folder")?
-            .join(".local/share/llvm-mingw")
-            .join(LLVM_MINGW),
-    };
+    let folder = llvm_mingw()?;
     let bin = folder.join("bin");
     ensure!(
         bin.is_dir(),
@@ -216,7 +219,8 @@ fn dev_folder() -> anyhow::Result<PathBuf> {
     Ok(folder)
 }
 
-fn text_from(command: &mut Command) -> anyhow::Result<String> {
+/// What it prints, without the line's end.
+pub fn text_from(command: &mut Command) -> anyhow::Result<String> {
     let name = command.get_program().display().to_string();
     let output = command.output().with_context(|| name.clone())?;
     ensure!(output.status.success(), "{name}: {}", output.status);

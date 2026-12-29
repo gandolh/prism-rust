@@ -74,3 +74,36 @@ All settled. None is open.
   names the file. `dist --linux` still runs.
 - `git status` shows no file under `dist/`, and nothing was given to anybody.
 - `cargo xtask check` exits 0. Deploy step: none.
+
+## Outcome (2026-12-29)
+
+Built as decided. **The two release builds were not run,** so no archive exists yet to look into. An ignored test,
+`real_papers_are_in_both_archives`, puts together all that goes into both from the real toolchains and cargo-about, with an empty
+file in the program's place:
+
+| File | Windows, bytes | Linux, bytes |
+|---|---|---|
+| `LICENSE` | 35,149 | 35,149 |
+| `THIRD-PARTY-NOTICES.txt` | 367,859 | 391,325 |
+| `RUST-LIBRARY-NOTICES.html` | 1,512,515 | 1,512,515 |
+| `README.txt` | 1,089 | 1,044 |
+| `prism-rust.desktop`, `prism-rust.png` | not in it | 160 and 3,533 |
+
+The hand-added "Used by:" lines at the end of the notices are "the font Noto Sans" on both, and then on Windows "the mingw-w64
+runtime", "winpthreads, of mingw-w64" and "compiler-rt and libunwind, of LLVM".
+
+| Acceptance | |
+|---|---|
+| The file lists of both real archives with their sizes | not run. The table above has all but the program and the packed sizes |
+| Without `LICENSE.TXT`, `dist --windows` stops before it compiles and names the file | yes, with a made-up client ID and a folder that has the two other texts: exit 1, the message names the file, and no release build was started |
+| `dist --linux` still runs then | not run. A test shows that Linux asks for nothing of llvm-mingw |
+| No file under `dist/`, nothing given to anybody | yes: `dist/` was never made |
+| `cargo xtask check` exits 0 | not run by the builder: rustfmt, clippy and the tests of xtask passed; the whole check runs after the merge |
+
+**Left for later:** `cargo xtask dist --linux` and `cargo xtask dist --windows` once each, then the file lists of the two archives.
+
+**Tests.** The two archive tests now have the new file and the notices' whole text, and
+`a_licence_a_toolchain_lacks_stops_the_system_that_needs_it` takes each of the four files away, or empties it. The three failed before
+the change. An empty folder in llvm-mingw's place names the runtime's text, the first one that is read.
+
+Deploy step: none.

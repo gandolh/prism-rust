@@ -78,7 +78,8 @@ core modules, `xtask/`, `deny.toml`, `LICENSE`, `README.md`.
    start ("Offline profiles need a Microsoft account that owns Minecraft.").
 7. Check token hygiene: the launcher's logs and the game's output files hold no `eyJ` (the start of
    every Minecraft token, a JWT) and no `token:` session string; where the game printed them,
-   `<ACCESS TOKEN>` and `<SESSION ID>` stand in their place.
+   `<ACCESS TOKEN>` and `<SESSION ID>` stand in their place. Look at the game's own `logs/latest.log` too, which
+   nothing of ours opens or sends: if a token is in it, file a todo.
 8. Record in sign-in.md, dated: the scope that returned a refresh token, the login pair that stays,
    the refresh token's length in characters and the keyring parts it took, any XErr or error kind
    seen, and whether the 1,000-character split was needed. Mark the guesses this settles as checked.
