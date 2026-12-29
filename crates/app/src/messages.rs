@@ -109,6 +109,7 @@ pub fn working(progress: Progress) -> String {
         Stage::DownloadingGame => "Downloading the game",
         Stage::DownloadingJava => "Downloading Java",
         Stage::InstallingLoader(name) => &format!("Installing {name}"),
+        Stage::PreparingLoader(name) => &format!("Preparing {name}"),
         Stage::Starting => "Starting the game",
     };
     if progress.files_total == 0 {
@@ -396,6 +397,7 @@ mod tests {
             at(Stage::InstallingLoader("Fabric"), 0, 0),
             "Installing Fabric"
         );
+        assert_eq!(at(Stage::PreparingLoader("Forge"), 0, 0), "Preparing Forge");
         assert_eq!(at(Stage::Starting, 0, 0), "Starting the game");
     }
 

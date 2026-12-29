@@ -6,7 +6,7 @@ the window, as a development build that plays without an account; everything els
 ## Prerequisites
 
 - [rustup](https://rustup.rs). It fetches the pinned toolchain from `rust-toolchain.toml` by itself.
-- A network that reaches Mojang's servers, and Fabric's or Quilt's for their loaders, for anything but `paths` and a second `versions`.
+- A network that reaches Mojang's servers, and a mod loader's own servers for that loader, for anything but `paths` and a second `versions`.
 - For `cargo xtask check` only: `cargo install --locked cargo-deny`, once per machine.
 
 The first build compiles every dependency and takes a few minutes; later ones take seconds.
@@ -19,7 +19,8 @@ The first build compiles every dependency and takes a few minutes; later ones ta
 |---|---|
 | `paths` | Prints where the data folder and its cache are, and what may go wrong there |
 | `versions` | Lists Mojang's releases, newest first, and which this build can play; `--all` adds snapshots and the rest |
-| `loaders <fabric or quilt> <version>` | Lists the mod loader's versions for a version of the game, newest first, and which one is recommended |
+| `loaders <fabric, quilt, forge or neoforge> <version>` | Lists the mod loader's versions for a version of the game, newest first, and which one is recommended |
+| `loaders install <forge or neoforge> <version>` | Installs the game, its Java and the loader, and says where the log of its setup is; `--version <version>` for another than the recommended one. No installation can use it yet |
 | `install <version>` | Downloads the game files, everything but Java; `--repair` checks them all again |
 | `java <version>` | Downloads the Java that version needs and says where it is |
 | `installation list`, `create <name> --version <version>`, `delete <id>` | Lists, makes and deletes installations: a version with worlds and memory of its own. `create` takes a mod loader with `--loader <fabric or quilt>`, and `--loader-version <version>` for another than the recommended one |

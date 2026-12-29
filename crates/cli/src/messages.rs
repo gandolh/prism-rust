@@ -1,5 +1,7 @@
 //! The dev CLI's own sentences. The words for a failure are core's `Error::sentence()`.
 
+use prism_rust_core::loader::LoaderKind;
+use prism_rust_core::loader::forge::Installed;
 use prism_rust_core::paths::PathWarning;
 use prism_rust_core::server::{EULA_LINK, Ended};
 use prism_rust_core::settings::SettingsWarning;
@@ -49,4 +51,19 @@ pub fn server_ended(ended: &Ended) -> String {
         Some(report) => format!("{what} Crash report: {}", report.display()),
         None => what.to_owned(),
     }
+}
+
+/// After `loaders install`, on two lines.
+pub fn loader_installed(
+    kind: LoaderKind,
+    version: &str,
+    game: &str,
+    installed: &Installed,
+) -> String {
+    format!(
+        "{} {version} for Minecraft {game} is installed as {}.\nWhat its setup printed: {}\n",
+        kind.name(),
+        installed.profile_id,
+        installed.log.display()
+    )
 }

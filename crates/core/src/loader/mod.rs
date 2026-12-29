@@ -2,6 +2,7 @@
 //! disk. The loaders are known, so what differs between them is a `match` on [`LoaderKind`].
 
 mod fabric_like;
+pub mod forge;
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ use crate::net::client::Client;
 use crate::paths::DataPaths;
 use crate::task::JobContext;
 use fabric_like::{FABRIC, QUILT};
+use forge::Maker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoaderKind {
@@ -45,8 +47,8 @@ pub enum LoaderSupport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoaderVersion {
     pub version: String,
-    /// Fabric says so of its newest finished version alone, Quilt of none, so there it is every
-    /// version that is no beta.
+    /// Fabric says so of its newest finished version alone, and so does Forge of the one it promotes.
+    /// Quilt and NeoForge say it of none, so there it is every version that is no beta.
     pub stable: bool,
 }
 
@@ -119,7 +121,8 @@ pub async fn versions(
     match kind {
         LoaderKind::Fabric => FABRIC.versions(game, client, paths).await,
         LoaderKind::Quilt => QUILT.versions(game, client, paths).await,
-        LoaderKind::Forge | LoaderKind::NeoForge => Err(not_yet(kind.name())),
+        LoaderKind::Forge => forge::versions(Maker::Forge, game, client, paths).await,
+        LoaderKind::NeoForge => forge::versions(Maker::NeoForge, game, client, paths).await,
     }
 }
 
@@ -130,7 +133,8 @@ pub fn default_version(versions: &[LoaderVersion]) -> Option<&LoaderVersion> {
 }
 
 /// Puts the loader on disk for this version of the game: its profile, where [`stored_profile`] reads
-/// it, and the files that lists. What is there already is only checked, with no network.
+/// it, and the files that lists. For Forge and NeoForge the game and its Java come first, because
+/// their setup runs on them. What is there already is only checked, with no network.
 pub async fn install(
     kind: LoaderKind,
     version: &str,
@@ -149,7 +153,14 @@ pub async fn install(
             let install = QUILT.install(version, game, client, paths, options, job_ctx);
             install.await
         }
-        LoaderKind::Forge | LoaderKind::NeoForge => Err(not_yet(kind.name())),
+        LoaderKind::Forge => {
+            let maker = Maker::Forge;
+            forge::install(maker, version, game, client, paths, options, job_ctx).await
+        }
+        LoaderKind::NeoForge => {
+            let maker = Maker::NeoForge;
+            forge::install(maker, version, game, client, paths, options, job_ctx).await
+        }
     }
 }
 

@@ -68,6 +68,8 @@ endpoints! {
     quilt_maven: "https://maven.quiltmc.org/",
     forge_maven: "https://maven.minecraftforge.net/",
     neoforge_maven: "https://maven.neoforged.net/",
+    /// Which Forge versions its authors recommend.
+    forge_files: "https://files.minecraftforge.net/",
     modrinth_api: "https://api.modrinth.com/",
     modrinth_cdn: "https://cdn.modrinth.com/",
     curseforge_api: "https://api.curseforge.com/",

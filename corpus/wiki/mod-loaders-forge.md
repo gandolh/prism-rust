@@ -1,17 +1,17 @@
 ---
 summary: Exact steps to install Forge 1.13 and newer and every NeoForge build by reading the installer jar and running its processors with a Mojang Java runtime, for an installation and for a local server. Covers version lists, the three installer shapes, install_profile.json fields, data entry forms and placeholders, processor sides and outputs, where libraries come from, when to re-run, launch-time needs and the server run scripts. Read before building the Forge or NeoForge installer, or when a Forge launch fails on missing patched jars.
-updated: 2026-12-21
+updated: 2026-12-29
 ---
 
 # Forge and NeoForge installers (1.13 and newer)
 
-Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). Nothing was install-tested. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
+Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. No server was set up, and no game was started. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
 
 ## Version lists
 
-- Forge: `https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml` (5,133 versions, not sorted) and `https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json`, whose `promos` maps `"<mc>-recommended"` / `"<mc>-latest"` to a Forge version (`1.20.1-recommended: 47.4.32`, `26.4.1-latest: 68.0.1`). The maven version is `<mc>-<forge>`.
-- NeoForge: `https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge` returns `{"isSnapshot": false, "versions": [...]}` (1,922, oldest first). `21.1.x` is 1.21.1, `20.4.x` is 1.20.4, `21.0.x` is 1.21; from 2026 four parts: `26.3.0.x` is 26.3, `26.1.2.x` is 26.1.2. A `-beta` suffix is unstable. NeoForge for 1.20.1 is the artifact `net.neoforged:forge` (`1.20.1-47.1.x`). Confirm the game version from the downloaded profile's `minecraft` field.
-- Installer: `<maven>/<group as path>/<artifact>/<v>/<artifact>-<v>-installer.jar` (Forge base `https://maven.minecraftforge.net/`, NeoForge `https://maven.neoforged.net/releases/`).
+- Forge: `https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml` (5,134 versions on 2026-12-29, not sorted) and `https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json`, whose `promos` maps `"<mc>-recommended"` / `"<mc>-latest"` to a Forge version (`1.20.1-recommended: 47.4.32`, `26.4.1-latest: 68.0.2`). The maven version is `<mc>-<forge>`, and up to 1.12.2 some have a third part, a branch.
+- NeoForge: `https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge` returns `{"isSnapshot": false, "versions": [...]}` (1,926 on 2026-12-29). `21.1.x` is 1.21.1, `20.4.x` is 1.20.4, `21.0.x` is 1.21; from 2026 four parts: `26.3.0.x` is 26.3, `26.1.2.x` is 26.1.2. A `-beta` suffix is unstable, and a new version of the game has only betas for a while (26.4.1 on that day). A version from before the game's release says which one after a `+`: `26.1.0.0-alpha.10+snapshot-6` is for `26.1-snapshot-6`, not for 26.1. NeoForge for 1.20.1 is the artifact `net.neoforged:forge` (`1.20.1-47.1.x`); its list also has a bare `47.1.82`, whose installer answers 404. Confirm the game version from the downloaded profile's `minecraft` field.
+- Installer: `<maven>/<group as path>/<artifact>/<v>/<artifact>-<v>-installer.jar` (Forge base `https://maven.minecraftforge.net/`, NeoForge `https://maven.neoforged.net/releases/`). Both serve its SHA-1 at the same address with `.sha1` after it.
 
 ## Installer contents
 
@@ -29,7 +29,7 @@ Detect by keys, never by game version: 1.12.2 has two shapes.
 
 ## install_profile.json (spec 0 and 1)
 
-- `minecraft`: the game version. `version`: id of the produced profile (`1.20.1-forge-47.4.32`, `neoforge-26.3.0.119`). `json`: `/version.json`, a path inside the jar.
+- `minecraft`: the game version. `version`: id of the produced profile (`1.20.1-forge-47.4.32`, `neoforge-26.3.0.119`). NeoForge for 1.20.1 says `1.20.1-forge-47.1.106`, and nine of its versions from 47.1.5 to 47.1.28 have the same id as a Forge version. `json`: `/version.json`, a path inside the jar.
 - `path`: maven coordinate of a jar the server install extracts to the server folder: `net.minecraftforge:forge:26.4.1-68.0.1:shim`; `net.minecraftforge:forge:1.16.5-36.2.34`; `null` in Forge 1.20.1; absent in NeoForge.
 - `serverJarPath`: where the vanilla server jar goes, with tokens: `{LIBRARY_DIR}/net/minecraft/server/{MINECRAFT_VERSION}/server-{MINECRAFT_VERSION}.jar` (Forge 26.x adds `-bundled`). When absent: `{ROOT}/minecraft_server.{MINECRAFT_VERSION}.jar`.
 - `libraries`: what the processors need, in Mojang library format. `processors`, `data`: below. `icon`, `logo`, `welcome`, `mirrorList`, `hideExtract`: installer UI only.
@@ -44,7 +44,9 @@ Each key maps to `{"client": value, "server": value}`; take the side being insta
 
 Built-ins added after `data`: `SIDE` (`client` or `server`), `MINECRAFT_JAR` (vanilla client jar, or the server jar at `serverJarPath`), `MINECRAFT_VERSION`, `ROOT` (client: the folder whose `libraries/` is the libraries folder; server: the server folder), `INSTALLER` (the installer jar), `LIBRARY_DIR`.
 
-Token syntax (`Util.replaceTokens`): `{KEY}` is a data value, and a missing key is an error; `'text'` inside an argument is literal text; `\` escapes the next character. An argument that is `[...]` as a whole is an artifact path. The same applies to `outputs` keys and values.
+Token syntax (`Util.replaceTokens`): `{KEY}` is a data value, and a missing key is an error; `'text'` inside an argument is literal text; `\` escapes the next character. An argument that is `[...]` as a whole is an artifact path. The same applies to `outputs` keys and values. A value isn't read for tokens again.
+
+A key can name a file that no processor of the side makes: `MC_UNPACKED` has a client value in every installer read, and only server processors use it.
 
 ## Processors
 
@@ -75,9 +77,21 @@ The official installer runs every processor inside its own JVM, each through a f
 
 ## When to re-run
 
-- Never on launch. Only on install, repair, or when the check below fails.
+- Only when the check below fails. `loader::install` makes it on every Play, and repair reads the files again.
 - Where `outputs` exist (Forge 1.16.5 jarsplitter and binarypatcher, 1.20.1 jarsplitter, 26.4.1 both binpatch steps), the sha1 check decides.
 - Where they don't (every NeoForge processor seen, Forge 1.20.1's final binarypatcher, `MCP_DATA`, `MERGE_MAPPING`): use a `*_SHA` literal in `data` for the produced artifact if one exists (Forge 1.20.1 has `PATCHED_SHA`), otherwise our own marker written after a full run: installer sha1, side, and the sha1 of every file the run produced. Re-run all processors for the side when the marker is missing, the installer changed, or any recorded file is missing or different.
+- Installers for one version of the game write some of the same files: Forge and NeoForge for 1.20.1 share six of seven, with the same bytes. So one run at a time in the whole launcher, and a file whose time alone changed is read before it counts as different.
+
+## What core does
+
+`loader/forge/`: `versions.rs` (the lists), `installer.rs` (the jar, its two JSON files, the libraries), `processors.rs` (the run and the marker), for spec 1 and the client side.
+
+- **Lists** are kept in `meta/forge/` and `meta/neoforge/` and used from there without a connection. Recommended: Forge's promoted version, NeoForge's newest that isn't a beta, else the newest.
+- **The installer** stays at its maven path in `libraries/` with its `.sha1` beside it, so an installed version needs no network.
+- **The marker** is `versions/<profile id>/processors-client.toml`: the installer's SHA-1, the side, and for each file its path under `libraries/`, size, time and SHA-1. A file is recorded when a processor of the side names it in `[...]`, when it is an `outputs` key, or when `version.json` lists it with an empty `url`.
+- **Before a run** the files it makes are deleted, unless their SHA-1 is known and right: a program that wrote over one would change it under a game that has it open. After a failure or a cancel they are deleted again, with the marker.
+- **What a run prints** is in `logs/<profile id>.log`, with each command and each step's exit status.
+- jarsplitter leaves `<output>.cache` files beside its outputs. No marker names them.
 
 ## Libraries
 
@@ -86,7 +100,7 @@ Install every library in `version.json` plus, when the side has processors, ever
 1. File present with the right sha1: keep it (no sha1 given: keep it).
 2. The installer has `maven/<path>`: extract it and check sha1.
 3. Otherwise download `downloads.artifact.url` and check sha1.
-4. `url` is `""` and the installer has no copy: a processor makes it (Forge 26.4.1 `forge:26.4.1-68.0.1:client`, whose sha1 equals `PATCHED_SHA`). Skip the download; it is checked after the processors.
+4. `url` is `""` and the installer has no copy: a processor makes it (Forge 26.4.1 `forge:26.4.1-68.0.1:client`, whose sha1 equals `PATCHED_SHA`; the only one in the eleven installers read). Skip the download; it is checked after the processors.
 
 Forge 1.16.5 ships its universal and main jars only in `maven/` (`url: ""`); Forge 1.20.1 and 26.4.1 have a URL and a `maven/` copy; NeoForge downloads everything. Forge 1.20.1 lists `fmlcore`, `javafmllanguage`, `lowcodelanguage` and `mclanguage` only in `install_profile.json`, yet FML loads them from the libraries folder at launch, so never treat that list as processor-only scratch.
 
@@ -126,7 +140,7 @@ Memory goes into `user_jvm_args.txt` as `-Xmx`; Forge's template suggests 4G for
 
 ## Sources
 
-- Installer jars from https://maven.minecraftforge.net/net/minecraftforge/forge/ and https://maven.neoforged.net/releases/net/neoforged/ (versions above), read 2026-12-21, never run
+- Installer jars from https://maven.minecraftforge.net/net/minecraftforge/forge/ and https://maven.neoforged.net/releases/net/neoforged/ (versions above), read 2026-12-21; four of them installed 2026-12-29
 - https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json, https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml
 - https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge and the same path for `net.neoforged:forge`
 - Forge installer source, branch 2.0 at 87803a7: https://github.com/MinecraftForge/Installer (`PostProcessors.java`, `Util.java`, `Install.java` and `InstallV1.java` in the `json` package, `DownloadUtils.java`, `ServerInstall.java`, `ClientInstall.java`)

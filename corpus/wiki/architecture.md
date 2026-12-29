@@ -1,6 +1,6 @@
 ---
 summary: How Prism Rust is put together, as planned on 2026-12-21 before any code - the Cargo workspace (prism-rust-core, prism-rust-cli, prism-rust, xtask) and why the core never links a UI toolkit; the module map with the brief that creates each module; the job model (commands in, a progress watch and an event channel out, a cancel token); the installation and server files; build-time secrets, endpoints and the User-Agent; the check commands. Every brief's Files-you-OWN list comes from this page. Read before adding a module, a file format, a job or a command.
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Architecture
@@ -44,7 +44,7 @@ a toolkit, and the toolkit stays swappable.
 | `mods/` (`mod.rs`, `jar_meta.rs`, `folder.rs`) | what a mod's jar says about itself (`ModInfo`, `Fit`); `ModStore` (`list`, `set_enabled`, `remove`, `add_file`), the one way to an installation's `mods/` folder, which refuses every change while its game runs; `add_file` asks (`Question`) before it writes, and later briefs install downloaded jars through it; `accepted_loaders`, `doubles` | 17 |
 | `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | Modrinth search and mod installs; the files cache, so a mod file downloads once | 18 |
 | `modplatform/modrinth/mrpack.rs` | Modrinth modpacks | 19 |
-| `loader/forge/` (`installer.rs`, `processors.rs`) | installing Forge 1.17 and newer and every NeoForge (installer spec 1): version lists, the installer, the processors and their marker | 20 |
+| `loader/forge/` (`versions.rs`, `installer.rs`, `processors.rs`) | installing Forge 1.17 and newer and every NeoForge (installer spec 1): version lists, the installer, the processors and their marker | 20 |
 | `launch/args.rs`, `launch/classpath.rs`, `launch/process.rs` (changes only) | playing Forge and NeoForge: loader placeholders, the vanilla jar under the merged name, the `@argfile` on Windows | 31 |
 | `loader/forge/spec0.rs` | Forge 1.13 to 1.16.5 | 21 |
 | `loader/forge/legacy.rs` | Forge 1.7.10 to 1.12.2 (both 1.12.2 formats) | 22 |
