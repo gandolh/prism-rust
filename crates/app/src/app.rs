@@ -57,6 +57,7 @@ use crate::screens::{self, PAGES, about};
 mod find_page;
 mod modpacks_page;
 mod mods_page;
+mod players_panel;
 mod servers_page;
 
 /// What Slint makes of `ui/main.slint`. That code holds what our lints refuse.
@@ -67,8 +68,8 @@ mod ui {
 use servers_page::ServerWork;
 use ui::{
     AboutView, AccountRow, AccountsView, Choice, FindView, InstallationRow, InstallationsView,
-    MainWindow, ModpacksView, ModsView, NoticeWindow, Paint, Paragraph, PlayView, ServersView,
-    SettingsView,
+    MainWindow, ModpacksView, ModsView, NoticeWindow, Paint, Paragraph, PlayView, PlayersView,
+    ServersView, SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -949,6 +950,7 @@ impl App {
         self.connect_mods(&window.global::<ModsView>());
         self.connect_find(&window.global::<FindView>());
         self.connect_servers(&window.global::<ServersView>());
+        self.connect_players(&window.global::<PlayersView>());
     }
 
     fn connect_installations(&self, view: &InstallationsView<'_>) {

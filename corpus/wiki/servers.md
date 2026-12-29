@@ -1,5 +1,5 @@
 ---
-summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Brief 26 ran 1.21.1 and 1.16.5 up to the EULA on 2026-12-28, and what it saw is marked. Read before the server briefs (27 to 29, 33 and 34).
+summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Brief 26 ran 1.21.1 and 1.16.5 up to the EULA on 2026-12-28, and what it saw is marked. Brief 29 reads the console's lines as the table has them; none was captured. Read before the server briefs (27 to 29, 33 and 34).
 updated: 2026-12-29
 ---
 
@@ -21,7 +21,7 @@ Folder: `servers/<id>/` in the data folder ([architecture.md](architecture.md));
 
 `eula.txt`: absent on first start, the server writes it with `eula=false` and a comment pointing to `https://aka.ms/MinecraftEULA`, logs "You need to agree to the EULA in order to run the server. Go to eula.txt for more info." and exits. The player must accept it themselves: show the EULA link and a checkbox; only after the click write `eula=true`. Never pre-write it. `--initSettings` creates `server.properties` and `eula.txt` without starting and exits with 0, on 1.21.1 and on 1.16.5 (run 2026-12-28; the version that added it is unverified), which lets the launcher edit the properties before the first real start. It first logs that both files are missing, with a stack trace, which means nothing. Fallback for a version that doesn't know it: run once, expect the EULA exit, which also writes both. Neither of the two needed it; no older version was tried. The EULA exit has code 0 on both.
 
-World, `ops.json`, `whitelist.json`, `banned-*.json` appear only after the EULA is accepted and the first full start. `logs/latest.log` is no sign of that start: `--initSettings` writes one too (seen 2026-12-28), so the launcher takes a server for new while it has neither `ops.json` nor its world folder. The log (rotated to `logs/<date>-<n>.log.gz`), `world/` (name from `level-name`), `usercache.json`, `crash-reports/` also appear. `server-icon.png` (64x64) is optional.
+World, `ops.json`, `whitelist.json`, `banned-*.json` appear only after the EULA is accepted and the first full start. `logs/latest.log` is no sign of that start: `--initSettings` writes one too (seen 2026-12-28), so the launcher takes a server for new while it has neither `banned-ips.json` nor its world folder (`ops.json` was the sign until the launcher wrote that file itself; it never writes the list of banned addresses). The log (rotated to `logs/<date>-<n>.log.gz`), `world/` (name from `level-name`), `usercache.json`, `crash-reports/` also appear. `server-icon.png` (64x64) is optional.
 
 ## server.properties keys to expose
 
@@ -66,7 +66,7 @@ Because a fresh 26.x file has the whitelist on, write `white-list` explicitly at
 
 ## Player files
 
-All in the server folder, UTF-8 JSON arrays. Edit only while stopped; while running, use commands (or edit and send `whitelist reload`, which only the whitelist supports; ops and bans are read at start). Unknown keys must survive a rewrite.
+All in the server folder, UTF-8 JSON arrays. Edit only while stopped; while running, use commands (or edit and send `whitelist reload`, which only the whitelist supports; ops and bans are read at start). Unknown keys must survive a rewrite. The Players panel and `server players` edit the first three of a stopped server: the entries keep their order and all their keys (the keys of an entry come out in alphabetical order), through a temporary file and a rename, with no `.bak`. An entry without a name stays in its file and isn't shown.
 
 | File | Entry |
 |---|---|
@@ -96,13 +96,15 @@ Operator levels (ops.json): 1 moderator (bypass spawn protection), 2 gamemaster 
 
 Failures start with `Nothing changed.` (already banned, already op) or `Player is already whitelisted` / `Player is not whitelisted`. `list uuids` prints `Steve (5627dd98-...)`. Parse `list` by the first two numbers, then split what follows the colon on `, `; with 0 players the tail is empty.
 
+`parse_response` in `crates/core/src/server/players.rs` reads these lines, tested on every line of the table as it stands here: none was captured from a running server. It also knows, from memory and unverified: `That player does not exist` and `No player was found` (a name the server can't resolve, a kick of somebody who isn't there), `Whitelist is already turned on` / `off`, and before 1.13 `De-opped <name>`, `Banned player <name>`, `Unbanned player <name>`, `Kicked <name> from the game` and `Turned on the whitelist`. Before 1.13 `list` is said to print the names on a second line, which isn't read: the panel then shows the count alone. A line it doesn't know leaves the player with "The server didn't confirm. Check the console." after 3 seconds, and a success line that comes later still changes the list. The commands that would settle all of this on a scratch server are in the outcome of [brief 29](../briefs/done/29-managing-players.md).
+
 Name arguments are resolved by the server: for `whitelist add`, `op`, `ban` and `pardon` the server looks the name up (online-mode: Mojang; offline-mode: offline UUID), so a running server needs no lookup from us. For offline names the server cannot resolve, it fails with an error line: show it. The answer has the name as its owner writes it, so compare without case. Commands sent while the server is down are refused, never written to a dead pipe. Names are 3 to 16 characters of letters, digits and `_`; check before sending, and never put a newline in a name or reason (it would run a second command).
 
 ## Name to UUID
 
-For editing files while stopped. `GET https://api.minecraftservices.com/minecraft/profile/lookup/name/<name>` (checked 2026-12-21) returns `{"id": "<32 hex>", "name": "<exact case>"}`; 404 `Couldn't find any profile with name ...` for an unknown name. `https://api.mojang.com/users/profiles/minecraft/<name>` answers the same but sometimes returns random 403s (wiki). Bulk: `POST .../lookup/bulk/byname` with a JSON array of at most 10 names; unknown names are left out. Most of the API is limited to about 200 requests per 2 minutes per IP (wiki; the response carries `x-minecraft-rate-limit-result`). Cache results, look up on demand, send a User-Agent, and insert hyphens (8-4-4-4-12). Keep the case from the answer.
+For editing files while stopped. `GET https://api.minecraftservices.com/minecraft/profile/lookup/name/<name>` (checked 2026-12-21) returns `{"id": "<32 hex>", "name": "<exact case>"}`; 404 `Couldn't find any profile with name ...` for an unknown name. `https://api.mojang.com/users/profiles/minecraft/<name>` answers the same but sometimes returns random 403s (wiki). Bulk: `POST .../lookup/bulk/byname` with a JSON array of at most 10 names; unknown names are left out. Most of the API is limited to about 200 requests per 2 minutes per IP (wiki; the response carries `x-minecraft-rate-limit-result`). The launcher keeps an answer for 30 days in `cache/profiles.json`, looks a name up only when it is added, and makes one try: a 429 is told to the player instead of waited out. Look up on demand, send a User-Agent, and insert hyphens (8-4-4-4-12). Keep the case from the answer.
 
-Offline-mode UUID (`online-mode=false`): the same MD5 of `OfflinePlayer:<name>` as in [launching.md](launching.md). The whitelist then checks these, so an offline server and an online one need different `uuid` values for the same name.
+Offline-mode UUID (`online-mode=false`, where nobody is asked): the same MD5 of `OfflinePlayer:<name>` as in [launching.md](launching.md). The whitelist then checks these, so an offline server and an online one need different `uuid` values for the same name.
 
 ## Joining
 

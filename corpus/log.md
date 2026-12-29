@@ -384,3 +384,12 @@ A mod that is off stays off. New mods that an update needs are named in the ques
 the launcher can't tell which mods a pack brought: "Update all" says that updating a modpack's mods can break it. The dev CLI has
 `mods updates` and `mods update`. Fabric API went from 0.116.17 to 0.116.19 with Modrinth's own answers and files; the game wasn't
 started with it. [mod-platforms.md](wiki/mod-platforms.md) was corrected: another version than the installed one can be an older one.
+## [2026-12-29] done | Brief 29: managing players
+
+A server's page has a Players panel: the whitelist with its switch, the operators, the banned players and who is online. A stopped server
+has its JSON files edited, with a name looked up at Mojang once and remembered for a month, or given the offline id when the server checks
+no accounts. A running server hears a console command, and the list changes when it confirms. Names and reasons are checked before they
+reach a file or the console, so no line break can start a second command. The dev CLI has `server players` for a stopped server.
+No server was started: the console's lines in the tests are those of the table in [servers.md](wiki/servers.md), and the outcome lists
+the commands that would capture real ones. A server's first start is now told by `banned-ips.json`, since the launcher writes `ops.json`
+itself. Next: brief 27.

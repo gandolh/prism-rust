@@ -73,6 +73,8 @@ const HITS_KEPT: usize = 3;
 const MOD_VERSIONS_KEPT: usize = 4;
 /// A small modpack for the same version of the game.
 const PACK: &str = "old-school-minecraft";
+/// A player everybody knows, for the answer to a name.
+const PLAYER: &str = "Notch";
 const RUNTIME_FILES_KEPT: usize = 40;
 const RUNTIME_LINKS_KEPT: usize = 10;
 
@@ -147,6 +149,9 @@ async fn record_all() -> anyhow::Result<()> {
     }
     record_forge(&client, &mut fixtures).await?;
     record_modrinth(&client, &modrinth, &mut fixtures).await?;
+    let services = &client.endpoints().minecraft_services;
+    let player = services.join(&format!("minecraft/profile/lookup/name/{PLAYER}"))?;
+    fixtures.write_json("server/profile.json", &client.get_json(&player).await?)?;
     eprintln!("{} files changed", fixtures.changed);
     Ok(())
 }
