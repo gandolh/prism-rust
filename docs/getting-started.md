@@ -6,7 +6,8 @@ the window, as a development build that plays without an account; everything els
 ## Prerequisites
 
 - [rustup](https://rustup.rs). It fetches the pinned toolchain from `rust-toolchain.toml` by itself.
-- A network that reaches Mojang's servers, and a mod loader's own servers for that loader, for anything but `paths` and a second `versions`.
+- A network that reaches Mojang's servers, for anything but `paths` and a second `versions`. A mod loader needs its own
+  servers too, and `mods search` and `mods install` need Modrinth's.
 - For `cargo xtask check` only: `cargo install --locked cargo-deny`, once per machine.
 
 The first build compiles every dependency and takes several minutes; later ones take seconds. On Linux with X11 the window needs
@@ -26,7 +27,9 @@ The first build compiles every dependency and takes several minutes; later ones 
 | `java <version>` | Downloads the Java that version needs and says where it is |
 | `installation list`, `create <name> --version <version>`, `delete <id>` | Lists, makes and deletes installations: a version with worlds and memory of its own. `create` takes a mod loader with `--loader <fabric, quilt, forge or neoforge>`, and `--loader-version <version>` for another than the recommended one |
 | `mods list <id>`, `add <id> <file>`, `enable`, `disable`, `remove` | Lists an installation's mods and changes them. `add` copies a `.jar` file in; a mod made for another loader needs `--anyway` |
-| `server create`, `list`, `accept-eula`, `properties`, `start`, `delete` | Makes a vanilla server on this computer and runs it in the terminal, where what you type goes to its console. It starts only after you have accepted Mojang's EULA for it yourself |
+| `mods search <id> <text>`, `mods install <id> <slug>` | Finds mods on Modrinth that run in the installation, and installs one with the mods it needs; `--version <version id>` for another than the newest |
+| `server create`, `list`, `accept-eula`, `properties`, `start`, `delete` | Makes a vanilla server on this computer and runs it in the terminal, where what you type goes to its console. It starts only after you have accepted Mojang's EULA for it yourself. `start <id> --join <installation>` also starts the game and joins |
+| `server lan` | Prints the addresses at which friends on your network find this computer |
 | `launch <version> --offline <name>` | Downloads what is missing and starts the game; `--memory <MiB>` and `--game-dir <path>` change how, and `--installation <id>` in place of the version starts an installation |
 | `sign-in` | Signs in with a Microsoft account by a code typed on Microsoft's page. Nothing is saved |
 | `accounts list`, `add-offline <name>`, `use <id>`, `remove <id>`, `keyring-check` | Lists, adds, chooses and removes accounts, and tries out the system's password store |

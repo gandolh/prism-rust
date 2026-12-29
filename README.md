@@ -6,18 +6,19 @@ a few mods, and run a small server for friends, on any computer that runs the ga
 ![Prism Rust's window: a sidebar with Play, Installations, Mods, Servers, Accounts and Settings, a sunset over purple mountains, and a large Play button beside the chosen installation](docs/images/play.webp)
 
 **Status:** Early, with no release to download yet. On Linux the window has taken a new version from nothing to the game's
-title screen; on Windows only the command-line tool has. It plays Minecraft 1.7.10 and newer, alone or with Fabric or
-Quilt, but nobody has started 1.7.10 to 1.12.2 with it yet. Mojang has to approve a launcher before its players can sign
-in, and this one still waits for that, so only a development build plays, offline. The
-[status page](corpus/wiki/status.md) says what is built and what comes next.
+title screen; on Windows only the command-line tool has. It plays Minecraft 1.7.10 and newer, alone or with a mod loader:
+Fabric, Quilt, Forge from 1.17 on, or NeoForge from 1.20.1 on. Nobody has started NeoForge or 1.7.10 to 1.12.2 with it yet,
+or run a server past Mojang's EULA. Mojang has to approve a launcher before its players can sign in, and this one still
+waits for that, so only a development build plays, offline. The [status page](corpus/wiki/status.md) says what is built and
+what comes next.
 
 ## What it does
 
 - **Installs the game by itself.** Pick a version and press Play. It downloads the game and the Java that version needs,
   checks every file, and picks up where a broken download stopped.
 - **Keeps installations apart.** Each has its own version, mod loader, worlds, mods and memory.
-- **Takes mods.** Put Fabric, Quilt, Forge or NeoForge on an installation, find a mod on Modrinth or add one from a file,
-  switch it off without deleting it.
+- **Takes mods.** Find one on Modrinth and it comes with the mods it needs, or add one from a file. Switch a mod off without
+  deleting it.
 - **Says why the game crashed,** in plain words and with what to try next: too little memory, a graphics driver, or the
   mod that the crash report names.
 - **Makes a server on your own computer.** For now that is a vanilla server, with the address your friends on the network
@@ -33,10 +34,12 @@ versions older than 1.7.10, and updating itself.
 | Installations | A new installation |
 |---|---|
 | ![Four installations in a list, each with its version, its loader and buttons for Play, Edit, Open folder and Delete](docs/images/installations.webp) | ![The form for a new installation: name, version, snapshots, loader and memory](docs/images/new-installation.webp) |
-| **Mods** | **After a crash** |
-| ![The mods of one installation, each with its version, whether it fits the loader, and a switch; one is off](docs/images/mods.webp) | ![A notice on the Play screen: the game ran out of memory, give it more or remove some mods, with buttons for the crash report and the game's output](docs/images/crash.webp) |
+| **Mods** | **Find mods** |
+| ![The mods of one installation, each with its version, whether it fits the loader, and a switch; one is off. A green Find mods button on top](docs/images/mods.webp) | ![A search on Modrinth for lamp, with four mods that run in this installation, each with its author, a menu of versions and an Install button](docs/images/find-mods.webp) |
+| **A server** | **After a crash** |
+| ![A stopped server's page: Start waits for the switch that accepts Mojang's EULA, a line says which address friends join with, and below is the console](docs/images/server.webp) | ![A notice on the Play screen: the game ran out of memory, give it more or remove some mods, with buttons for the crash report and the game's output](docs/images/crash.webp) |
 
-The mods and installations are invented, and the landscape is the launcher's own.
+The mods, installations and addresses are invented, and the landscape is the launcher's own.
 [How each picture was made](docs/images/shots.md).
 
 ## Run it locally

@@ -8,9 +8,11 @@ How each image was made, so the next refresh is a re-run. Take an image again wh
 | installations.webp | Four installations, two of them with a loader | Installations | the same, the top 500 px | 2026-12-29 |
 | new-installation.webp | The form for a new installation | Installations, then New installation | the same | 2026-12-29 |
 | mods.webp | The mods of Fabric builds, one switched off | Mods | the same | 2026-12-29 |
-| crash.webp | What the player reads after a game that ran out of memory | drawn by the window's tests, see below | 1280×720 @1x, the top 500 px | 2026-12-29 |
+| find-mods.webp | A search for "lamp" on Modrinth | drawn by the window's tests, see below | 1280×720 @1x, the top 570 px | 2026-12-29 |
+| server.webp | A new server, before Mojang's EULA is accepted | drawn by the window's tests | 1280×720 @1x, the top 500 px | 2026-12-29 |
+| crash.webp | What the player reads after a game that ran out of memory | drawn by the window's tests | 1280×720 @1x, the top 500 px | 2026-12-29 |
 
-All but the last come from the real window, a development build on a virtual screen.
+The first four come from the real window, a development build on a virtual screen.
 
 ## The data
 
@@ -40,5 +42,7 @@ ffmpeg -i installations.png -vf "crop=2560:1000:0:0,scale=1920:-1:flags=lanczos"
 Move the pointer to the top right corner before each picture, so nothing shows as hovered. Leave out the Settings screen,
 which shows the launcher's version, and the Accounts screen of a machine without a password store, which shows a warning.
 
-The crash is one of the pictures that the window's tests draw in memory:
-`PRISM_RUST_SHOTS=<folder> cargo test -p prism-rust --features dev-offline` saves it as `dev-crash.png`.
+The other three are pictures that the window's tests draw in memory, with invented mods and an invented address:
+`PRISM_RUST_SHOTS=<folder> cargo test -p prism-rust --features dev-offline` saves them as `dev-find-results.png`,
+`dev-servers-page-eula.png` and `dev-crash.png`. Don't take a server's page from the real window: it shows the computer's
+own network address.
