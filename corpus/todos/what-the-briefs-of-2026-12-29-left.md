@@ -47,10 +47,6 @@ them. Each is as the builder reported it; the named lines were read again that d
   (`TO_DELETE` in `crates/app/src/app/tests.rs`); a test that changes mods or deletes a server beside a running one
   could meet the same. Going by the data folder and the id would end it for all of them.
 
-## What to do then
-
-Read each again in the code, then file briefs for the ones that hold. The two word changes wait for a drawing.
-
 ## From briefs 29 and 23
 
 Read in the code by their builders; none was tried against a real server or a started game.
@@ -69,3 +65,7 @@ Read in the code by their builders; none was tried against a real server or a st
   (`crates/core/src/modplatform/modrinth/updates.rs`). Modrinth's own data on it is thin, so this may stay.
 - **`to_download` in `updates.rs` repeats about 25 lines that are private in `install.rs`.** One shared function would
   do for both.
+
+## What to do then
+
+Read each again in the code, then file briefs for the ones that hold. The two word changes wait for a drawing.
