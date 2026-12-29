@@ -1,10 +1,12 @@
 ---
 title: A Java crash file may hold the access token
 created: 2026-12-28
-status: open
+status: promoted
 ---
 
 # A Java crash file may hold the access token
+
+Promoted to [task 37](../briefs/todo/37-a-crash-file-we-open-holds-no-token.md) on 2026-12-29.
 
 When the JVM itself crashes it writes `hs_err_pid<number>.log` into the game folder, and that file lists the command line the
 JVM was started with. The access token is on that line. Our own files mask the token (the launch log, the game's output);

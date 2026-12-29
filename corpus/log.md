@@ -330,3 +330,14 @@ nothing listened on, and tried it; no real server was joined, which is the owner
 a first start ([servers.md](wiki/servers.md)), and a new game folder seems to hold a join until its welcome page is left
 ([launching.md](wiki/launching.md)). Tests no longer open pages or folders: everything the window opens goes through one function. The
 placeholder page is gone, since every page of the sidebar is built. Next: brief 27.
+
+## [2026-12-29] todo | Tasks 37 to 38 filed: the open todos, sorted
+
+Every open todo was read against today's code. What was already repaired is closed, what waits on something outside
+stays, and the rest became these briefs. Nothing was built.
+
+- [Task 37](briefs/todo/37-a-crash-file-we-open-holds-no-token.md), A crash file that the launcher opens holds no
+  access token: when a crash file holds the player's sign-in, the launcher makes a masked copy and opens that one.
+- [Task 38](briefs/todo/38-the-notices-name-rusts-library-and-windows-runtime.md), The notices name Rust's library and
+  the Windows runtime: both archives carry the licences of Rust's own library, and the Windows notices those of the
+  runtime linked into the program.

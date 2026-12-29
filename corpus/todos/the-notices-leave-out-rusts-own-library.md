@@ -1,10 +1,12 @@
 ---
 title: The notices leave out Rust's own library and the Windows runtime
 created: 2026-12-28
-status: open
+status: promoted
 ---
 
 # The notices leave out Rust's own library and the Windows runtime
+
+Promoted to [task 38](../briefs/todo/38-the-notices-name-rusts-library-and-windows-runtime.md) on 2026-12-29.
 
 `cargo xtask dist` writes the third-party notices from the crates in `Cargo.lock` ([releasing.md](../wiki/releasing.md)).
 Two things that are linked into every program are not crates there, so the notices don't name them: Rust's standard
