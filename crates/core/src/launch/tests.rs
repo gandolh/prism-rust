@@ -36,6 +36,14 @@ const FABRIC_1_20_1: &str = include_str!("../../tests/fixtures/loader/fabric/pro
 const FABRIC_26_4_1: &str = include_str!("../../tests/fixtures/loader/fabric/profile-26.4.1.json");
 const QUILT_1_20_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-1.20.1.json");
 const QUILT_26_4_1: &str = include_str!("../../tests/fixtures/loader/quilt/profile-26.4.1.json");
+/// The installer's own list, which holds the version file in the oldest ones.
+const FORGE_1_7_10: &str = include_str!(
+    "../../tests/fixtures/forge/forge-1.7.10-10.13.4.1614-1.7.10/install_profile.json"
+);
+const FORGE_1_12_2: &str =
+    include_str!("../../tests/fixtures/forge/forge-1.12.2-14.23.5.2847/install_profile.json");
+const LATE_FORGE_1_12_2: &str =
+    include_str!("../../tests/fixtures/forge/forge-1.12.2-14.23.5.2859/version.json");
 const FORGE_1_13_2: &str =
     include_str!("../../tests/fixtures/forge/forge-1.13.2-25.0.223/version.json");
 const FORGE_1_14_4: &str =
@@ -109,6 +117,12 @@ fn parsed(version: &str) -> Version {
 /// [`command`] with a loader's profile on top of the game.
 fn modded(profile: &str, game: &str, computer: &Computer) -> LaunchCommand {
     command_of(&merge(parsed(profile), parsed(game)), computer, None).unwrap()
+}
+
+/// The version file inside one of the oldest installers' lists.
+fn version_info(profile: &str) -> String {
+    let mut profile: Value = serde_json::from_str(profile).unwrap();
+    profile["versionInfo"].take().to_string()
 }
 
 fn command_of(
@@ -196,6 +210,42 @@ fn snapshot_fabric_1_20_1_on_linux() {
 #[test]
 fn snapshot_fabric_1_20_1_on_windows() {
     let command = modded(FABRIC_1_20_1, V1_20_1, &windows());
+    insta::assert_snapshot!(listing(&command, ';'));
+}
+
+#[test]
+fn snapshot_forge_1_7_10_on_linux() {
+    let command = modded(&version_info(FORGE_1_7_10), V1_7_10, &linux());
+    insta::assert_snapshot!(listing(&command, ':'));
+}
+
+#[test]
+fn snapshot_forge_1_7_10_on_windows() {
+    let command = modded(&version_info(FORGE_1_7_10), V1_7_10, &windows());
+    insta::assert_snapshot!(listing(&command, ';'));
+}
+
+#[test]
+fn snapshot_forge_1_12_2_on_linux() {
+    let command = modded(&version_info(FORGE_1_12_2), V1_12_2, &linux());
+    insta::assert_snapshot!(listing(&command, ':'));
+}
+
+#[test]
+fn snapshot_forge_1_12_2_on_windows() {
+    let command = modded(&version_info(FORGE_1_12_2), V1_12_2, &windows());
+    insta::assert_snapshot!(listing(&command, ';'));
+}
+
+#[test]
+fn snapshot_late_forge_1_12_2_on_linux() {
+    let command = modded(LATE_FORGE_1_12_2, V1_12_2, &linux());
+    insta::assert_snapshot!(listing(&command, ':'));
+}
+
+#[test]
+fn snapshot_late_forge_1_12_2_on_windows() {
+    let command = modded(LATE_FORGE_1_12_2, V1_12_2, &windows());
     insta::assert_snapshot!(listing(&command, ';'));
 }
 
@@ -676,6 +726,55 @@ fn forge_before_1_17_starts_on_java_8_with_the_games_own_jar_on_the_classpath() 
         assert!(has(&command, "cpw.mods.modlauncher.Launcher"));
         assert_eq!(after(&command, "--launchTarget"), Some("fmlclient"));
         assert_eq!(after(&command, "--fml.mcVersion"), Some(version));
+    }
+}
+
+/// Its arguments take the place of the game's: a second `--username` would stop the game.
+#[test]
+fn old_forge_starts_through_launchwrapper_on_java_8_with_one_of_each_argument() {
+    let jar = |version: &str| format!("/data/libraries/net/minecraftforge/forge/{version}");
+    for (profile, game, own_jar, games_jar, tweaker) in [
+        (
+            version_info(FORGE_1_7_10),
+            V1_7_10,
+            jar("1.7.10-10.13.4.1614-1.7.10/forge-1.7.10-10.13.4.1614-1.7.10.jar"),
+            "/data/versions/1.7.10/1.7.10.jar",
+            "cpw.mods.fml.common.launcher.FMLTweaker",
+        ),
+        (
+            version_info(FORGE_1_12_2),
+            V1_12_2,
+            jar("1.12.2-14.23.5.2847/forge-1.12.2-14.23.5.2847.jar"),
+            "/data/versions/1.12.2/1.12.2.jar",
+            "net.minecraftforge.fml.common.launcher.FMLTweaker",
+        ),
+        (
+            LATE_FORGE_1_12_2.to_owned(),
+            V1_12_2,
+            jar("1.12.2-14.23.5.2859/forge-1.12.2-14.23.5.2859.jar"),
+            "/data/versions/1.12.2/1.12.2.jar",
+            "net.minecraftforge.fml.common.launcher.FMLTweaker",
+        ),
+    ] {
+        let merged = merge(parsed(&profile), parsed(game));
+        let java = merged.java_version.map(|java| java.component);
+        assert_eq!(java.as_deref(), Some("jre-legacy"), "{own_jar}");
+
+        let command = modded(&profile, game, &linux());
+        let count = |wanted: &str| command.args.iter().filter(|arg| *arg == wanted).count();
+        for once in [
+            "net.minecraft.launchwrapper.Launch",
+            "--username",
+            "--gameDir",
+            "--tweakClass",
+        ] {
+            assert_eq!(count(once), 1, "{once} for {own_jar}");
+        }
+        assert_eq!(count("net.minecraft.client.main.Main"), 0);
+        assert_eq!(after(&command, "--tweakClass"), Some(tweaker));
+        let jars = jars_after(&command, "-cp", ':');
+        assert_eq!(jars.first(), Some(&own_jar));
+        assert_eq!(jars.last().map(String::as_str), Some(games_jar));
     }
 }
 

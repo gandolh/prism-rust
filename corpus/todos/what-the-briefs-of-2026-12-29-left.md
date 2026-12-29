@@ -47,6 +47,40 @@ them. Each is as the builder reported it; the named lines were read again that d
   (`TO_DELETE` in `crates/app/src/app/tests.rs`); a test that changes mods or deletes a server beside a running one
   could meet the same. Going by the data folder and the id would end it for all of them.
 
+## From briefs 29 and 23
+
+Read in the code by their builders; none was tried against a real server or a started game.
+
+- **An operator picked in the new-server form is not in the Operators tab until the first start.** `pending_op`
+  (`crates/core/src/server/model.rs`) is written into `ops.json` only then, and the Players panel reads the file.
+- **What an operator changes from the game's chat shows only when the Players panel is opened again.** Nothing reads
+  the lists while the panel is open.
+- **Before 1.13 `list` is said to print the names on a second line,** so the Online tab would show the count without
+  the names there. The pre-1.13 words in `crates/core/src/server/players.rs` are from memory and marked so in
+  [servers.md](../wiki/servers.md); a real old server's console would settle both.
+- **A window test that waits in vain says only "no message came"** (`receive` in `crates/app/src/app/tests.rs`). What
+  the app was showing at that moment would have named the cause of the race mended with brief 29 at once.
+- **`docs/getting-started.md`, the dev CLI's table, has no row for `mods updates`, `mods update` or `modpack`.**
+- **A new version's `incompatible` list is not checked against the installed mods** when an update is offered
+  (`crates/core/src/modplatform/modrinth/updates.rs`). Modrinth's own data on it is thin, so this may stay.
+- **`to_download` in `updates.rs` repeats about 25 lines that are private in `install.rs`.** One shared function would
+  do for both.
+
+## From brief 22
+
+- **`loaders install` prints a log path that doesn't exist when no program ran** (`crates/cli/src/messages.rs:125`,
+  `installed.log`). Old Forge runs no processor, so every install of 1.7.10 to 1.12.2 names a file nobody wrote.
+- **Every start of old Forge reads its libraries again to compare checksums**, about 28 MB by the builder's estimate
+  (`check` in `crates/core/src/loader/forge/legacy.rs`). A record of size and time per file, as the vanilla libraries
+  have, would spare it; measure a start first.
+- **The `mcp_config` zip of late 1.12.2 is downloaded although Forge's own installer leaves it out** when there are no
+  processors. It is 421 kB, and the condition in `Libraries::put` can go with it; removing the condition alone leaves
+  `side` unread, which clippy refuses.
+- **Which `scala-continuations` old FML wants is not known:** the old lists say `1.0.2` and build 2859's says
+  `1.0.2_mc`, and each is followed. The first real start settles it.
+- **`.disabled` on old Forge is still unverified** in [mod-files.md](../wiki/mod-files.md): put a small mod for 1.12.2
+  into `mods/`, start, rename it to `<name>.jar.disabled`, and start again.
+
 ## What to do then
 
 Read each again in the code, then file briefs for the ones that hold. The two word changes wait for a drawing.

@@ -168,7 +168,7 @@ fn forge_fits_the_smallest_window() {
     take_forge(960, 600, "-small");
 }
 
-fn offer_neither(width: u32, height: u32, suffix: &str) {
+fn offer_forge_alone(width: u32, height: u32, suffix: &str) {
     let mut desk = opened(width, height, &TWO);
     desk.do_click("New installation");
     desk.pick_version("1.12.2");
@@ -176,17 +176,17 @@ fn offer_neither(width: u32, height: u32, suffix: &str) {
     desk.wait_for_loaders();
     desk.screen.picture(&format!("form-1.12.2{suffix}"));
     let names: Vec<_> = desk.rows().into_iter().map(|(name, _)| name).collect();
-    assert_eq!(names, ["None", "Fabric", "Quilt"]);
+    assert_eq!(names, ["None", "Fabric", "Quilt", "Forge"]);
 }
 
 #[test]
-fn an_older_version_of_the_game_offers_neither_forge_nor_neoforge() {
-    offer_neither(1280, 720, "");
+fn an_older_version_of_the_game_offers_forge_and_not_neoforge() {
+    offer_forge_alone(1280, 720, "");
 }
 
 #[test]
-fn an_older_version_of_the_game_offers_neither_in_the_smallest_window() {
-    offer_neither(960, 600, "-small");
+fn an_older_version_of_the_game_offers_forge_in_the_smallest_window() {
+    offer_forge_alone(960, 600, "-small");
 }
 
 /// The link is reached and pressed without a mouse.

@@ -84,7 +84,7 @@ The official installer runs every processor inside its own JVM, each through a f
 
 ## What core does
 
-`loader/forge/`: `versions.rs` (the lists), `installer.rs` (the jar, its two JSON files, the libraries), `spec0.rs` (the list of 1.13 to 1.16.5), `processors.rs` (the run and the marker), for the client side.
+`loader/forge/`: `versions.rs` (the lists), `installer.rs` (the jar, its two JSON files, the libraries), `spec0.rs` (the list of 1.13 to 1.16.5), `legacy.rs` (the one of 1.7.10 to 1.12.2), `processors.rs` (the run and the marker), for the client side.
 
 - **Lists** are kept in `meta/forge/` and `meta/neoforge/` and used from there without a connection. Recommended: Forge's promoted version, NeoForge's newest that isn't a beta, else the newest.
 - **The installer** stays at its maven path in `libraries/` with its `.sha1` beside it, so an installed version needs no network.
@@ -95,7 +95,7 @@ The official installer runs every processor inside its own JVM, each through a f
 
 ## Libraries
 
-Install every library in `version.json` plus, when the side has processors, every library in `install_profile.json` (the installer's rule). Per library:
+Install every library in `version.json` plus, when the side has processors, every library in `install_profile.json` (the installer's rule). For a player's game core takes the second list always, which adds one zip for late 1.12.2 builds ([mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md)). Per library:
 
 1. File present with the right sha1: keep it (no sha1 given: keep it).
 2. The installer has `maven/<path>`: extract it and check sha1.

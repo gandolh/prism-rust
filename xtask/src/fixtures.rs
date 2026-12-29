@@ -51,7 +51,7 @@ const QUILT: &str = "0.30.1";
 const SERVER_GAME: &str = "1.21.1";
 const INSTALLERS_KEPT: usize = 3;
 /// Forge's installers, by their version in its Maven repository.
-const FORGE: [&str; 7] = [
+const FORGE: [&str; 11] = [
     "26.4.1-68.0.1",
     "1.20.1-47.4.32",
     "1.18.2-40.3.0",
@@ -59,6 +59,10 @@ const FORGE: [&str; 7] = [
     "1.16.5-36.2.34",
     "1.14.4-28.2.26",
     "1.13.2-25.0.223",
+    "1.12.2-14.23.5.2859",
+    "1.12.2-14.23.5.2847",
+    "1.8.9-11.15.1.2318-1.8.9",
+    "1.7.10-10.13.4.1614-1.7.10",
 ];
 /// NeoForge's, by their artifact and its version.
 const NEOFORGE: [(&str, &str); 3] = [
@@ -208,9 +212,14 @@ async fn record_forge(client: &Client, fixtures: &mut Fixtures) -> anyhow::Resul
             let mut text = String::new();
             jar.by_name(entry)?.read_to_string(&mut text)?;
             let mut value: Value = serde_json::from_str(&text)?;
+            // The oldest ones have the version file inside this list.
+            let is_whole = value.get("versionInfo").is_some();
             // A picture for the installer's own window, larger than all the rest.
             value.as_object_mut().context("no object")?.remove("icon");
             fixtures.write_json(&format!("forge/{name}/{entry}"), &value)?;
+            if is_whole {
+                break;
+            }
         }
     }
     Ok(())

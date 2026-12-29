@@ -375,6 +375,14 @@ Old School Minecraft for Fabric 1.21.1 reached the first page of the title scree
 a download. Nothing was started on Windows, which is the owner's step. [mod-platforms.md](wiki/mod-platforms.md) was read against the live
 answers and corrected: nothing of a pack is recorded, and an empty `game_versions` means none. Next: brief 21.
 
+## [2026-12-29] done | Brief 22: Forge 1.7.10 to 1.12.2
+
+Forge can be picked for every version the launcher plays, 1.7.10 and newer. Its installers up to 1.12.2 build 2847 have a format of their
+own, which `loader/forge/legacy.rs` reads; later builds for 1.12.2 go the way of 1.13 to 1.16.5. No such Forge was installed or started:
+recorded installers, local servers and a script in Java's place stand in for it, and six snapshots hold the commands of the three versions
+on Linux and Windows. Mojang's and Forge's servers were asked once for every library of the four recorded installers, and each had it with a
+listed checksum. [mod-loaders-forge-legacy.md](wiki/mod-loaders-forge-legacy.md) has what core does, and that Forge's own installer skips
+the `mcp_config` zip. Whether old Forge skips a `.disabled` mod is still open in [mod-files.md](wiki/mod-files.md).
 ## [2026-12-29] done | Brief 23: mod updates from Modrinth
 
 "Check for updates" on the Mods screen asks Modrinth about every jar by what is in it, the switched-off ones too, and a mod with a newer

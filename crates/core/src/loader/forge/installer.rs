@@ -14,6 +14,7 @@ use tempfile::NamedTempFile;
 use zip::ZipArchive;
 use zip::result::ZipError;
 
+use super::legacy::{self, Legacy};
 use super::versions::Artifact;
 use super::{Maker, or_cancelled, spec0};
 use crate::endpoints::Endpoints;
@@ -30,7 +31,7 @@ use crate::paths::DataPaths;
 use crate::task::JobContext;
 
 /// The entry that says how to install.
-const PROFILE: &str = "install_profile.json";
+pub(super) const PROFILE: &str = "install_profile.json";
 
 /// An installer on disk that was read.
 #[derive(Debug)]
@@ -52,12 +53,15 @@ pub(crate) struct InstallProfile {
     /// The version of the game.
     pub(crate) minecraft: String,
     /// Where in the jar the loader's version file is.
-    json: String,
+    pub(super) json: String,
     /// What the processors need. The game needs some of them too, and its version file may not list
     /// those.
     pub(crate) libraries: Vec<Library>,
     pub(crate) data: BTreeMap<String, Sided>,
-    processors: Vec<Processor>,
+    pub(super) processors: Vec<Processor>,
+    /// What an installer of the oldest kind has in place of these.
+    #[serde(skip)]
+    pub(super) legacy: Option<Arc<Legacy>>,
 }
 
 /// A value for a player's game, and one for a server.
@@ -225,7 +229,10 @@ impl Place {
 pub(super) fn read(maker: Maker, file: PathBuf, sha1: Hash) -> Result<Installer, Error> {
     let mut jar = open(&file)?;
     let profile = parse_profile(maker, &entry(&mut jar, &file, PROFILE)?)?;
-    let version_text = entry(&mut jar, &file, &profile.json)?;
+    let version_text = match &profile.legacy {
+        Some(legacy) => legacy.version_text.clone(),
+        None => entry(&mut jar, &file, &profile.json)?,
+    };
     let version = serde_json::from_slice(&version_text)
         .map_err(|err| Error::new(ErrorKind::Corrupted, profile.json.clone()).with_source(err))?;
     Ok(Installer {
@@ -245,6 +252,7 @@ pub(super) fn parse_profile(maker: Maker, bytes: &[u8]) -> Result<InstallProfile
     let parsed = match profile["spec"].as_u64() {
         Some(0) => spec0::parse(profile),
         Some(1) => InstallProfile::deserialize(profile),
+        None if legacy::is_legacy(&profile) => return legacy::parse(profile),
         _ => {
             let name = maker.name();
             return Err(Error::new(
@@ -300,18 +308,27 @@ impl Libraries<'_> {
         job_ctx: &JobContext,
     ) -> Result<Sources, Error> {
         let mut every = installer.version.clone();
-        if !installer.profile.processors(self.side).is_empty() {
+        let has_programs = !installer.profile.processors(self.side).is_empty();
+        // The last builds for 1.12.2 list a file here though they have no program that reads it.
+        if has_programs || self.side == Side::Client {
             every
                 .libraries
                 .extend_from_slice(&installer.profile.libraries);
         }
         let files = libraries::resolve(&every, self.rule_ctx)?.classpath;
+        if let Some(legacy) = &installer.profile.legacy {
+            let jar = &installer.file;
+            return legacy
+                .put(jar, files, self.folder, client, options, job_ctx)
+                .await;
+        }
         let (source, folder) = (Arc::clone(installer), self.folder.to_owned());
         let (files, sources) = blocking(move || {
             let mut sources = Sources::default();
             let mut jar = open(&source.file)?;
             for file in &files {
-                let has_copy = put_copy(&mut jar, &source.file, file, &folder)?;
+                let name = format!("maven/{}", file.path);
+                let has_copy = put_copy(&mut jar, &source.file, &name, file, &folder)?;
                 if has_copy || file.url.is_some() {
                     sources.brought.insert(inside(&folder, &file.path));
                 } else {
@@ -330,22 +347,30 @@ impl Libraries<'_> {
     }
 }
 
-/// Whether the installer brings this library along, and then it is in place and right. A copy that is
-/// damaged counts as none while a server has the library.
-fn put_copy(
+/// Whether the installer brings this library along, as the entry `name`, and then it is in place and
+/// right. A copy that is damaged counts as none while a server has the library.
+pub(super) fn put_copy(
     jar: &mut ZipArchive<File>,
     installer: &Path,
+    name: &str,
     file: &LibraryFile,
     folder: &Path,
 ) -> Result<bool, Error> {
     let broken = |err| broken(installer, err);
-    let mut copy = match jar.by_name(&format!("maven/{}", file.path)) {
+    let mut copy = match jar.by_name(name) {
         Ok(copy) => copy,
         Err(ZipError::FileNotFound) => return Ok(false),
         Err(err) => return Err(broken(err)),
     };
     let dest = inside(folder, &file.path);
-    if dest.is_file() && file.sha1.is_none_or(|sha1| is_right(&dest, sha1)) {
+    // Without a checksum the size is all there is to compare.
+    let is_there = match file.sha1 {
+        Some(sha1) => is_right(&dest, sha1),
+        None => dest
+            .metadata()
+            .is_ok_and(|facts| facts.len() == copy.size()),
+    };
+    if is_there {
         return Ok(true);
     }
     make_parent(&dest)?;
@@ -403,7 +428,7 @@ pub(super) fn artifact_path(name: &str) -> Result<String, Error> {
     Ok(from_name(&library_named(name), None)?.path)
 }
 
-fn library_named(name: &str) -> Library {
+pub(super) fn library_named(name: &str) -> Library {
     Library {
         name: name.to_owned(),
         downloads: None,
@@ -430,7 +455,7 @@ pub(super) fn make_parent(file: &Path) -> Result<(), Error> {
 }
 
 /// Some tools write the file's name after the hash.
-fn sha1_in(text: &str) -> Option<Hash> {
+pub(super) fn sha1_in(text: &str) -> Option<Hash> {
     let hash = text.split_whitespace().next().and_then(Hash::from_hex);
     hash.filter(|hash| matches!(hash, Hash::Sha1(_)))
 }
