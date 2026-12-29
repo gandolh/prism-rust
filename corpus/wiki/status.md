@@ -1,11 +1,11 @@
 ---
-summary: Where Prism Rust stands and the order to build it in, as of 2026-12-29. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; brief 30 the two archives a player downloads, not yet opened by a person; brief 36 Slint's own window backend instead of our copy; brief 16 Fabric and Quilt, both started on Linux; brief 35 the Accounts screen, brief 17 the Mods screen and brief 26 a vanilla server from the dev CLI, each without a real window, account or accepted EULA yet; brief 20 installs Forge and NeoForge from the dev CLI and brief 18 finds mods on Modrinth; 14 to go; 36 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
+summary: Where Prism Rust stands and the order to build it in, as of 2026-12-29. Briefs 01 to 07 are built, which ends milestone 1 (the dev CLI installs and starts vanilla 1.13 and newer on Linux and Windows), and brief 13 (sign-in, against a fake); brief 08 closed with Slint picked, and brief 12 (1.7.10 to 1.12.2) without a launch; brief 09 built the window with Play, brief 10 installations and settings and brief 11 the words after a crash, none of it opened on a real screen yet; brief 14 accounts and the keyring, with made-up tokens only; brief 30 the two archives a player downloads, not yet opened by a person; brief 36 Slint's own window backend instead of our copy; brief 16 Fabric and Quilt, both started on Linux; brief 35 the Accounts screen, brief 17 the Mods screen and brief 26 a vanilla server from the dev CLI, each without a real window, account or accepted EULA yet; brief 20 installs Forge and NeoForge from the dev CLI and brief 18 finds mods on Modrinth; brief 31 plays Forge and NeoForge, with Forge 1.20.1 started on Linux, and brief 32 built the Servers screen, with no real server joined yet; 12 to go; 36 briefs in six milestones, each ending in something the owner can run - vanilla 1.13+ from the dev CLI on Linux and Windows (01-07), a window with Play, installations and 1.7.10-1.12.2 (08-12), Microsoft sign-in (13-15 and 35), mods, loaders and modpacks (16-25 and 31), a local server with players (26-29 and 32-34) and release builds (30). Briefs 15, 24 and 25 wait in blocked/ on the Mojang approval or the CurseForge key. Each brief's number, one-line scope and what it needs; one builder at a time; the owner's steps. Read before picking the next brief.
 updated: 2026-12-29
 ---
 
 # Status
 
-**2026-12-29:** briefs 01 to 14, 16, 17, 26, 30, 35 and 36 are done, and milestones 1 and 2 with them. 01: the Cargo workspace, its gate, the core's base (data
+**2026-12-29:** briefs 01 to 14, 16 to 18, 20, 26, 30 to 32, 35 and 36 are done, and milestones 1 and 2 with them. 01: the Cargo workspace, its gate, the core's base (data
 folder, settings, errors, safe writes, lock, logs) and the dev CLI's `paths`. 02: jobs, the HTTP client,
 the endpoints and the download engine. 03: Mojang's version list and version files, the rules, the
 `inheritsFrom` merge, the saved copies, the recorded test files and the dev CLI's `versions`. 04: Windows
@@ -27,7 +27,10 @@ without `zbus`. 16: Fabric and Quilt, picked in an installation's form or with t
 Quilt on 1.20.1 reached the title screen on Linux, and nobody has played either on Windows ([mod-loaders.md](mod-loaders.md)).
 35: the Accounts screen with its sign-in dialog and the sidebar's chip; no real account has signed in through it. 17: the
 Mods screen and the dev CLI's `mods`; Fabric API added this way loaded on Linux. 26: vanilla servers from the dev CLI
-([servers.md](servers.md)); none has run past Mojang's EULA, which only the owner accepts.
+([servers.md](servers.md)); none has run past Mojang's EULA yet. 20 and 31: Forge from 1.17 and every NeoForge, installed and
+played; Forge 1.20.1 reached the title screen on Linux, and the others were read, not started
+([mod-loaders-forge.md](mod-loaders-forge.md)). 18: Find mods, which searches Modrinth for the installation and installs a
+mod with what it needs. 32: the Servers screen with its console, settings and Join; no real server has been joined from it.
 Every other brief below is filed and not built. A brief starts only when everything in its "Needs"
 column is in `done/`. Several builders may work side by side, each in a worktree of its own on its own branch;
 this page is written at the merge, because every brief owns a row of it.
@@ -83,7 +86,7 @@ vanilla version.
 | 18 | Mods from Modrinth | Search filtered to the installation, install with required dependencies; the files cache in the download engine. **Built 2026-12-29**: Find mods searches Modrinth for the installation on Play and installs a mod with what it needs, all or nothing; a real install and launch seen on Linux, and nobody has used it in a real window or on Windows yet | 17 |
 | 19 | Modrinth modpacks | Browse and install `.mrpack` as a new installation, or open a file; a pack needing a loader not built yet says so | 18 |
 | 20 | Installing Forge and NeoForge | Installer spec 1 (Forge 1.17+, every NeoForge): version lists, the installer, the processors and their done marker; `loaders install` in the dev CLI. **Built 2026-12-29**: four real installs on Linux, none on Windows, no game started with one; the app offers neither until 31 | 16 |
-| 31 | Playing Forge and NeoForge | Launch changes (loader placeholders, the vanilla jar's name, the `@argfile`), Forge and NeoForge in the loader choice with Forge's support link; plays on Linux (WSLg) and Windows | 20 |
+| 31 | Playing Forge and NeoForge | Launch changes (loader placeholders, the vanilla jar's name, the `@argfile`), Forge and NeoForge in the loader choice with Forge's support link. **Built 2026-12-29**: Forge 1.20.1 reached the title screen on Linux; Forge 26.4.1 and NeoForge read, not started; nothing started on Windows | 20 |
 | 21 | Forge 1.13 to 1.16.5 | Installer spec 0 with processors | 31 |
 | 22 | Forge 1.7.10 to 1.12.2 | The legacy installer format and late 1.12.2's spec 0 without processors; launchwrapper | 12, 21, 31 |
 | 23 | Mod updates from Modrinth | Find updates by file hash, update one or all | 19 |
@@ -95,7 +98,7 @@ vanilla version.
 | # | Brief | Scope | Needs |
 |---|---|---|---|
 | 26 | A vanilla server from the dev CLI | Create, the owner's own EULA acceptance, properties, Log4Shell arguments, start and stop in the foreground with the console, ports. **Built 2026-12-29**: a vanilla server from 1.7.10 on, made, set up, started and stopped from the dev CLI; 1.21.1 and 1.16.5 ran up to Mojang's EULA, none past it yet | 10 |
-| 32 | The Servers screen and joining | The Servers screen, the properties form and console view, join from the launcher, the address friends on the network use, the firewall note | 09, 10, 26 |
+| 32 | The Servers screen and joining | The Servers screen, the properties form and console view, join from the launcher, the address friends on the network use, the firewall note. **Built 2026-12-29**: tested with a script in Java's place; 1.21.1 tried to join an empty port on Linux; no real server joined yet, not started on Windows | 09, 10, 26 |
 | 27 | Fabric and Quilt servers with mods | Loader servers, mods from an installation or a `.mrpack`, client-only mods left out | 19, 26, 32 |
 | 28 | Forge and NeoForge servers, 1.17 and newer | Installer spec 1 on the server side: Forge 1.17+ and every NeoForge, 1.20.1 included | 27, 31 |
 | 33 | Forge servers, 1.7.10 to 1.16.5 | Spec 0 and the legacy installer format on the server side | 21, 22, 28 |
@@ -118,10 +121,11 @@ Friends from outside the home network: left for later by the owner (2026-12-21),
   ([mod-platforms-curseforge.md](mod-platforms-curseforge.md)). Both take days to weeks.
 - **When each arrives:** tell the controller, which unblocks brief 15 or briefs 24 and 25.
 - **After briefs 07, 09, 12, 22 and 32:** play once on the Windows PC (a dev build) and say how it felt.
-- **Mojang's EULA for servers:** builders never accept it. After brief 26, the owner makes a vanilla
-  scratch server with the dev CLI and accepts the EULA for it themselves (`server accept-eula`); briefs
-  32 and 29 use it. Before brief 34, the owner does the same for a Fabric and a Forge scratch server.
-  Each brief's Owner steps say how.
+- **Mojang's EULA for servers:** the owner accepted it on 2026-12-29, for the scratch servers of these
+  briefs. No test accepts it or opens its page: a test build opens nothing outside the launcher
+  (`crates/app/src/outside.rs`). A real start, stop and join haven't been run yet; briefs 26 and 32 list
+  them under Owner steps. A builder writes the acceptance into a scratch server (`server accept-eula`)
+  only when its order says so. Briefs 29, 27, 28 and 34 each need such a server.
 - **Before brief 04: answered 2026-12-22.** The owner doesn't accept the license for Microsoft's MSVC CRT
   and Windows SDK. Windows builds use llvm-mingw ([decisions.md](decisions.md)).
 - **Before briefs 07, 09 to 12 and 35:** the controller tells the owner first, since their Windows checks

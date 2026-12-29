@@ -16,13 +16,15 @@ in, and this one still waits for that, so only a development build plays, offlin
 - **Installs the game by itself.** Pick a version and press Play. It downloads the game and the Java that version needs,
   checks every file, and picks up where a broken download stopped.
 - **Keeps installations apart.** Each has its own version, mod loader, worlds, mods and memory.
-- **Takes mods.** Put Fabric or Quilt on an installation, add a mod from a file, switch it off without deleting it.
+- **Takes mods.** Put Fabric, Quilt, Forge or NeoForge on an installation, find a mod on Modrinth or add one from a file,
+  switch it off without deleting it.
 - **Says why the game crashed,** in plain words and with what to try next: too little memory, a graphics driver, or the
   mod that the crash report names.
-- **Makes a server on your own computer.** For now that is a vanilla server, from the command line.
+- **Makes a server on your own computer.** For now that is a vanilla server, with the address your friends on the network
+  join with.
 
-It wants to cost little: one download of each file, and no window while you play. Finding mods and modpacks on Modrinth,
-Forge and NeoForge, and a Servers screen with a list of who may join come next, in that order.
+It wants to cost little: one download of each file, and no window while you play. Modpacks from Modrinth, Forge for versions
+older than 1.17, servers with mods and a list of who may join come next.
 [The overview](corpus/wiki/overview.md) describes the finished launcher, and what it leaves out on purpose: news, a store,
 versions older than 1.7.10, and updating itself.
 

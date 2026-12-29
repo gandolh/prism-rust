@@ -100,7 +100,7 @@ One data folder holds everything ([glossary.md](glossary.md)), as Prism's does. 
 | `dev-games/<version id>/` | the game folders of `launch <version>`, the dev CLI's way to start one without an installation; a game folder's `natives/` lives only while its game runs |
 | `libraries/`, `assets/`, `versions/` | shared Mojang files in the official layout, so legacy asset modes work |
 | `runtimes/` | Java runtimes ([java-runtime.md](java-runtime.md)) |
-| `servers/<id>/` | later: one folder per server |
+| `servers/<id>/` | one folder per server ([servers.md](servers.md)) |
 | `meta/` | cached metadata JSON with its ETag |
 | `cache/` (Linux: the XDG cache folder) | `files`, `partial`, `images`; safe to delete |
 | `logs/` | launcher logs, rotated |
