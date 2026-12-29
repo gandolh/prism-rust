@@ -18,5 +18,6 @@ pub mod meta;
 pub mod net;
 pub mod paths;
 pub mod platform;
+pub mod server;
 pub mod settings;
 pub mod task;

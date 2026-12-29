@@ -7,6 +7,7 @@ pub mod installation;
 pub mod java;
 pub mod launch;
 pub mod paths;
+pub mod server;
 pub mod sign_in;
 pub mod versions;
 

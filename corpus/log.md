@@ -249,3 +249,12 @@ now 5.19.1 has it too, and the published crate takes it. The lock changed by thr
 is the same as before. On Linux the app reads the desktop's settings again: the cursor's blink and the double-click time, and
 the accent colour in the line under a focused text field. It stays dark on a light desktop, because its style fixes that when
 it is compiled. The decision in [decisions.md](wiki/decisions.md) has a line that says it was undone. Next: brief 35.
+
+## [2026-12-29] done | Brief 26: a vanilla server from the dev CLI
+
+`server` in the dev CLI makes a vanilla server from 1.7.10 on, sets it up and runs it with its console on the terminal: `create`,
+`list`, `accept-eula`, `properties`, `start` and `delete`. The jar's and the log4j file's SHA-1 are checked, the whitelist is on from
+the start, and a server without its accepted EULA never starts; only the player's own `accept-eula` writes that. Ctrl-C types `stop`,
+waits 30 seconds and then ends the server with everything it started: a process group on Linux, a job object on Windows
+(`process-wrap`). 1.21.1 and 1.16.5 were made for real and ran up to their EULA message; both know `--initSettings`. The first real
+start is the owner's. [servers.md](wiki/servers.md) has what the two runs showed.

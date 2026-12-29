@@ -1,11 +1,11 @@
 ---
-summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Read before the server briefs (26 to 29 and 32 to 34).
-updated: 2026-12-21
+summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Brief 26 ran 1.21.1 and 1.16.5 up to the EULA on 2026-12-28, and what it saw is marked. Read before the server briefs (27 to 29 and 32 to 34).
+updated: 2026-12-28
 ---
 
 # Running a local server
 
-Nothing here was run: the jar was inspected, never started. Items marked unverified come from the wiki or memory only. Loaders: [mod-loaders.md](mod-loaders.md) (Fabric, Quilt), [mod-loaders-forge.md](mod-loaders-forge.md) (Forge, NeoForge). Join flags: [launching.md](launching.md). Java: [java-runtime.md](java-runtime.md).
+Brief 26 ran two servers on Linux up to their own EULA exit, 1.21.1 and 1.16.5 (2026-12-28); nothing here was seen past that point, and the 26.4.1 jar was only read. Items marked unverified come from the wiki or memory only. Loaders: [mod-loaders.md](mod-loaders.md) (Fabric, Quilt), [mod-loaders-forge.md](mod-loaders-forge.md) (Forge, NeoForge). Join flags: [launching.md](launching.md). Java: [java-runtime.md](java-runtime.md).
 
 ## The vanilla jar
 
@@ -19,18 +19,18 @@ Nothing here was run: the jar was inspected, never started. Items marked unverif
 
 Folder: `servers/<id>/` in the data folder ([architecture.md](architecture.md)); it is the working directory, so every file below lands in it. Copy the jar to `server.jar`.
 
-`eula.txt`: absent on first start, the server writes it with `eula=false` and a comment pointing to `https://aka.ms/MinecraftEULA`, logs "You need to agree to the EULA in order to run the server. Go to eula.txt for more info." and exits. The player must accept it themselves: show the EULA link and a checkbox; only after the click write `eula=true`. Never pre-write it. `--initSettings` creates `server.properties` and `eula.txt` without starting (listed on the wiki; the version that added it is unverified), which lets the launcher edit the properties before the first real start. Fallback: run once, expect exit.
+`eula.txt`: absent on first start, the server writes it with `eula=false` and a comment pointing to `https://aka.ms/MinecraftEULA`, logs "You need to agree to the EULA in order to run the server. Go to eula.txt for more info." and exits. The player must accept it themselves: show the EULA link and a checkbox; only after the click write `eula=true`. Never pre-write it. `--initSettings` creates `server.properties` and `eula.txt` without starting and exits with 0, on 1.21.1 and on 1.16.5 (run 2026-12-28; the version that added it is unverified), which lets the launcher edit the properties before the first real start. It first logs that both files are missing, with a stack trace, which means nothing. Fallback for a version that doesn't know it: run once, expect the EULA exit, which also writes both. Neither of the two needed it; no older version was tried. The EULA exit has code 0 on both.
 
 World, `ops.json`, `whitelist.json`, `banned-*.json` appear only after the EULA is accepted and the first full start. `logs/latest.log` (rotated to `logs/<date>-<n>.log.gz`), `world/` (name from `level-name`), `usercache.json`, `crash-reports/` also appear. `server-icon.png` (64x64) is optional.
 
 ## server.properties keys to expose
 
-Java `.properties`: `key=value`, `#` comments, `:` and `=` in values escaped with a backslash (`level-type=minecraft\:normal`). Keep unknown keys and comments when rewriting; write only while the server is stopped (it rewrites the file on start).
+Java `.properties`: `key=value`, `#` comments, `:` and `=` in values escaped with a backslash (`level-type=minecraft\:normal`). Keep unknown keys and comments when rewriting; write only while the server is stopped (it rewrites the file on start). Non-ASCII letters go in as `\uXXXX`, which old servers (one byte a letter) and new ones (UTF-8) read the same.
 
 | Key | Default (26.4.1) | Note |
 |---|---|---|
 | `motd` | `A Minecraft Server` | over 59 characters can show a list error |
-| `gamemode` | `survival` | `force-gamemode=false` keeps each player's last mode |
+| `gamemode` | `survival` | `force-gamemode=false` keeps each player's last mode; a number, as `difficulty`, before 1.14 (from memory, unverified): core writes the form the file has |
 | `difficulty` | `easy` | `peaceful`, `easy`, `normal`, `hard` |
 | `max-players` | `20` | |
 | `server-port` | `25565` | TCP; `--port` overrides |
@@ -42,7 +42,7 @@ Java `.properties`: `key=value`, `#` comments, `:` and `=` in values escaped wit
 | `simulation-distance` | `10` | 3 to 32 |
 | `pause-when-empty-seconds` | `60` | server pauses with nobody online (since 1.21.2) |
 
-`pvp` is not a property any more: since 25w35a (1.21.9) it is the game rule `pvp`. Send `gamerule pvp false` through the console, and keep `pvp=` for 1.21.8 and older only (`enable-command-block`, `allow-nether`, `spawn-monsters` moved the same way). Leave `server-ip` empty: a value binds one address. `enforce-secure-profile=true` rejects clients without a signed key; leave it. `management-server-enabled` (JSON-RPC over WebSocket, 1.21.9 and newer, TLS keystore and a secret) stays off: stdin works on every version.
+`pvp` is not a property any more: since 25w35a (1.21.9) it is the game rule `pvp`. Send `gamerule pvp false` through the console, and keep `pvp=` for 1.21.8 and older only (`enable-command-block`, `allow-nether`, `spawn-monsters` moved the same way). A 1.21.1 file has `pvp=true` and `white-list=false` when the server writes it. Leave `server-ip` empty: a value binds one address. `enforce-secure-profile=true` rejects clients without a signed key; leave it. `management-server-enabled` (JSON-RPC over WebSocket, 1.21.9 and newer, TLS keystore and a secret) stays off: stdin works on every version.
 
 Because a fresh 26.x file has the whitelist on, write `white-list` explicitly at creation: `true` plus the owner on the list (a casual default is `true` with the owner as operator, since operators bypass it).
 
@@ -87,7 +87,7 @@ Operator levels (ops.json): 1 moderator (bypass spawn protection), 2 gamemaster 
 | `whitelist add <name>` / `remove` | `Added <name> to the whitelist` / `Removed <name> from the whitelist` |
 | `whitelist on` / `off` / `reload` | `Whitelist is now turned on` / `off` / `Reloaded the whitelist` |
 | `whitelist list` | `There are N whitelisted player(s): a, b` or `There are no whitelisted players` |
-| `op <name>` / `deop <name>` | `Made <name> a server operator` / `Made <name> no longer a server operator` |
+| `op <name>` / `deop <name>` | `Made <name> a server operator` / `Made <name> no longer a server operator`; `Opped <name>` in 1.12.2 and older (from memory, unverified) |
 | `ban <name> [reason]` | `Banned <name>: <reason>`; `pardon <name>` gives `Unbanned <name>` |
 | `ban-ip <ip or online name>` / `pardon-ip <ip>` | `Banned IP <ip>: <reason>` / `Unbanned IP <ip>` (IPv6 not accepted) |
 | `kick <name> [reason]` | `Kicked <name>: <reason>`, default reason `Kicked by an operator.` |
@@ -96,7 +96,7 @@ Operator levels (ops.json): 1 moderator (bypass spawn protection), 2 gamemaster 
 
 Failures start with `Nothing changed.` (already banned, already op) or `Player is already whitelisted` / `Player is not whitelisted`. `list uuids` prints `Steve (5627dd98-...)`. Parse `list` by the first two numbers, then split what follows the colon on `, `; with 0 players the tail is empty.
 
-Name arguments are resolved by the server: for `whitelist add`, `op`, `ban` and `pardon` the server looks the name up (online-mode: Mojang; offline-mode: offline UUID), so a running server needs no lookup from us. For offline names the server cannot resolve, it fails with an error line: show it. Commands sent while the server is down must be queued or refused, never written to a dead pipe. Names are 3 to 16 characters of letters, digits and `_`; check before sending, and never put a newline in a name or reason (it would run a second command).
+Name arguments are resolved by the server: for `whitelist add`, `op`, `ban` and `pardon` the server looks the name up (online-mode: Mojang; offline-mode: offline UUID), so a running server needs no lookup from us. For offline names the server cannot resolve, it fails with an error line: show it. The answer has the name as its owner writes it, so compare without case. Commands sent while the server is down are refused, never written to a dead pipe. Names are 3 to 16 characters of letters, digits and `_`; check before sending, and never put a newline in a name or reason (it would run a second command).
 
 ## Name to UUID
 
@@ -142,7 +142,7 @@ Files (downloaded 2026-12-21, each SHA-1 matched its address):
 `https://launcher.mojang.com/v1/objects/02937d122c86ce73319ef9975b58896fc1b491d1/log4j2_112-116.xml`.
 Versions below 1.7 are not affected (the advisory's German and Danish copies). Clients need nothing
 extra: their version JSON's `logging.client` file already carries the fix ([launching.md](launching.md)).
-Fabric and Quilt servers use the vanilla logging, so the same fix applies. Forge and NeoForge servers
+On 1.16.5 with the file, each start first prints two log4j errors, `Error processing element Queue` and `Unable to locate appender "ServerGuiConsole"` (seen 2026-12-28): that is the output for the server's own window, which `nogui` leaves out, and the console and `logs/latest.log` still get every line. A snapshot gets the fix of the release before it, whose words its log4j also knows. Fabric and Quilt servers use the vanilla logging, so the same fix applies. Forge and NeoForge servers
 get the same arguments. The two files are the vanilla logging config with one change each (read
 2026-12-21): `log4j2_112-116.xml` writes messages as `%msg{nolookups}` (1.12 to 1.16.5 ship log4j
 2.8.1); `log4j2_17-111.xml` adds a `RegexFilter` that drops any message containing `${...}`, since

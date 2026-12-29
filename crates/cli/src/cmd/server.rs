@@ -1,0 +1,594 @@
+use std::io::{BufRead as _, Write};
+use std::pin::pin;
+use std::time::Duration;
+
+use anyhow::Context as _;
+use prism_rust_core::build_info::{BuildInfo, user_agent};
+use prism_rust_core::endpoints::Endpoints;
+use prism_rust_core::lock::DataLock;
+use prism_rust_core::net::client::{Client, ClientOptions};
+use prism_rust_core::server::properties::ONLINE_MODE;
+use prism_rust_core::server::{
+    self, DEFAULT_PORT, EndReason, Ended, Entry, NewServer, RunningServer, ServerStore, StartMode,
+    State,
+};
+use prism_rust_core::task::{JobEvent, JobHandle, Stage};
+use tokio::runtime::Handle;
+use tokio::sync::mpsc;
+use tokio::time::{Instant, interval_at, sleep_until};
+
+use super::{Context, Told};
+use crate::messages;
+
+const PVP: &str = "pvp";
+
+/// Make a server on this computer, set it up and run it
+#[derive(clap::Args)]
+pub struct Args {
+    #[command(subcommand)]
+    action: Action,
+}
+
+#[derive(clap::Subcommand)]
+enum Action {
+    /// Print each server's id, name, version, port and memory
+    List,
+    /// Download a server and let it write its settings. It doesn't start yet
+    Create {
+        #[arg(long, value_name = "TITLE")]
+        name: String,
+        /// A version id, as `versions` lists it
+        #[arg(long, value_name = "VERSION")]
+        version: String,
+        /// The memory the server gets, in MiB, in place of 2048
+        #[arg(long, value_name = "MIB", value_parser = clap::value_parser!(u32).range(1..))]
+        memory: Option<u32>,
+        /// Where players connect
+        #[arg(long, default_value_t = DEFAULT_PORT, value_parser = clap::value_parser!(u16).range(1..))]
+        port: u16,
+        /// Make this player an operator at the first start
+        #[arg(long, value_name = "NAME")]
+        op: Option<String>,
+        /// Take a snapshot too
+        #[arg(long)]
+        snapshots: bool,
+    },
+    /// Say that you accept Mojang's EULA for a server
+    AcceptEula { id: String },
+    /// Print a server's settings, or change them while it is stopped
+    Properties {
+        id: String,
+        /// Such as `difficulty=hard "motd=Friends only"`
+        #[arg(value_name = "KEY=VALUE", value_parser = pair)]
+        changes: Vec<(String, String)>,
+    },
+    /// Delete a server with its world
+    Delete { id: String },
+    /// Run a server here. What you type goes to its console, and Ctrl-C stops it
+    Start {
+        id: String,
+        /// Type this into the console once players can join. Can be given again
+        #[arg(long, value_name = "COMMAND")]
+        send: Vec<String>,
+        /// Stop the server this many seconds after players can join, and read nothing you type
+        #[arg(long, value_name = "SECONDS")]
+        stop_after: Option<u64>,
+        /// Run a server whose EULA nobody accepted, up to where it says so
+        #[arg(long, hide = true, conflicts_with_all = ["send", "stop_after"])]
+        until_eula: bool,
+    },
+}
+
+pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
+    let store = ServerStore::new(&context.paths);
+    match args.action {
+        Action::List => {
+            let entries = store.list().await?;
+            if entries.is_empty() {
+                println!("No servers yet.");
+            }
+            for entry in &entries {
+                println!("{}", line(entry));
+            }
+        }
+        Action::Create {
+            name,
+            version,
+            memory,
+            port,
+            op,
+            snapshots,
+        } => {
+            let _lock = DataLock::acquire(&context.paths)?;
+            let new = NewServer {
+                name,
+                minecraft: version,
+                memory_mb: memory,
+                port,
+                operator: op,
+            };
+            let (paths, client) = (&context.paths, client()?);
+            let handle = Handle::current();
+            let mut job = server::create(new, snapshots, &store, paths, &client, &handle);
+            follow(&mut job).await;
+            let made = job.wait().await?;
+            eprintln!("{}", messages::eula_next(&made.id));
+            println!("{}", line(&Entry::Ready(made)));
+        }
+        Action::AcceptEula { id } => {
+            let _lock = DataLock::acquire(&context.paths)?;
+            println!("{}", messages::eula_link());
+            server::accept_eula(&store, &id).await?;
+            println!("You accepted it for the server {id}.");
+        }
+        Action::Properties { id, changes } if changes.is_empty() => {
+            let properties = store.properties(&id).await?;
+            let pvp = properties.get(PVP).map(|value| (PVP, value));
+            for (key, value) in properties.settings().into_iter().chain(pvp) {
+                println!("{key}={value}");
+            }
+        }
+        Action::Properties { id, changes } => {
+            let _lock = DataLock::acquire(&context.paths)?;
+            change(&id, changes, &store, context).await?;
+            println!("Saved.");
+        }
+        Action::Delete { id } => {
+            let _lock = DataLock::acquire(&context.paths)?;
+            store.delete(&id).await?;
+            println!("Deleted {id}.");
+        }
+        Action::Start {
+            id,
+            send,
+            stop_after,
+            until_eula,
+        } => {
+            let plan = Plan {
+                send,
+                stop_after: stop_after.map(Duration::from_secs),
+                until_eula,
+            };
+            return start(&id, &plan, &store, context).await;
+        }
+    }
+    Ok(())
+}
+
+fn client() -> anyhow::Result<Client> {
+    let client = Client::new(
+        Endpoints::live()?,
+        &user_agent(BuildInfo::current().ua_contact),
+        ClientOptions::default(),
+    );
+    Ok(client?)
+}
+
+fn pair(text: &str) -> Result<(String, String), String> {
+    let (key, value) = text.split_once('=').ok_or("give it as KEY=VALUE")?;
+    Ok((key.to_owned(), value.to_owned()))
+}
+
+fn line(entry: &Entry) -> String {
+    match entry {
+        Entry::Ready(server) => format!(
+            "{}  {}: Minecraft {}, port {}, {} MB",
+            server.id,
+            server.name,
+            server.minecraft(),
+            server.port,
+            server.memory()
+        ),
+        Entry::Unusable { id, why } => format!("{id}  {}", why.sentence()),
+    }
+}
+
+async fn change(
+    id: &str,
+    changes: Vec<(String, String)>,
+    store: &ServerStore,
+    context: &Context,
+) -> anyhow::Result<()> {
+    let is_open =
+        |(key, value): &(String, String)| key == ONLINE_MODE && value.eq_ignore_ascii_case("false");
+    let opens = changes.iter().any(is_open);
+    let (pvp, others): (Vec<_>, Vec<_>) = changes.into_iter().partition(|(key, _)| key == PVP);
+    store.change_properties(id, others).await?;
+    if opens {
+        eprintln!("{}", messages::ONLINE_MODE_OFF);
+    }
+    // Not one of the settings above: since 1.21.9 only a running server takes it.
+    for (_, value) in pvp {
+        let is_on = value.parse().context("pvp is true or false")?;
+        server::set_pvp(id, is_on, store, &context.paths, &client()?).await?;
+    }
+    Ok(())
+}
+
+async fn start(
+    id: &str,
+    plan: &Plan,
+    store: &ServerStore,
+    context: &Context,
+) -> anyhow::Result<()> {
+    // Until the server has ended: it uses the files another copy could change.
+    let _lock = DataLock::acquire(&context.paths)?;
+    let mut asked = Asked::listen().context("Ctrl-C can't be listened to")?;
+    let mode = if plan.until_eula {
+        StartMode::UntilEula
+    } else {
+        StartMode::Play
+    };
+    let handle = Handle::current();
+    let mut job = server::start(id, mode, store, &context.paths, &client()?, &handle);
+    let is_cancelled = tokio::select! {
+        () = follow(&mut job) => false,
+        () = asked.wait() => {
+            job.cancel.cancel();
+            true
+        }
+    };
+    let server = job.wait().await?;
+    if is_cancelled {
+        // Too late: it runs already.
+        server.stop();
+    }
+    let typed = (plan.stop_after.is_none() && !plan.until_eula).then(typed_lines);
+    let ended = drive(&server, plan, typed, asked.wait(), &mut std::io::stdout()).await;
+    println!("{}", messages::server_ended(&ended));
+    let wanted = if plan.until_eula {
+        EndReason::NeedsEula
+    } else {
+        EndReason::Stopped
+    };
+    if ended.reason == wanted {
+        Ok(())
+    } else {
+        Err(Told.into())
+    }
+}
+
+/// What to do with a server that runs, besides what is typed.
+#[derive(Default)]
+struct Plan {
+    send: Vec<String>,
+    stop_after: Option<Duration>,
+    until_eula: bool,
+}
+
+/// Prints the server's console and types into it until it has ended. The end of `typed`, or `asked`,
+/// stops it.
+async fn drive(
+    server: &RunningServer,
+    plan: &Plan,
+    mut typed: Option<mpsc::UnboundedReceiver<String>>,
+    asked: impl Future<Output = ()>,
+    out: &mut impl Write,
+) -> Ended {
+    let mut asked = pin!(asked);
+    let (mut was_asked, mut was_ready) = (false, false);
+    let mut stop_at = None;
+    let mut state = server.state();
+    let mut shown = 0;
+    loop {
+        // Before the lines: all of them are there when the server has ended.
+        let now = state.borrow_and_update().clone();
+        shown = print_new(server, shown, out);
+        match now {
+            State::Stopped(ended) => return ended,
+            State::Running if !was_ready => {
+                was_ready = true;
+                plan.send.iter().for_each(|line| tell(server, line));
+                stop_at = plan.stop_after.map(|after| Instant::now() + after);
+                if plan.until_eula {
+                    // It should have ended before this.
+                    server.stop();
+                }
+            }
+            _ => {}
+        }
+        let time_is_up = async {
+            match stop_at {
+                Some(end) => sleep_until(end).await,
+                None => std::future::pending().await,
+            }
+        };
+        let next_line = async {
+            match &mut typed {
+                Some(typed) => typed.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = server.console().more_than(shown) => {}
+            _ = state.changed() => {}
+            line = next_line => match line {
+                Some(line) => tell(server, &line),
+                None => {
+                    typed = None;
+                    server.stop();
+                }
+            },
+            () = &mut asked, if !was_asked => {
+                was_asked = true;
+                server.stop();
+            }
+            () = time_is_up => {
+                stop_at = None;
+                server.stop();
+            }
+        }
+    }
+}
+
+/// Returns how many lines have been shown by now. A terminal that is gone doesn't end the server.
+fn print_new(server: &RunningServer, shown: u64, out: &mut impl Write) -> u64 {
+    let (lines, count) = server.console().since(shown);
+    let missed = count - shown - lines.len() as u64;
+    if missed > 0 {
+        let _ = writeln!(out, "({missed} lines left out; logs/latest.log has them)");
+    }
+    for line in lines {
+        let _ = writeln!(out, "{line}");
+    }
+    let _ = out.flush();
+    count
+}
+
+fn tell(server: &RunningServer, line: &str) {
+    if line.trim().is_empty() {
+        return;
+    }
+    if let Err(err) = server.send(line) {
+        eprintln!("{}", err.sentence());
+    }
+}
+
+/// From a thread of its own. Tokio's stdin would keep the program from ending until one more line is
+/// typed.
+fn typed_lines() -> mpsc::UnboundedReceiver<String> {
+    let (lines, typed) = mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().split(b'\n') {
+            let Ok(line) = line else { return };
+            let line = String::from_utf8_lossy(&line);
+            if lines.send(line.trim_end_matches('\r').to_owned()).is_err() {
+                return;
+            }
+        }
+    });
+    typed
+}
+
+/// The ways to end this program that leave it a moment: Ctrl-C, a closed terminal, and on Linux and
+/// macOS a plain `kill`.
+struct Asked {
+    #[cfg(unix)]
+    signals: [tokio::signal::unix::Signal; 3],
+    #[cfg(windows)]
+    keys: tokio::signal::windows::CtrlC,
+    #[cfg(windows)]
+    closing: tokio::signal::windows::CtrlClose,
+}
+
+impl Asked {
+    /// From here on they don't end the program.
+    #[cfg(unix)]
+    fn listen() -> std::io::Result<Self> {
+        use tokio::signal::unix::{SignalKind, signal};
+        Ok(Self {
+            signals: [
+                signal(SignalKind::interrupt())?,
+                signal(SignalKind::hangup())?,
+                signal(SignalKind::terminate())?,
+            ],
+        })
+    }
+
+    #[cfg(windows)]
+    fn listen() -> std::io::Result<Self> {
+        Ok(Self {
+            keys: tokio::signal::windows::ctrl_c()?,
+            closing: tokio::signal::windows::ctrl_close()?,
+        })
+    }
+
+    async fn wait(&mut self) {
+        #[cfg(unix)]
+        {
+            let [interrupt, hangup, terminate] = &mut self.signals;
+            tokio::select! {
+                _ = interrupt.recv() => {}
+                _ = hangup.recv() => {}
+                _ = terminate.recv() => {}
+            }
+        }
+        #[cfg(windows)]
+        tokio::select! {
+            _ = self.keys.recv() => {}
+            _ = self.closing.recv() => {}
+        }
+    }
+}
+
+/// Prints each stage as it starts, how far a download is once a second, and the job's events, until
+/// the job ends.
+async fn follow<T>(job: &mut JobHandle<T>) {
+    let second = Duration::from_secs(1);
+    let mut seconds = interval_at(Instant::now() + second, second);
+    let mut shown = None;
+    loop {
+        let progress = *job.progress.borrow_and_update();
+        if shown != Some(progress.stage) {
+            shown = Some(progress.stage);
+            eprintln!("{}", stage_words(progress.stage));
+        }
+        tokio::select! {
+            event = job.events.recv() => match event {
+                Some(JobEvent::Warning(text) | JobEvent::Log(text)) => eprintln!("{text}"),
+                Some(JobEvent::Finished | JobEvent::Failed { .. }) | None => return,
+            },
+            Ok(()) = job.progress.changed() => {}
+            _ = seconds.tick() => {
+                if progress.bytes_done > 0 {
+                    let megabytes = |bytes| (bytes + 500_000) / 1_000_000;
+                    let (done, total) = (progress.bytes_done, progress.bytes_total);
+                    let words = stage_words(progress.stage);
+                    eprintln!("{words}: {} / {} MB", megabytes(done), megabytes(total));
+                }
+            }
+        }
+    }
+}
+
+fn stage_words(stage: Stage) -> String {
+    match stage {
+        Stage::Preparing => "Getting ready".to_owned(),
+        Stage::Verifying => "Checking files".to_owned(),
+        Stage::Downloading | Stage::DownloadingGame => "Downloading the server".to_owned(),
+        Stage::DownloadingJava => "Downloading Java".to_owned(),
+        Stage::InstallingLoader(name) => format!("Installing {name}"),
+        Stage::Starting => "Starting the server".to_owned(),
+    }
+}
+
+/// A script stands in for the server.
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use std::future::pending;
+    use std::path::PathBuf;
+
+    use prism_rust_core::paths::DataPaths;
+    use prism_rust_core::server::{Server, ServerCommand};
+
+    use super::*;
+
+    /// Prints what it reads.
+    const TALKING: &str = r#"
+        echo 'Starting minecraft server version 1.21.1'
+        echo 'Done (0.5s)! For help, type "help"'
+        while read -r line; do
+            echo "> $line"
+            [ "$line" = stop ] && exit 0
+        done
+        exit 7"#;
+    const START: &str =
+        "Starting minecraft server version 1.21.1\nDone (0.5s)! For help, type \"help\"\n";
+
+    async fn stub(script: &str) -> (tempfile::TempDir, RunningServer) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ServerStore::new(&DataPaths::current(Some(dir.path().to_owned())).unwrap());
+        let new = Server::new(NewServer {
+            name: "Stub".to_owned(),
+            minecraft: "1.21.1".to_owned(),
+            memory_mb: None,
+            port: DEFAULT_PORT,
+            operator: None,
+        });
+        let made = store.create(new.unwrap(), |_, _| async { Ok(()) }).await;
+        let made = made.unwrap();
+        let command = ServerCommand {
+            program: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_owned(), script.to_owned()],
+            cwd: store.folder(&made.id),
+        };
+        let server = server::spawn(&command, &made, &store).unwrap();
+        (dir, server)
+    }
+
+    fn text(out: Vec<u8>) -> String {
+        String::from_utf8(out).unwrap()
+    }
+
+    #[tokio::test]
+    async fn sent_lines_go_first_then_what_is_typed_and_its_end_stops_the_server() {
+        let (_dir, server) = stub(TALKING).await;
+        let plan = Plan {
+            send: vec!["/whitelist add Steve".to_owned(), "list".to_owned()],
+            ..Plan::default()
+        };
+        let (lines, typed) = mpsc::unbounded_channel();
+        let watched = server.clone();
+        tokio::spawn(async move {
+            // Two lines of its own and the two that were sent.
+            watched.console().more_than(3).await;
+            for line in ["/say hi", "  ", "list"] {
+                lines.send(line.to_owned()).unwrap();
+            }
+        });
+        let mut out = Vec::new();
+        let ended = drive(&server, &plan, Some(typed), pending(), &mut out).await;
+        assert_eq!(ended.reason, EndReason::Stopped);
+        let expected = "> whitelist add Steve\n> list\n> say hi\n> list\n> stop\n";
+        assert_eq!(text(out), format!("{START}{expected}"));
+    }
+
+    #[tokio::test]
+    async fn ctrl_c_stops_the_server_and_not_this_program() {
+        let mut asked = Asked::listen().unwrap();
+        let (_dir, server) = stub(TALKING).await;
+        let watched = server.clone();
+        tokio::spawn(async move {
+            watched.console().more_than(1).await;
+            let own = std::process::id().to_string();
+            let mut kill = tokio::process::Command::new("kill");
+            assert!(kill.args(["-INT", &own]).status().await.unwrap().success());
+        });
+        let (_open, typed) = mpsc::unbounded_channel();
+        let mut out = Vec::new();
+        let plan = Plan::default();
+        let ended = drive(&server, &plan, Some(typed), asked.wait(), &mut out).await;
+        assert_eq!(ended.reason, EndReason::Stopped);
+        assert_eq!(text(out), format!("{START}> stop\n"));
+    }
+
+    #[tokio::test]
+    async fn stop_after_counts_from_when_players_can_join() {
+        // Ready once it has read a line.
+        let (_dir, server) = stub(&format!("read -r go; {TALKING}")).await;
+        let plan = Plan {
+            // Sent in the same moment that the count starts.
+            send: vec!["list".to_owned()],
+            stop_after: Some(Duration::from_secs(60)),
+            ..Plan::default()
+        };
+        // A task that blocks keeps the test's clock from running ahead by itself.
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        tokio::task::spawn_blocking(move || held.recv());
+        tokio::time::pause();
+        let clock = async {
+            tokio::time::advance(Duration::from_secs(61)).await;
+            server.send("go").unwrap();
+            server.console().more_than(2).await;
+            tokio::time::advance(Duration::from_secs(59)).await;
+            server.send("59 seconds").unwrap();
+            server.console().more_than(3).await;
+            tokio::time::advance(Duration::from_secs(2)).await;
+            drop(release);
+            tokio::time::resume();
+        };
+        let mut out = Vec::new();
+        let (ended, ()) = tokio::join!(drive(&server, &plan, None, pending(), &mut out), clock);
+        assert_eq!(ended.reason, EndReason::Stopped);
+        assert_eq!(text(out), format!("{START}> list\n> 59 seconds\n> stop\n"));
+    }
+
+    #[tokio::test]
+    async fn a_server_that_should_end_at_the_eula_is_stopped_if_it_goes_on() {
+        let (_dir, server) = stub(TALKING).await;
+        let plan = Plan {
+            until_eula: true,
+            ..Plan::default()
+        };
+        let mut out = Vec::new();
+        let ended = drive(&server, &plan, None, pending(), &mut out).await;
+        assert_eq!(ended.reason, EndReason::Stopped);
+        assert_eq!(text(out), format!("{START}> stop\n"));
+
+        let eula = "You need to agree to the EULA in order to run the server.";
+        let (_dir, server) = stub(&format!("echo '{eula}'")).await;
+        let ended = drive(&server, &plan, None, pending(), &mut Vec::new()).await;
+        assert_eq!(ended.reason, EndReason::NeedsEula);
+    }
+}

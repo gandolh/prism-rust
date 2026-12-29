@@ -36,6 +36,13 @@ lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std"] 
 md-5 = "0.11.0"
 open = "5.4.5"
 png = "0.18.1"
+# For servers: a job object on Windows and a process group on Unix, so that a whole tree can be ended.
+process-wrap = { version = "11.1.0", default-features = false, features = [
+    "creation-flags",
+    "job-object",
+    "process-group",
+    "tokio1",
+] }
 regex-lite = "0.1.9"
 reqwest = { version = "0.13.5", features = ["form"] }
 rustls = { version = "0.23.49", default-features = false, features = ["std"] }
