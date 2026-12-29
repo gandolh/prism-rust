@@ -189,11 +189,11 @@ fn each_loader_has_prisms_uid_and_its_name() {
 fn forge_and_neoforge_go_on_a_players_game_from_their_first_version_on() {
     let manifest: VersionManifest =
         serde_json::from_str(fixture!("version_manifest_v2.json")).unwrap();
-    // Forge begins with 1.13 here, and NeoForge with 1.20.1.
+    // Forge goes on every version that plays, and NeoForge begins with 1.20.1.
     for (game, forge, neoforge) in [
-        ("1.7.10", false, false),
-        ("1.12.2", false, false),
-        ("1.13-pre10", false, false),
+        ("1.7.10", true, false),
+        ("1.12.2", true, false),
+        ("1.13-pre10", true, false),
         ("1.13", true, false),
         ("1.16.5", true, false),
         ("1.17", true, false),

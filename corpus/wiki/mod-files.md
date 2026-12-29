@@ -74,7 +74,7 @@ A JSON array of mod objects, or an object `{"modListVersion": 2, "modList": [...
 
 ## Switching mods off and on
 
-A disabled mod keeps its file with `.disabled` appended: `sodium.jar` becomes `sodium.jar.disabled` ([glossary.md](glossary.md)). Current loaders skip files that do not end in `.jar`, so the rename is the whole switch; old Forge is said to load `.zip` mods too, so check a 1.7.10 or 1.12.2 folder before relying on it there.
+A disabled mod keeps its file with `.disabled` appended: `sodium.jar` becomes `sodium.jar.disabled` ([glossary.md](glossary.md)). Current loaders skip files that do not end in `.jar`, so the rename is the whole switch; old Forge is said to load `.zip` mods too, and that it skips a `.disabled` file is still unverified: brief 22 built it without a start of the game, so try both in a 1.7.10 or 1.12.2 folder before relying on it there.
 
 - Enabling strips exactly the last `.disabled`. Asking for what a file is already changes nothing; Prism calls it an error.
 - When the other name is taken: Prism picks a unique name. We refuse and name both files instead; two copies of one mod usually mean a mistake.

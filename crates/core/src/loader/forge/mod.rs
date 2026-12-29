@@ -3,6 +3,7 @@
 //! never runs.
 
 pub(crate) mod installer;
+mod legacy;
 pub(crate) mod processors;
 mod spec0;
 mod versions;

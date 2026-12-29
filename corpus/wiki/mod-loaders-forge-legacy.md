@@ -1,11 +1,11 @@
 ---
-summary: How to install and launch Forge from 1.7.10 to 1.12.2, where installers carry the old install and versionInfo format (or spec 0 with no processors, for late 1.12.2 builds) and the game starts through launchwrapper on Java 8. Covers the format, library sourcing, the launch arguments, the local server layout and the traps. Read before building the legacy Forge brief or when a 1.7.10 or 1.12.2 launch fails.
-updated: 2026-12-21
+summary: How to install and launch Forge from 1.7.10 to 1.12.2, where installers carry the old install and versionInfo format (or spec 0 with no processors, for late 1.12.2 builds) and the game starts through launchwrapper on Java 8. Covers the format, library sourcing, the launch arguments, the local server layout and the traps. What core does with it since brief 22 is here too. Read when a 1.7.10 or 1.12.2 launch fails, or before the older servers' brief.
+updated: 2026-12-29
 ---
 
 # Legacy Forge installers (1.7.10 to 1.12.2)
 
-Checked on 2026-12-21 against real installers (Forge 1.7.10-10.13.4.1614-1.7.10, 1.8.9-11.15.1.2318-1.8.9, 1.10.2-12.18.3.2511, 1.11.2-13.20.1.2588, 1.12.2-14.23.5.2838 and 2847 in the old format; 1.12.2-14.23.5.2851, 2854 and 2859 in spec 0), the `1.x` branch of the Forge installer source and live URL probes. Nothing was installed or launched. Range and the reasons for it: [mod-loaders.md](mod-loaders.md). The modern installer and the shared steps: [mod-loaders-forge.md](mod-loaders-forge.md).
+Checked on 2026-12-21 against real installers (Forge 1.7.10-10.13.4.1614-1.7.10, 1.8.9-11.15.1.2318-1.8.9, 1.10.2-12.18.3.2511, 1.11.2-13.20.1.2588, 1.12.2-14.23.5.2838 and 2847 in the old format; 1.12.2-14.23.5.2851, 2854 and 2859 in spec 0), the `1.x` branch of the Forge installer source and live URL probes. Core installs it since 2026-12-29, tested against recorded installers and local servers; **no real one was installed or started yet**. Range and the reasons for it: [mod-loaders.md](mod-loaders.md). The modern installer and the shared steps: [mod-loaders-forge.md](mod-loaders-forge.md).
 
 ## Which builds use which format
 
@@ -56,7 +56,16 @@ Trimmed from 1.12.2-14.23.5.2847:
 5. Hashes. `checksums` is a list of SHA-1 values (two for most scala jars); a file is valid when its SHA-1 matches any entry. Some entries have no `checksums`: the installer accepted them after download, and so must we, with a size check if the server sends a length. Never ask for `.pack.xz` variants: the Forge maven no longer has them (checked for scala-library).
 6. Store `versionInfo` with the installation as the loader profile and merge it onto vanilla at launch ([mod-loaders.md](mod-loaders.md)).
 
-Spec 0 builds for 1.12.2 (2851 and newer) follow the modern steps with zero processors: `install_profile.json` has empty `data` and `processors` and two libraries (an `mcp_config` zip and Forge); `version.json` lists Forge with `url: ""` and a SHA-1, so the jar is copied from the installer's `maven/` folder. Fetch the `mcp_config` zip as the installer does, though no processor reads it.
+Spec 0 builds for 1.12.2 (2851 and newer) follow the modern steps with zero processors: `install_profile.json` has empty `data` and `processors` and two libraries (an `mcp_config` zip and Forge); `version.json` lists Forge with `url: ""` and a SHA-1, so the jar is copied from the installer's `maven/` folder. Core fetches the `mcp_config` zip (421 kB) too, though nothing reads it. Forge's own installer doesn't: without processors it leaves out the libraries of `install_profile.json` (`PostProcessors.getLibraries` in 2859's jar, read on 2026-12-29).
+
+## What core does
+
+`loader/forge/legacy.rs` reads the old format, and `installer.rs` sends a list there by its keys. Late 1.12.2 builds go the way of 1.13 to 1.16.5 (`spec0.rs`). The rest is shared: the version lists, the installer kept in `libraries/`, one install of a version at a time.
+
+- **The profile** is `versionInfo` under its own `id`, such as `versions/1.12.2-forge1.12.2-14.23.5.2847/`. One entry differs from the installer's: Forge's own library gets a `downloads` with an empty `url`, which means that the installer brings it, so nothing asks the server for the plain name (trap 1).
+- **Forge's jar** comes out of the installer, or else from `-universal.jar` on the maven. No list has its checksum. One of another size than the installer's is replaced.
+- **The other libraries** arrive without a checksum in the download engine, which takes one a file, and are compared with their `checksums` afterwards. One that matches none is deleted and the install fails as damaged. At every start those with `checksums` are read and compared again, about 28 MB, and a damaged one is downloaded again.
+- **No marker and no log**, because no program runs.
 
 ## Launch
 
@@ -88,7 +97,7 @@ Out of range. Forge 1.3.2 to 1.5.2 load extra FML libraries at launch that no in
 2. 1.12.2 alone holds two formats. Dispatch on keys.
 3. Launching with Java 9 or newer fails inside launchwrapper; the error does not mention Java.
 4. `minecraftArguments` replaces the vanilla string. Merging it as a list duplicates `--username` and friends.
-5. The installer lists `scala-continuations-*:1.0.2`; Prism's profile uses `1.0.2_mc`. Both download (200); which one FML expects at runtime is not tested. Follow the installer.
+5. The old format lists `scala-continuations-*:1.0.2`; Prism's profile uses `1.0.2_mc`, and so does the installer of 1.12.2 build 2859. Both download (200); which one FML expects at runtime is not tested. Follow the installer.
 6. The server's `Class-Path` names exact files. Library sourcing for a server must use the same versions as the installer, never the merged client list.
 7. `checksums` may hold two values; checking only the first rejects good files.
 
