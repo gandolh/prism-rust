@@ -1,21 +1,27 @@
 use std::io::{BufRead as _, Write};
+use std::path::PathBuf;
 use std::pin::pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context as _;
 use prism_rust_core::build_info::{BuildInfo, user_agent};
 use prism_rust_core::endpoints::Endpoints;
+use prism_rust_core::error::ErrorKind;
 use prism_rust_core::installation::{Installation, InstallationStore};
 use prism_rust_core::launch::args::JoinTarget;
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, play};
+use prism_rust_core::loader::LoaderKind;
 use prism_rust_core::lock::DataLock;
+use prism_rust_core::modplatform::modrinth::{Choices, Modrinth, PackPlan};
 use prism_rust_core::net::client::{Client, ClientOptions};
+use prism_rust_core::server::mods::{Notes, ServerMod, Source, read_pack};
 use prism_rust_core::server::players::{Order, carry_out};
 use prism_rust_core::server::profiles::Profiles;
 use prism_rust_core::server::properties::ONLINE_MODE;
 use prism_rust_core::server::{
-    self, DEFAULT_PORT, EndReason, Ended, Entry, NewServer, RunningServer, ServerStore, StartMode,
-    State, lan,
+    self, DEFAULT_PORT, EndReason, Ended, Entry, Made, NewServer, RunningServer, ServerStore,
+    StartMode, State, lan,
 };
 use prism_rust_core::settings::Settings;
 use prism_rust_core::task::{JobEvent, JobHandle, Stage};
@@ -23,6 +29,8 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, interval_at, sleep_until};
 
+use super::loaders::{one_of, recommended};
+use super::modpack::Answers;
 use super::{Context, Told, launch};
 use crate::messages;
 
@@ -37,7 +45,7 @@ pub struct Args {
 
 #[derive(clap::Subcommand)]
 enum Action {
-    /// Print each server's id, name, version, port and memory
+    /// Print each server's id, name, version, mod loader, port and memory
     List,
     /// Download a server and let it write its settings. It doesn't start yet
     Create {
@@ -46,18 +54,44 @@ enum Action {
         /// A version id, as `versions` lists it
         #[arg(long, value_name = "VERSION")]
         version: String,
-        /// The memory the server gets, in MiB, in place of 2048
-        #[arg(long, value_name = "MIB", value_parser = clap::value_parser!(u32).range(1..))]
-        memory: Option<u32>,
-        /// Where players connect
-        #[arg(long, default_value_t = DEFAULT_PORT, value_parser = clap::value_parser!(u16).range(1..))]
-        port: u16,
-        /// Make this player an operator at the first start
-        #[arg(long, value_name = "NAME")]
-        op: Option<String>,
+        /// A mod loader to put on it
+        #[arg(long, value_parser = one_of(&[LoaderKind::Fabric, LoaderKind::Quilt]))]
+        loader: Option<LoaderKind>,
+        /// One that `loaders` lists, in place of the recommended one
+        #[arg(long, value_name = "VERSION", requires = "loader")]
+        loader_version: Option<String>,
+        #[command(flatten)]
+        basics: Basics,
         /// Take a snapshot too
         #[arg(long)]
         snapshots: bool,
+    },
+    /// Make a server that an installation can join, with those of its mods that may run on one
+    FromInstallation {
+        /// The installation's id, as `installation list` prints it. It stays as it is
+        installation: String,
+        /// In place of the installation's
+        #[arg(long, value_name = "TITLE")]
+        name: Option<String>,
+        #[command(flatten)]
+        basics: Basics,
+    },
+    /// Make a server of the files that a modpack in an .mrpack file has for one
+    FromPack {
+        file: PathBuf,
+        /// In place of the modpack's
+        #[arg(long, value_name = "TITLE")]
+        name: Option<String>,
+        #[command(flatten)]
+        basics: Basics,
+        #[command(flatten)]
+        answers: Answers,
+    },
+    /// Print a server's mods, or switch one while the server is stopped
+    Mods {
+        id: String,
+        #[command(subcommand)]
+        action: ModsAction,
     },
     /// Say that you accept Mojang's EULA for a server
     AcceptEula { id: String },
@@ -99,6 +133,37 @@ enum Action {
         /// Run a server whose EULA nobody accepted, up to where it says so
         #[arg(long, hide = true, conflicts_with_all = ["send", "stop_after", "join"])]
         until_eula: bool,
+    },
+}
+
+/// What every new server can be told.
+#[derive(clap::Args)]
+struct Basics {
+    /// The memory the server gets, in MiB, in place of 2048, or of 4096 with a mod loader
+    #[arg(long, value_name = "MIB", value_parser = clap::value_parser!(u32).range(1..))]
+    memory: Option<u32>,
+    /// Where players connect
+    #[arg(long, default_value_t = DEFAULT_PORT, value_parser = clap::value_parser!(u16).range(1..))]
+    port: u16,
+    /// Make this player an operator at the first start
+    #[arg(long, value_name = "NAME")]
+    op: Option<String>,
+}
+
+#[derive(clap::Subcommand)]
+enum ModsAction {
+    /// Print each mod's name, version, whether it fits the loader and may run on a server, on or off,
+    /// and its file
+    List,
+    /// Switch a mod off
+    Disable {
+        /// The mod's file, as `list` prints it
+        file: String,
+    },
+    /// Switch a mod on
+    Enable {
+        /// The mod's file, as `list` prints it
+        file: String,
     },
 }
 
@@ -153,19 +218,18 @@ async fn act(
         Action::Create {
             name,
             version,
-            memory,
-            port,
-            op,
+            loader,
+            loader_version,
+            basics,
             snapshots,
         } => {
             let _lock = DataLock::acquire(&context.paths)?;
-            let new = NewServer {
-                name,
-                minecraft: version,
-                memory_mb: memory,
-                port,
-                operator: op,
+            let loader = match (loader, loader_version) {
+                (None, _) => None,
+                (Some(kind), Some(own)) => Some((kind, own)),
+                (Some(kind), None) => Some((kind, recommended(kind, &version, context).await?)),
             };
+            let new = basics.server(name, version, loader);
             let (paths, client) = (&context.paths, client()?);
             let handle = Handle::current();
             let mut job = server::create(new, snapshots, &store, paths, &client, &handle);
@@ -174,6 +238,78 @@ async fn act(
             eprintln!("{}", messages::eula_next(&made.id));
             println!("{}", line(&Entry::Ready(made)));
         }
+        Action::FromInstallation {
+            installation,
+            name,
+            basics,
+        } => {
+            let _lock = DataLock::acquire(&context.paths)?;
+            let installations = InstallationStore::new(&context.paths);
+            let from = installations.get(&installation).await?;
+            let name = name.unwrap_or_else(|| from.name.clone());
+            let loader = from.loader().map(|(kind, own)| (kind, own.to_owned()));
+            let new = basics.server(name, from.minecraft().to_owned(), loader);
+            let client = client()?;
+            let source = Source::Installation {
+                game_folder: installations.game_folder(&from.id),
+                modrinth: Arc::new(Modrinth::new(client.clone(), &context.paths)),
+            };
+            create_from(new, source, &store, &client, context).await?;
+        }
+        Action::FromPack {
+            file,
+            name,
+            basics,
+            answers,
+        } => {
+            let _lock = DataLock::acquire(&context.paths)?;
+            let client = client()?;
+            let pack = read_pack(file, &client, &context.paths).await?;
+            for file in &pack.plan.optional {
+                println!("Optional: {}, {} bytes", file.path, file.size);
+            }
+            let mut hosts = pack.plan.foreign_hosts(&answers.optional);
+            hosts.retain(|host| !answers.allow_host.contains(host));
+            if !hosts.is_empty() {
+                eprintln!("{}", PackPlan::hosts_question(&hosts));
+                eprintln!("Nothing was installed. --allow-host <host> is a yes to one.");
+                return Err(Told.into());
+            }
+            let choices = Choices {
+                optional: answers.optional,
+                hosts: answers.allow_host,
+            };
+            let name = name.unwrap_or_else(|| pack.plan.name.clone());
+            // The modpack says which version and which loader.
+            let new = basics.server(name, String::new(), None);
+            create_from(new, Source::Pack(pack, choices), &store, &client, context).await?;
+        }
+        Action::Mods { id, action } => match action {
+            ModsAction::List => {
+                let modrinth = Modrinth::new(client()?, &context.paths);
+                let listed = match store.mods(&id, Some(&modrinth)).await {
+                    Err(err) if is_network(err.kind()) => {
+                        eprintln!("{}", messages::by_the_mods_alone(&err));
+                        store.mods(&id, None).await?
+                    }
+                    listed => listed?,
+                };
+                if listed.is_empty() {
+                    println!("No mods yet.");
+                }
+                for one in &listed {
+                    println!("{}", mod_line(one));
+                }
+            }
+            ModsAction::Disable { file } => {
+                let _lock = DataLock::acquire(&context.paths)?;
+                println!("Off: {}", store.switch_mod(&id, &file, false).await?);
+            }
+            ModsAction::Enable { file } => {
+                let _lock = DataLock::acquire(&context.paths)?;
+                println!("On: {}", store.switch_mod(&id, &file, true).await?);
+            }
+        },
         Action::AcceptEula { id } => {
             let _lock = DataLock::acquire(&context.paths)?;
             println!("{}", messages::eula_link());
@@ -255,6 +391,68 @@ async fn act(
     Ok(())
 }
 
+impl Basics {
+    fn server(
+        self,
+        name: String,
+        minecraft: String,
+        loader: Option<(LoaderKind, String)>,
+    ) -> NewServer {
+        NewServer {
+            name,
+            minecraft,
+            loader,
+            memory_mb: self.memory,
+            port: self.port,
+            operator: self.op,
+        }
+    }
+}
+
+async fn create_from(
+    new: NewServer,
+    source: Source,
+    store: &ServerStore,
+    client: &Client,
+    context: &Context,
+) -> anyhow::Result<()> {
+    let handle = Handle::current();
+    let mut job = server::create_from(new, source, store, &context.paths, client, &handle);
+    follow(&mut job).await;
+    let Made { server, notes } = job.wait().await?;
+    for one in &notes.left_out {
+        println!("Left out: {}. {}", one.file, one.why.text());
+    }
+    for file in &notes.unsure {
+        println!("{}", Notes::unsure_text(file));
+    }
+    eprintln!("{}", messages::eula_next(&server.id));
+    println!("{}", line(&Entry::Ready(server)));
+    Ok(())
+}
+
+/// Whether an error says that somebody couldn't be asked.
+fn is_network(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::Offline | ErrorKind::ServerDown | ErrorKind::ClockWrong
+    )
+}
+
+fn mod_line(one: &ServerMod) -> String {
+    let state = if one.info.enabled { "on" } else { "off" };
+    let columns = [
+        &one.info.name,
+        one.info.version_text(),
+        &one.info.fit_text(),
+        one.side.text(),
+        state,
+        &one.info.file_name,
+    ];
+    let said = columns.into_iter().filter(|text| !text.is_empty());
+    said.collect::<Vec<_>>().join("  ")
+}
+
 fn client() -> anyhow::Result<Client> {
     let client = Client::new(
         Endpoints::live()?,
@@ -271,14 +469,20 @@ fn pair(text: &str) -> Result<(String, String), String> {
 
 fn line(entry: &Entry) -> String {
     match entry {
-        Entry::Ready(server) => format!(
-            "{}  {}: Minecraft {}, port {}, {} MB",
-            server.id,
-            server.name,
-            server.minecraft(),
-            server.port,
-            server.memory()
-        ),
+        Entry::Ready(server) => {
+            let loader = match server.loader() {
+                Some((kind, version)) => format!(", {} {version}", kind.name()),
+                None => String::new(),
+            };
+            format!(
+                "{}  {}: Minecraft {}{loader}, port {}, {} MB",
+                server.id,
+                server.name,
+                server.minecraft(),
+                server.port,
+                server.memory()
+            )
+        }
         Entry::Unusable { id, why } => format!("{id}  {}", why.sentence()),
     }
 }
@@ -663,6 +867,7 @@ mod tests {
         let new = Server::new(NewServer {
             name: "Stub".to_owned(),
             minecraft: "1.21.1".to_owned(),
+            loader: None,
             memory_mb: None,
             port: DEFAULT_PORT,
             operator: None,
@@ -697,6 +902,7 @@ mod tests {
         let new = Server::new(NewServer {
             name: "Stub".to_owned(),
             minecraft: "1.21.1".to_owned(),
+            loader: None,
             memory_mb: None,
             port: DEFAULT_PORT,
             operator: None,
@@ -734,6 +940,26 @@ mod tests {
             "Only listed players can join: yes\nWhitelist: Steve\nOperators: Alex\n\
              Banned: Birch_Wood (Broke the bridge)\n"
         );
+    }
+
+    #[test]
+    fn a_mod_is_printed_with_where_it_runs() {
+        use prism_rust_core::mods::{Fit, ModInfo};
+        use prism_rust_core::server::mods::ServerSide;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("zoom.jar.disabled");
+        std::fs::write(&file, "no jar").unwrap();
+        let one = ServerMod {
+            info: ModInfo {
+                name: "Zoom".to_owned(),
+                version: Some("1.2".to_owned()),
+                fit: Fit::Yes,
+                ..ModInfo::read(&file, &["fabric"]).unwrap()
+            },
+            side: ServerSide::No,
+        };
+        let expected = "Zoom  1.2  Fits  Only for the game window  off  zoom.jar.disabled";
+        assert_eq!(mod_line(&one), expected);
     }
 
     #[tokio::test]

@@ -3,21 +3,31 @@
 
 pub mod form;
 pub mod known;
+pub mod loader;
+pub mod mods;
 pub mod players;
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
 
 use prism_rust_core::installation::{Entry, Installation};
+use prism_rust_core::loader::{LoaderKind, LoaderVersion};
+use prism_rust_core::modplatform::modrinth::PackPlan;
+use prism_rust_core::mods::{Allow, Question};
 use prism_rust_core::server::lan::typed_address;
+use prism_rust_core::server::mods::{Notes, ServerPack};
 use prism_rust_core::server::players::Order;
 use prism_rust_core::server::properties::Properties;
-use prism_rust_core::server::{EULA_LINK, EULA_NEEDED, EndReason, State};
+use prism_rust_core::server::{EULA_LINK, EULA_NEEDED, EndReason, Server, State};
 use prism_rust_core::task::Progress;
 
+use super::Choice;
 use crate::messages::{self, Failure};
-use form::{Changes, NewForm, SettingsForm, Versions, Wanted};
+use crate::picker::Picked;
+use form::{Changes, MadeOf, NewForm, Origin, SettingsForm, Versions, Wanted};
 use known::{Known, Listed};
+use mods::ModsPanel;
 use players::PlayersPanel;
 
 #[derive(Debug, Clone)]
@@ -42,13 +52,30 @@ pub enum Event {
     OpenSettings,
     OpenPlayers,
     Players(players::Event),
+    OpenMods,
+    Mods(mods::Event),
     // From the question.
     Yes,
     No,
     // From the form for a new one.
     Rename(String),
+    MakeOf(MadeOf),
     PickVersion(String),
     ShowSnapshots(bool),
+    /// The loaders' picker opens: its rows say which of them have a version for this game.
+    OpenLoaders,
+    /// A loader's uid, or nothing for none.
+    PickLoader(String),
+    PickLoaderVersion(String),
+    RetryLoader,
+    /// By its id.
+    PickInstallation(String),
+    ChooseFile,
+    /// An optional file of the modpack.
+    Tick {
+        path: String,
+        on: bool,
+    },
     AcceptWhenMade(bool),
     MakeOperator(bool),
     NameOperator(String),
@@ -69,6 +96,15 @@ pub enum Event {
     Listed(Result<Vec<Listed>, Failure>),
     Addresses(Vec<Ipv4Addr>),
     Versions(Result<Versions, Failure>),
+    /// A loader's versions for this version of the game.
+    LoaderVersions {
+        kind: LoaderKind,
+        game: String,
+        listed: Result<Vec<LoaderVersion>, Failure>,
+    },
+    /// The modpack's file.
+    Picked(Picked),
+    PackRead(Result<Box<ServerPack>, Failure>),
     /// All the memory of this computer.
     Memory(u32),
     /// Of a start, or without an id of the server that is being made.
@@ -110,8 +146,8 @@ pub enum NotStarted {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Done {
     Changed,
-    /// The id of a new server.
-    Made(String),
+    /// The id of a new server, and what became of the files it was to have.
+    Made(String, Notes),
     Cancelled,
 }
 
@@ -122,6 +158,9 @@ pub enum Effect {
     Read,
     FindAddresses,
     LoadVersions,
+    LoadLoader(LoaderKind, String),
+    AskForPack,
+    ReadPack(PathBuf),
     Start(String),
     Stop(String),
     CancelCreate,
@@ -136,6 +175,10 @@ pub enum Effect {
     ReadSettings(String),
     ReadPlayers(String),
     Order(String, Order),
+    /// The answer goes with this number.
+    ReadMods(String, u32),
+    AskForMod,
+    ChangeMods(String, mods::Change),
     Change(Change),
     Send(String, String),
     TurnPvp(String, bool),
@@ -198,9 +241,22 @@ enum View {
     New(Box<NewForm>),
     Settings(Box<SettingsForm>),
     Players(Box<PlayersPanel>),
+    Mods(Box<ModsPanel>),
 }
 
 enum Asking {
+    /// Whether the hosts in this server's modpack may be asked.
+    Hosts(Box<Wanted>),
+    /// From the server whose mods are open.
+    RemoveMod {
+        file: String,
+        name: String,
+    },
+    AddMod {
+        source: PathBuf,
+        allow: Allow,
+        question: Question,
+    },
     Delete(String),
     /// What Windows is about to ask, before a server's first start.
     Firewall(String),
@@ -239,6 +295,8 @@ pub struct Row {
     pub can_start: bool,
     pub can_stop: bool,
     pub can_join: bool,
+    /// It can have mods.
+    pub has_loader: bool,
     /// Otherwise it can be opened or deleted only.
     pub usable: bool,
 }
@@ -258,6 +316,8 @@ pub struct ServersScreen {
     /// What a start is doing, until its server runs.
     progress: HashMap<String, Progress>,
     creating: Option<Progress>,
+    /// Of the servers that were made since the launcher started.
+    notes: HashMap<String, Notes>,
     /// `None` until a worker has looked.
     addresses: Option<Vec<Ipv4Addr>>,
     view: View,
@@ -284,6 +344,7 @@ impl ServersScreen {
             statuses: HashMap::new(),
             progress: HashMap::new(),
             creating: None,
+            notes: HashMap::new(),
             addresses: None,
             view: View::List,
             asking: None,
@@ -355,9 +416,10 @@ impl ServersScreen {
             }
             Event::Settings { id, read } if self.page() == Some(&id) => match read {
                 Ok(properties) => {
-                    let memory_mb = self.known(&id).and_then(|known| known.server.memory_mb);
-                    let form = SettingsForm::new(id, properties, memory_mb);
-                    self.view = View::Settings(Box::new(form));
+                    if let Some(known) = self.known(&id) {
+                        let form = SettingsForm::new(&known.server, properties);
+                        self.view = View::Settings(Box::new(form));
+                    }
                 }
                 Err(failure) => self.fail(Some(id), failure),
             },
@@ -369,6 +431,12 @@ impl ServersScreen {
                 }
             }
             Event::Players(event) => return self.change_players(event),
+            Event::OpenMods => {
+                if let Some(id) = self.page().map(str::to_owned) {
+                    return self.open_mods(id);
+                }
+            }
+            Event::Mods(event) => return self.change_mods(event),
             Event::Yes => return self.agree(),
             Event::No => self.asking = None,
             Event::Listed(Ok(servers)) => self.set_servers(servers),
@@ -418,10 +486,65 @@ impl ServersScreen {
                 self.problem = None;
                 self.view = View::List;
             }
-            (View::New(form), Event::Versions(versions)) => form.set_versions(versions),
+            (View::New(form), Event::Versions(versions)) => {
+                form.set_versions(versions);
+                return form.fit_loader();
+            }
             (View::New(form), Event::Rename(name)) => form.rename(name),
-            (View::New(form), Event::PickVersion(version)) => form.pick_version(version),
-            (View::New(form), Event::ShowSnapshots(on)) => form.show_snapshots(on),
+            (View::New(form), Event::MakeOf(made_of)) => {
+                self.problem = None;
+                form.make_of(made_of);
+            }
+            (View::New(form), Event::PickVersion(version)) => {
+                form.pick_version(version);
+                return form.fit_loader();
+            }
+            (View::New(form), Event::ShowSnapshots(on)) => {
+                form.show_snapshots(on);
+                return form.fit_loader();
+            }
+            (View::New(form), Event::OpenLoaders) => return form.open_loaders(),
+            (View::New(form), Event::PickLoader(uid)) => {
+                form.loader.pick(&uid);
+                return form.fit_loader();
+            }
+            (View::New(form), Event::PickLoaderVersion(version)) => {
+                form.loader.pick_version(version);
+            }
+            (View::New(form), Event::RetryLoader) => {
+                form.loader.retry();
+                return form.fit_loader();
+            }
+            (View::New(form), Event::LoaderVersions { kind, game, listed }) => {
+                form.loader.set_versions(kind, game, listed);
+                return form.fit_loader();
+            }
+            (View::New(form), Event::PickInstallation(id)) => {
+                let mut all = self.installations.iter();
+                form.pick_installation(all.find(|one| one.id == id).cloned());
+            }
+            (View::New(form), Event::ChooseFile) => {
+                if form.choose_file() {
+                    self.problem = None;
+                    return vec![Effect::AskForPack];
+                }
+            }
+            (View::New(form), Event::Picked(picked)) => {
+                let waits = form.take_file(matches!(picked, Picked::File(_)));
+                match picked {
+                    Picked::File(file) if waits => return vec![Effect::ReadPack(file)],
+                    Picked::NotOpened => {
+                        self.fail(None, Failure::plain(messages::NO_SERVER_PACK_PICKER));
+                    }
+                    Picked::File(_) | Picked::Nothing => {}
+                }
+            }
+            (View::New(form), Event::PackRead(read)) => {
+                if let Some(failure) = form.take_pack(read) {
+                    self.fail(None, failure);
+                }
+            }
+            (View::New(form), Event::Tick { path, on }) => form.tick(path, on),
             (View::New(form), Event::AcceptWhenMade(on)) => form.set_accepts_eula(on),
             (View::New(form), Event::MakeOperator(on)) => form.set_makes_operator(on),
             (View::New(form), Event::NameOperator(name)) => form.name_operator(name),
@@ -431,10 +554,9 @@ impl ServersScreen {
                     return vec![Effect::LoadVersions];
                 }
             }
-            (View::New(form), Event::Create) if !self.busy && !form.version().is_empty() => {
+            (View::New(form), Event::Create) if !self.busy => {
                 if let Some(wanted) = form.read() {
-                    self.creating = Some(Progress::default());
-                    return self.change(Change::Create(wanted));
+                    return self.create(wanted);
                 }
             }
             (View::Settings(form), Event::Leave) => {
@@ -442,6 +564,10 @@ impl ServersScreen {
                 return self.show(id);
             }
             (View::Players(panel), Event::Leave) => {
+                let id = panel.id.clone();
+                return self.show(id);
+            }
+            (View::Mods(panel), Event::Leave) => {
                 let id = panel.id.clone();
                 return self.show(id);
             }
@@ -506,6 +632,20 @@ impl ServersScreen {
         vec![Effect::Change(change)]
     }
 
+    /// Makes the server, unless its modpack has hosts to ask about first.
+    fn create(&mut self, wanted: Wanted) -> Vec<Effect> {
+        if let Origin::Pack(pack, choices) = &wanted.origin
+            && choices.hosts.is_empty()
+            && !pack.plan.foreign_hosts(&choices.optional).is_empty()
+        {
+            self.problem = None;
+            self.asking = Some(Asking::Hosts(Box::new(wanted)));
+            return Vec::new();
+        }
+        self.creating = Some(Progress::default());
+        self.change(Change::Create(wanted))
+    }
+
     fn end_change(&mut self, change: Change, ended: Result<Done, Failure>) -> Vec<Effect> {
         if let Change::NoteShown(_) = change {
             // Nobody waits for it. The log says why it wasn't kept.
@@ -526,7 +666,12 @@ impl ServersScreen {
             }
         };
         match (change, done) {
-            (_, Done::Made(id)) => return self.show(id),
+            (_, Done::Made(id, notes)) if notes == Notes::default() => return self.show(id),
+            // What isn't on the server is the first thing to know about it.
+            (_, Done::Made(id, notes)) => {
+                self.notes.insert(id.clone(), notes);
+                return self.open_mods(id);
+            }
             (Change::Save(id, _), _) if matches!(self.view, View::Settings(_)) => {
                 return self.show(id);
             }
@@ -575,10 +720,28 @@ impl ServersScreen {
                 self.joins_when_made = Some(id);
                 vec![Effect::MakeInstallation(version)]
             }
+            Some(Asking::Hosts(mut wanted)) if !self.busy => {
+                if let Origin::Pack(pack, choices) = &mut wanted.origin {
+                    choices.hosts = pack.plan.foreign_hosts(&choices.optional);
+                }
+                self.create(*wanted)
+            }
+            Some(Asking::RemoveMod { file, .. }) => self.start_change(mods::Change::Remove(file)),
+            Some(Asking::AddMod {
+                source,
+                mut allow,
+                question,
+            }) => {
+                match question {
+                    Question::Misfit { .. } => allow.misfit = true,
+                    Question::Replace { .. } => allow.replace = true,
+                }
+                self.start_change(mods::Change::Add { source, allow })
+            }
             Some(Asking::Note { installation, port }) if !self.game_starts => {
                 vec![Effect::Join { installation, port }]
             }
-            Some(Asking::Note { .. }) | None => Vec::new(),
+            Some(Asking::Note { .. } | Asking::Hosts(_)) | None => Vec::new(),
         }
     }
 
@@ -646,9 +809,13 @@ impl ServersScreen {
             self.fail(Some(id), Failure::plain(messages::SERVER_CHECKS_ACCOUNTS));
             return Vec::new();
         }
-        let version = known.server.minecraft();
-        let Some(installation) = self.installation_for(version, picked.as_deref()) else {
-            let version = version.to_owned();
+        let Some(installation) = self.installation_for(&known.server, picked.as_deref()) else {
+            let version = known.server.minecraft().to_owned();
+            if let Some((kind, own)) = known.server.loader() {
+                let words = messages::join_needs(kind.name(), own, &version);
+                self.fail(Some(id), Failure::plain(words));
+                return Vec::new();
+            }
             self.asking = Some(Asking::Installation { id, version });
             return Vec::new();
         };
@@ -660,11 +827,13 @@ impl ServersScreen {
     }
 
     /// Of those that play this version: the one picked on Play, then one without a loader, as the
-    /// server is.
-    fn installation_for(&self, version: &str, picked: Option<&str>) -> Option<String> {
+    /// server is. A server with a loader takes only installations with the very same one.
+    fn installation_for(&self, server: &Server, picked: Option<&str>) -> Option<String> {
+        let loader = server.loader();
         let fits = || {
             let all = self.installations.iter();
-            all.filter(|one| one.minecraft() == version)
+            all.filter(|one| one.minecraft() == server.minecraft())
+                .filter(|one| loader.is_none() || one.loader() == loader)
         };
         let found = fits()
             .find(|one| Some(&*one.id) == picked)
@@ -679,6 +848,12 @@ impl ServersScreen {
             Entry::Unusable { .. } => None,
         });
         self.installations = ready.collect();
+        if let View::New(form) = &mut self.view
+            && let Some(id) = form.installation().map(|one| one.id.clone())
+        {
+            let mut all = self.installations.iter();
+            form.pick_installation(all.find(|one| one.id == id).cloned());
+        }
         if !made {
             return Vec::new();
         }
@@ -739,11 +914,12 @@ impl ServersScreen {
                 Row {
                     id: server.id.clone(),
                     name: server.name.clone(),
-                    note: messages::about_server(server.minecraft(), server.port),
+                    note: messages::about_server(server),
                     status: status.text(),
                     can_start: status == Status::Stopped && !self.busy,
                     can_stop: matches!(status, Status::Starting | Status::Running),
                     can_join: self.can_join(&server.id),
+                    has_loader: server.loader().is_some(),
                     usable: true,
                 }
             }
@@ -755,6 +931,7 @@ impl ServersScreen {
                 can_start: false,
                 can_stop: false,
                 can_join: false,
+                has_loader: false,
                 usable: false,
             },
         }
@@ -837,10 +1014,20 @@ impl ServersScreen {
     }
 
     pub fn can_create(&self) -> bool {
-        let has_version = self
-            .new_form()
-            .is_some_and(|form| !form.version().is_empty());
-        has_version && !self.busy
+        self.new_form().is_some_and(NewForm::is_ready) && !self.busy
+    }
+
+    /// For the form's picker, each with what it plays.
+    pub fn installations(&self) -> Vec<Choice> {
+        let all = self.installations.iter();
+        all.map(|one| Choice::new(&*one.id, &*one.name, messages::what_it_plays(one)))
+            .collect()
+    }
+
+    /// The mods' panel, with its server.
+    pub fn server_of_mods(&self) -> Option<Row> {
+        let known = self.known(&self.mods()?.id)?;
+        Some(self.row(&Listed::Ready(known.clone())))
     }
 
     pub fn settings(&self) -> Option<&SettingsForm> {
@@ -894,6 +1081,24 @@ impl ServersScreen {
             deletes: false,
         };
         Some(match self.asking.as_ref()? {
+            Asking::Hosts(wanted) => {
+                let hosts = match &wanted.origin {
+                    Origin::Pack(pack, choices) => pack.plan.foreign_hosts(&choices.optional),
+                    Origin::Nothing | Origin::Installation(_) => Vec::new(),
+                };
+                ask(PackPlan::hosts_question(&hosts), "Download", "Cancel")
+            }
+            Asking::RemoveMod { file, name } => Asked {
+                deletes: true,
+                ..ask(messages::remove_mod_question(name, file), "Remove", "Keep")
+            },
+            Asking::AddMod { question, .. } => {
+                let yes = match question {
+                    Question::Misfit { .. } => "Add anyway",
+                    Question::Replace { .. } => "Replace",
+                };
+                ask(messages::server_mod_question(question), yes, "Cancel")
+            }
             Asking::Delete(id) => {
                 let name = self.known(id).map_or(&**id, |known| &known.server.name);
                 Asked {
@@ -923,6 +1128,7 @@ impl ServersScreen {
             View::Server(own) => Some(own),
             View::Settings(form) => Some(&form.id),
             View::Players(panel) => Some(&panel.id),
+            View::Mods(panel) => Some(&panel.id),
             View::List | View::New(_) => None,
         };
         let known = id.as_ref().and_then(|id| self.known(id));

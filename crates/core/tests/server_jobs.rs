@@ -7,6 +7,7 @@
 #![cfg(target_os = "linux")]
 
 use std::fs;
+use std::io::{Cursor, Write as _};
 use std::net::TcpListener;
 use std::path::PathBuf;
 
@@ -14,6 +15,7 @@ use prism_rust_core::build_info::user_agent;
 use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::error::Error;
 use prism_rust_core::launch::GameExit;
+use prism_rust_core::loader::LoaderKind;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
 use prism_rust_core::server::{
@@ -26,6 +28,8 @@ use tokio::runtime::Handle;
 use tokio::sync::{Mutex, MutexGuard};
 use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::const_new(());
 
@@ -180,6 +184,7 @@ impl Mojang {
         let new = NewServer {
             name: "Friends".to_owned(),
             minecraft: minecraft.to_owned(),
+            loader: None,
             memory_mb: None,
             port: free_port(),
             operator: None,
@@ -288,6 +293,46 @@ async fn a_server_is_made_without_its_eula_and_starts_only_with_it() {
     server.stop();
     assert_eq!(server.wait().await.reason, EndReason::Stopped);
     assert_eq!(mojang.read(id, "runs.txt"), format!("{first}{play}{play}"));
+}
+
+/// The game's own jar writes the settings, so that no mod runs before the player has accepted the EULA.
+#[tokio::test]
+async fn a_server_with_fabric_starts_from_fabrics_jar() {
+    let mojang = Mojang::new().await;
+    let installers = r#"[{"version": "2.0.1", "stable": true}]"#;
+    let place = "meta.fabricmc.net/v2/versions/installer";
+    mojang.offers(place, installers.as_bytes()).await;
+    let mut jar = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default();
+    jar.start_file("install.properties", options).unwrap();
+    jar.write_all(b"fabric-loader-version=0.16.10\ngame-version=1.21.1\n")
+        .unwrap();
+    let jar = jar.finish().unwrap().into_inner();
+    let place = "meta.fabricmc.net/v2/versions/loader/1.21.1/0.16.10/2.0.1/server/jar";
+    mojang.offers(place, &jar).await;
+
+    let new = NewServer {
+        name: "Friends".to_owned(),
+        minecraft: "1.21.1".to_owned(),
+        loader: Some((LoaderKind::Fabric, "0.16.10".to_owned())),
+        memory_mb: Some(3000),
+        port: free_port(),
+        operator: None,
+    };
+    let (paths, client) = (&mojang.paths, &mojang.client);
+    let made = create(new, false, &mojang.store, paths, client, &Handle::current());
+    let id = made.wait().await.unwrap().id;
+    let read = mojang.store.get(&id).await.unwrap();
+    assert_eq!(read.loader(), Some((LoaderKind::Fabric, "0.16.10")));
+    assert_eq!(mojang.read(&id, ".fabric/server/1.21.1-server.jar"), "new");
+    assert_eq!(mojang.read(&id, "eula.txt"), "#Read the EULA\neula=false\n");
+    let first = "-jar .fabric/server/1.21.1-server.jar --initSettings nogui\n";
+    assert_eq!(mojang.read(&id, "runs.txt"), first);
+
+    let proof = mojang.start(&id, StartMode::UntilEula).await.unwrap();
+    assert_eq!(proof.wait().await.reason, EndReason::NeedsEula);
+    let play = "-Xms3000M -Xmx3000M -jar fabric-server-launch.jar nogui\n";
+    assert_eq!(mojang.read(&id, "runs.txt"), format!("{first}{play}"));
 }
 
 #[tokio::test]

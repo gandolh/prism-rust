@@ -53,7 +53,7 @@ a toolkit, and the toolkit stays swappable.
 | `modplatform/curseforge/pack.rs` | CurseForge modpacks | 25 |
 | `server/` (`mod.rs`, `model.rs`, `store.rs`, `properties.rs`, `eula.rs`, `process.rs`, `console.rs`) | local vanilla servers: the jobs that make and start one, files, the EULA, start and stop, the console, ports | 26 |
 | `server/lan.rs`; `JoinTarget` in `launch/args.rs` | the LAN address; joining a server from the launcher | 32 |
-| `server/loaders.rs`, `server/mods.rs` | Fabric and Quilt servers, server-side mods | 27 |
+| `server/loaders.rs`, `server/mods.rs`, `server/mods/folder.rs` | what a Fabric or Quilt server starts from; which mods may run on a server, filling a new one from an installation or a modpack; a server's own `mods/` | 27 |
 | `server/forge.rs` | Forge 1.17 and newer and NeoForge servers (installer spec 1) | 28 |
 | `server/forge_legacy.rs` | Forge servers 1.7.10 to 1.16.5 (spec 0 and the legacy format) | 33 |
 | `server/crash.rs` | why a modded server won't start, and the mod to switch off | 34 |
@@ -74,14 +74,14 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 | File | Holds |
 |---|---|
 | `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
-| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out. `mods/find.rs` is the Mods page's other view, which finds and installs mods, `mods/updates.rs` what it knows about newer versions, and `modpacks.rs` the Installations page's, which does the same for modpacks. `servers/players.rs` is the Players panel of a server's page |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs`, `settings.rs` and `accounts.rs` are state machines: an `Event` goes in, what to do comes out. `mods/find.rs` is the Mods page's other view, which finds and installs mods, `mods/updates.rs` what it knows about newer versions, and `modpacks.rs` the Installations page's, which does the same for modpacks. `servers/players.rs` and `servers/mods.rs` are the Players and Mods panels of a server's page, `servers/loader.rs` the loader in its form |
 | `src/screens/accounts/sign_in.rs` | `SignInFlow`, a sign-in as the dialog sees it, and `CoreSignIn`, which runs core's |
 | `src/app.rs`, `src/app/mods_page.rs`, `src/app/find_page.rs`, `src/app/modpacks_page.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window; the views for mods and modpacks have a file each. A future that others wait for is boxed (`App::modrinth`): each layer holds the one inside it more than once, and three layers filled the 2 MB stack of a debug build |
 | `src/picker.rs` | the system's file dialog for a mod or a modpack (`Wanted`), behind the `ModPicker` trait. Tests use a stand-in: a real dialog would open on the screen of whoever runs them |
 | `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings to the Play screen and the launcher's log, its log lines to the log alone |
 | `src/messages.rs` | the app's own sentences. The words for an error kind are core's `Error::sentence()` |
 | `src/panics.rs` | `logs/panic-<time>.txt` for each panic, and the path of the newest log |
-| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `modpacks.slint`, `mods.slint`, `find.slint`, `accounts.slint`, `settings.slint`, `servers.slint`, `players.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
+| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `modpacks.slint`, `mods.slint`, `find.slint`, `accounts.slint`, `settings.slint`, `servers.slint`, `players.slint`, `server_mods.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
 | `src/app/tests.rs`, `tests/start.rs` | the window drawn into memory by Slint's CPU renderer; the program itself, with no display |
 
 - **One channel.** A click and a worker's result are both a `Message`, read by one `spawn_local` task, so the state
@@ -163,7 +163,7 @@ refresh token; 0 means "sign in again", unless the keyring has one after all, wh
 used, and every key nobody knows, is written back as it was.
 
 A server is `servers/<id>/server.toml` with the server's own files beside it. The file has the installation's keys, with
-`memory_mb` 2048 when absent, and two more: `port`, which is what `server.properties` said last (that file is what counts), and
+`memory_mb` 2048 when absent (4096 with a loader, which is the component after `net.minecraft`), and two more: `port`, which is what `server.properties` said last (that file is what counts), and
 `pending_op`, the player to make an operator at the next start, gone once the server says it is done. A server is filled in
 `servers/.new/` and gets its own name when it is whole; the next `create` empties what a stopped launcher left there.
 `eula.txt` alone says whether the EULA is accepted, and only `server::accept_eula` writes `eula=true`.

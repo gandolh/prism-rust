@@ -1,5 +1,6 @@
 //! The dev CLI's own sentences. The words for a failure are core's `Error::sentence()`.
 
+use prism_rust_core::error::Error;
 use prism_rust_core::loader::LoaderKind;
 use prism_rust_core::loader::forge::Installed;
 use prism_rust_core::paths::PathWarning;
@@ -58,6 +59,14 @@ pub fn eula_next(id: &str) -> String {
     format!(
         "Before the first start, read Mojang's EULA ({EULA_LINK}). \
          If you accept it, run: server accept-eula {id}"
+    )
+}
+
+/// Above a server's mods, when Modrinth couldn't be asked about them.
+pub fn by_the_mods_alone(err: &Error) -> String {
+    format!(
+        "{} What follows is what the mods say of themselves.",
+        err.sentence()
     )
 }
 

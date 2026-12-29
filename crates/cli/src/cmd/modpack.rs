@@ -51,13 +51,13 @@ enum Action {
 }
 
 #[derive(clap::Args)]
-struct Answers {
+pub(super) struct Answers {
     /// Have this optional file of the modpack too. Can be given more than once
     #[arg(long, value_name = "FILE PATH")]
-    optional: Vec<String>,
+    pub(super) optional: Vec<String>,
     /// Download from this host, which isn't one of Modrinth's usual ones. Can be given more than once
     #[arg(long, value_name = "HOST")]
-    allow_host: Vec<String>,
+    pub(super) allow_host: Vec<String>,
 }
 
 pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {

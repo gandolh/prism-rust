@@ -16,6 +16,7 @@ pub use mrpack::{
     Choices, Pack, PackFile, PackIndex, PackInstaller, PackPlan, delete_listed, delete_unfinished,
     plan, read_index, unfinished,
 };
+pub(crate) use mrpack::{copy_overrides, is_never_changed, place_in, playable, read_index_for};
 pub use updates::{Checked, ModUpdater, NotUpdated, Update, Updated, Updating};
 
 #[cfg(test)]

@@ -5,19 +5,24 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::pin::pin;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use prism_rust_core::auth::accounts::{Account, AccountKind};
 use prism_rust_core::error::{Error, ErrorKind};
+use prism_rust_core::installation::InstallationStore;
 use prism_rust_core::launch::args::JoinTarget;
+use prism_rust_core::loader;
 use prism_rust_core::meta::manifest::VersionManifest;
+use prism_rust_core::modplatform::modrinth::Modrinth;
 use prism_rust_core::net::client::Client;
 use prism_rust_core::paths::DataPaths;
 use prism_rust_core::server::console::CONSOLE_LINES;
+use prism_rust_core::server::mods::{Notes, ServerPack, Source, read_pack};
 use prism_rust_core::server::profiles::Profiles;
 use prism_rust_core::server::properties::PORT;
 use prism_rust_core::server::{
-    self, RunningServer, Server, ServerStore, StartMode, State, lan, next_free_port,
+    self, Made, RunningServer, Server, ServerStore, StartMode, State, lan, next_free_port,
 };
 use prism_rust_core::task::{JobHandle, Progress};
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
@@ -28,14 +33,20 @@ use tokio_util::sync::CancellationToken;
 
 use super::mods_page::updated;
 use super::players_panel::{empty_fields, show_players};
-use super::ui::{Choice, MainWindow, ServerRow, ServersView, SettingRow};
+use super::server_mods_panel::show_server_mods;
+use super::ui::{Choice, MainWindow, OptionalFile, ServerRow, ServersView, SettingRow};
 use super::{App, Change as StoreChange, Message, changed, parts, place};
 use crate::job::follow;
 use crate::messages::{self, Failure};
 use crate::panics::newest_log;
-use crate::screens::servers::form::{Field, Kind};
+use crate::picker::Wanted;
+use crate::screens::modpacks::Optional;
+use crate::screens::servers::form::{Field, Kind, MadeOf, NewForm, Origin, Wanted as Asked};
 use crate::screens::servers::known::{read, read_all};
-use crate::screens::servers::{Change, Done, Effect, Event, NotStarted, Player, Row};
+use crate::screens::servers::loader::LoaderPicker;
+use crate::screens::servers::{
+    Change, Done, Effect, Event, NotStarted, Player, Row, ServersScreen,
+};
 use crate::screens::settings::MemoryPicker;
 
 /// The window hears of new lines at most 15 times a second.
@@ -110,7 +121,11 @@ impl From<Account> for Player {
 
 impl App {
     pub(super) fn servers_screen(self: &Rc<Self>, event: Event) {
-        let opens_form = matches!(event, Event::New);
+        // Each of these can give the new server its name.
+        let names_it = matches!(
+            event,
+            Event::New | Event::MakeOf(_) | Event::PickInstallation(_) | Event::PackRead(_)
+        );
         let empties_fields = match &event {
             Event::OpenPlayers => true,
             Event::Players(event) => event.uses_up_what_is_typed(),
@@ -122,7 +137,7 @@ impl App {
         }
         self.follow_console();
         self.with_window(|window| {
-            if opens_form {
+            if names_it {
                 self.show_server_names(window);
             }
             if empties_fields {
@@ -157,6 +172,27 @@ impl App {
                     let load = async { VersionManifest::load(&client.await?, &paths).await };
                     let versions = load.await.map(Into::into);
                     Event::Versions(versions.map_err(|err| failed(&err, &paths.logs())))
+                });
+            }
+            Effect::LoadLoader(kind, game) => {
+                let (client, paths) = (self.client(), self.paths.clone());
+                self.answer(async move {
+                    let load =
+                        async { loader::versions(kind, &game, &client.await?, &paths).await };
+                    let listed = load.await.map_err(|err| failed(&err, &paths.logs()));
+                    Event::LoaderVersions { kind, game, listed }
+                });
+            }
+            Effect::AskForPack => self.with_window(|window| {
+                let answer = self.picker.ask(Wanted::Modpack, window.window());
+                self.answer(async move { Event::Picked(answer.await) });
+            }),
+            Effect::ReadPack(file) => {
+                let (client, paths) = (self.client(), self.paths.clone());
+                self.answer(async move {
+                    let read = async { read_pack(file, &client.await?, &paths).await };
+                    let read = read.await.map(Box::new);
+                    Event::PackRead(read.map_err(|err| failed(&err, &paths.logs())))
                 });
             }
             Effect::Start(id) => self.start_server(id),
@@ -203,6 +239,9 @@ impl App {
             }
             Effect::ReadPlayers(id) => self.read_players(id),
             Effect::Order(id, order) => self.order_players(id, order),
+            Effect::ReadMods(id, round) => self.read_server_mods(id, round),
+            Effect::AskForMod => self.ask_for_server_mod(),
+            Effect::ChangeMods(id, change) => self.change_server_mods(id, change),
             Effect::Change(change) => self.change_servers(change),
             Effect::Send(id, text) => self.send_command(&id, &text),
             Effect::TurnPvp(id, on) => {
@@ -301,11 +340,12 @@ impl App {
             paths: self.paths.clone(),
             messages: self.messages.clone(),
             stop,
+            installations: Arc::clone(&self.store),
         };
-        let client = self.client();
+        let (client, modrinth) = (self.client(), self.modrinth());
         let task = self.runtime.spawn(async move {
             let logs = desk.paths.logs();
-            let ended = match desk.apply(&change, client).await {
+            let ended = match desk.apply(&change, client, modrinth).await {
                 Err(err) if err.kind() == ErrorKind::Cancelled => Ok(Done::Cancelled),
                 ended => ended.map_err(|err| failed(&err, &logs)),
             };
@@ -415,6 +455,32 @@ impl App {
         let to = sender();
         view.on_open_players(move || to(Event::OpenPlayers));
         let to = sender();
+        view.on_open_mods(move || to(Event::OpenMods));
+        let to = sender();
+        view.on_make_of(move |place| {
+            let place = usize::try_from(place).ok();
+            if let Some(made_of) = place.and_then(|place| MadeOf::ALL.get(place)) {
+                to(Event::MakeOf(*made_of));
+            }
+        });
+        let to = sender();
+        view.on_open_loaders(move || to(Event::OpenLoaders));
+        let to = sender();
+        view.on_pick_loader(move |uid| to(Event::PickLoader(uid.into())));
+        let to = sender();
+        view.on_pick_loader_version(move |version| to(Event::PickLoaderVersion(version.into())));
+        let to = sender();
+        view.on_retry_loader(move || to(Event::RetryLoader));
+        let to = sender();
+        view.on_pick_installation(move |id| to(Event::PickInstallation(id.into())));
+        let to = sender();
+        view.on_choose_file(move || to(Event::ChooseFile));
+        let to = sender();
+        view.on_tick(move |path, on| {
+            let path = path.into();
+            to(Event::Tick { path, on });
+        });
+        let to = sender();
         view.on_rename(move |name| to(Event::Rename(name.into())));
         let to = sender();
         view.on_pick_version(move |version| to(Event::PickVersion(version.into())));
@@ -457,6 +523,7 @@ impl App {
     pub(super) fn show_servers(&self, window: &MainWindow) {
         let screen = self.servers.borrow();
         show_players(&screen, window);
+        show_server_mods(&screen, window);
         let view = window.global::<ServersView>();
         let rows = screen.rows().into_iter().map(ServerRow::from);
         if let Some(rows) = updated(&view.get_rows(), rows.collect()) {
@@ -491,6 +558,22 @@ impl App {
         let form = screen.new_form();
         view.set_form_open(form.is_some());
         if let Some(form) = form {
+            let tabs = MadeOf::ALL.map(|tab| tab.text().into());
+            if let Some(tabs) = updated(&view.get_tabs(), tabs.into()) {
+                view.set_tabs(tabs);
+            }
+            let tab = MadeOf::ALL.iter().position(|tab| *tab == form.made_of());
+            view.set_tab(place(tab));
+            view.set_tab_note(form.note().into());
+            show_loader(&view, &form.loader);
+            show_installations(&view, &screen, form);
+            view.set_can_choose_file(form.can_choose_file());
+            view.set_pack_text(form.pack_text().into());
+            view.set_optional_text(form.optional_text().into());
+            let optional = form.optional().into_iter().map(OptionalFile::from);
+            if let Some(rows) = updated(&view.get_optional(), optional.collect()) {
+                view.set_optional(rows);
+            }
             view.set_name_problem(form.name_problem().into());
             view.set_version_text(form.version_text().into());
             let versions = form.versions();
@@ -528,6 +611,48 @@ impl App {
     }
 }
 
+fn show_loader(view: &ServersView<'_>, loader: &LoaderPicker) {
+    let kinds = loader.kinds();
+    let chosen = kinds.iter().position(|row| row.id == loader.kind());
+    view.set_loader_text(loader.kind_text().into());
+    view.set_loader_chosen(place(chosen));
+    if let Some(rows) = changed(&view.get_loaders(), kinds.into_iter().map(Choice::from)) {
+        view.set_loaders(rows);
+    }
+    view.set_has_loader(!loader.kind().is_empty());
+    let versions = loader.versions();
+    let chosen = versions.iter().position(|row| row.id == loader.version());
+    view.set_can_pick_loader_version(!versions.is_empty());
+    view.set_loader_version_text(loader.version_text().into());
+    view.set_loader_version_chosen(place(chosen));
+    let versions = versions.into_iter().map(Choice::from);
+    if let Some(rows) = changed(&view.get_loader_versions(), versions) {
+        view.set_loader_versions(rows);
+    }
+    view.set_loader_problem(loader.problem().into());
+    view.set_can_retry_loader(loader.can_retry());
+}
+
+fn show_installations(view: &ServersView<'_>, screen: &ServersScreen, form: &NewForm) {
+    let installations = screen.installations();
+    let picked = form.installation();
+    let id = picked.map(|one| &one.id);
+    let chosen = installations.iter().position(|row| Some(&row.id) == id);
+    let text = match picked {
+        Some(one) => &one.name,
+        None if installations.is_empty() => messages::NO_INSTALLATIONS,
+        None => messages::PICK_AN_INSTALLATION,
+    };
+    view.set_can_pick_installation(!installations.is_empty());
+    view.set_installation_text(text.into());
+    view.set_installation_chosen(place(chosen));
+    let rows = installations.into_iter().map(Choice::from);
+    if let Some(rows) = changed(&view.get_installations(), rows) {
+        view.set_installations(rows);
+    }
+    view.set_installation_problem(form.installation_problem().into());
+}
+
 fn show_memory(view: &ServersView<'_>, memory: MemoryPicker) {
     view.set_memory_text(memory.choices[memory.chosen].text.clone().into());
     view.set_memory_chosen(place(Some(memory.chosen)));
@@ -535,6 +660,16 @@ fn show_memory(view: &ServersView<'_>, memory: MemoryPicker) {
     let rows = memory.choices.into_iter().map(Choice::from);
     if let Some(rows) = changed(&view.get_memories(), rows) {
         view.set_memories(rows);
+    }
+}
+
+impl From<Optional> for OptionalFile {
+    fn from(file: Optional) -> Self {
+        Self {
+            path: file.path.into(),
+            text: file.text.into(),
+            on: file.on,
+        }
     }
 }
 
@@ -548,6 +683,7 @@ impl From<Row> for ServerRow {
             can_start: row.can_start,
             can_stop: row.can_stop,
             can_join: row.can_join,
+            has_loader: row.has_loader,
             usable: row.usable,
         }
     }
@@ -586,6 +722,7 @@ struct Desk {
     paths: DataPaths,
     messages: UnboundedSender<Message>,
     stop: CancellationToken,
+    installations: Arc<InstallationStore>,
 }
 
 impl Desk {
@@ -593,6 +730,7 @@ impl Desk {
         &self,
         change: &Change,
         client: impl Future<Output = Result<Client, Error>>,
+        modrinth: impl Future<Output = Result<Arc<Modrinth>, Error>>,
     ) -> Result<Done, Error> {
         let Self { store, paths, .. } = self;
         match change {
@@ -602,13 +740,29 @@ impl Desk {
                     let _ = self.messages.send(Message::Servers(event));
                 };
                 let (new, handle) = (wanted.server.clone(), Handle::current());
-                let snapshots = wanted.with_snapshots;
-                let job = server::create(new, snapshots, store, paths, &client.await?, &handle);
-                let made = follow_until(job, &self.stop, show).await?;
-                if wanted.accepts_eula {
-                    server::accept_eula(store, &made.id).await?;
-                }
-                return Ok(Done::Made(made.id));
+                let source = match &wanted.origin {
+                    Origin::Nothing => {
+                        let snapshots = wanted.with_snapshots;
+                        let job =
+                            server::create(new, snapshots, store, paths, &client.await?, &handle);
+                        let made = follow_until(job, &self.stop, show).await?;
+                        return self.finish(wanted, made, Notes::default()).await;
+                    }
+                    Origin::Installation(id) => {
+                        // One that was deleted in the meantime would have no mods to copy.
+                        let from = self.installations.get(id).await?;
+                        Source::Installation {
+                            game_folder: self.installations.game_folder(&from.id),
+                            modrinth: modrinth.await?,
+                        }
+                    }
+                    Origin::Pack(pack, choices) => {
+                        Source::Pack(ServerPack::clone(pack), choices.clone())
+                    }
+                };
+                let job = server::create_from(new, source, store, paths, &client.await?, &handle);
+                let Made { server, notes } = follow_until(job, &self.stop, show).await?;
+                return self.finish(wanted, server, notes).await;
             }
             Change::AcceptEula(id) => server::accept_eula(store, id).await?,
             Change::Delete(id) => store.delete(id).await?,
@@ -634,6 +788,13 @@ impl Desk {
             }
         }
         Ok(Done::Changed)
+    }
+
+    async fn finish(&self, wanted: &Asked, made: Server, notes: Notes) -> Result<Done, Error> {
+        if wanted.accepts_eula {
+            server::accept_eula(&self.store, &made.id).await?;
+        }
+        Ok(Done::Made(made.id, notes))
     }
 }
 

@@ -53,6 +53,7 @@ fn new(name: &str, operator: Option<&str>) -> Result<Server, Error> {
     Server::new(NewServer {
         name: name.to_owned(),
         minecraft: "1.21.1".to_owned(),
+        loader: None,
         memory_mb: None,
         port: 25570,
         operator: operator.map(str::to_owned),
@@ -92,7 +93,7 @@ async fn a_save_keeps_every_key_it_doesnt_know() {
     };
     let after = folder.store.update("1a2b3c4d", change).await.unwrap();
     assert_eq!(folder.store.get("1a2b3c4d").await.unwrap(), after);
-    assert_eq!(after.memory(), 2048);
+    assert_eq!(after.memory(), 4096);
     let mut expected: toml::Table = written.parse().unwrap();
     expected.insert("name".to_owned(), "Friends".into());
     expected.remove("memory_mb");

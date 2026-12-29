@@ -1,6 +1,8 @@
 //! The Servers page. Where a test starts a server or a game, a script stands for Java, and nothing of
 //! Mojang's is there.
 
+mod loaders;
+
 use super::ui::ServerRow;
 use super::*;
 use crate::screens::servers::tests::write;
@@ -307,21 +309,27 @@ fn the_smallest_window_holds_the_servers() {
         let control = desk.control(label);
         control.absolute_position().y + control.size().height
     };
+    let scroll = |desk: &Desk| {
+        let window = desk.screen.windows.borrow().last().cloned().unwrap();
+        window.dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(480.0, 300.0),
+            delta_x: 0.0,
+            delta_y: -2000.0,
+        });
+    };
+    // Both forms are longer than the window: this one ends in Create, and the settings in Save.
+    assert!(!desk.has("Create"));
+    scroll(&desk);
+    desk.screen.picture("servers-small-form-end");
     assert!(bottom(&desk, "Create") <= 600.0);
 
-    // The settings are longer than the window, and end in Save.
     desk.do_click("Cancel");
     desk.tell(servers::Event::Show(ids[0].clone()));
     desk.do_click("Server settings");
     desk.wait_until(|app| app.servers.borrow().settings().is_some());
     desk.screen.picture("servers-small-settings");
     assert!(!desk.has("Save"));
-    let window = desk.screen.windows.borrow().last().cloned().unwrap();
-    window.dispatch_event(WindowEvent::PointerScrolled {
-        position: LogicalPosition::new(480.0, 300.0),
-        delta_x: 0.0,
-        delta_y: -2000.0,
-    });
+    scroll(&desk);
     desk.screen.picture("servers-small-settings-end");
     assert!(bottom(&desk, "Save") <= 600.0);
 }

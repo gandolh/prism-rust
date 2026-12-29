@@ -32,8 +32,11 @@ use crate::task::{JobContext, JobHandle, Stage, spawn_job};
 
 const INDEX: &str = "modrinth.index.json";
 const LONGEST_INDEX: u64 = 64 * 1024 * 1024;
-/// The files that come inside the pack. What the second holds goes on top of the first.
+/// The files that come inside the pack, for a player's game. What the second holds goes on top of the
+/// first.
 const OVERRIDES: [&str; 2] = ["overrides/", "client-overrides/"];
+/// The same for a server.
+const SERVER_OVERRIDES: [&str; 2] = ["overrides/", "server-overrides/"];
 /// All of them together, unpacked. A small file can say it holds far more.
 const MOST_COPIED: u64 = 8 * 1024 * 1024 * 1024;
 /// Where the packs on Modrinth may have their files.
@@ -147,18 +150,26 @@ struct IndexFile {
 #[derive(Deserialize)]
 struct Sides {
     client: Option<String>,
+    server: Option<String>,
 }
 
 /// A file or a folder the pack holds, for the game folder.
-struct Override {
+pub(crate) struct Override {
     /// Its place in the archive.
     entry: usize,
-    /// Its place in [`OVERRIDES`].
+    /// Its place in [`OVERRIDES`], or in [`SERVER_OVERRIDES`].
     layer: usize,
-    path: String,
+    pub(crate) path: String,
     is_folder: bool,
     /// Unpacked, as the archive says.
     size: u64,
+}
+
+impl Override {
+    /// In the folder of this side alone.
+    pub(crate) fn is_for_one_side(&self) -> bool {
+        self.layer == 1
+    }
 }
 
 fn refused(words: impl Into<String>) -> Error {
@@ -195,7 +206,7 @@ fn stays_inside(path: &str) -> bool {
     !path.contains(['\\', ':']) && !path.contains(char::is_control) && path.split('/').all(is_name)
 }
 
-fn place_in(folder: &Path, path: &str) -> Result<PathBuf, Error> {
+pub(crate) fn place_in(folder: &Path, path: &str) -> Result<PathBuf, Error> {
     let place = folder.join(path);
     let is_inside = stays_inside(path) && place.starts_with(folder);
     is_inside.then_some(place).ok_or_else(|| outside(path))
@@ -216,6 +227,11 @@ fn not_a_pack(file: &Path, err: ZipError) -> Error {
 /// Reads an `.mrpack` file and checks all it says: the format, the loader, and where each file would go.
 /// Blocks.
 pub fn read_index(file: &Path) -> Result<PackIndex, Error> {
+    read_index_for(file, Side::Client)
+}
+
+/// The same with the files for this side, and what is optional there.
+pub(crate) fn read_index_for(file: &Path, side: Side) -> Result<PackIndex, Error> {
     let mut archive = open_archive(file)?;
     let mut text = Vec::new();
     let entry = archive
@@ -225,12 +241,12 @@ pub fn read_index(file: &Path) -> Result<PackIndex, Error> {
     read.map_err(|err| not_a_pack(file, ZipError::Io(err)))?;
     let index: Index =
         serde_json::from_slice(&text).map_err(|err| unreadable().with_source(err))?;
-    let index = checked(index)?;
-    overrides(&mut archive, file)?;
+    let index = checked(index, side)?;
+    overrides(&mut archive, file, side)?;
     Ok(index)
 }
 
-fn checked(index: Index) -> Result<PackIndex, Error> {
+fn checked(index: Index, side: Side) -> Result<PackIndex, Error> {
     let name = index.name.split_whitespace().collect::<Vec<_>>().join(" ");
     if index.format_version != 1 || index.game != "minecraft" || name.is_empty() {
         return Err(unreadable());
@@ -268,8 +284,11 @@ fn checked(index: Index) -> Result<PackIndex, Error> {
         if !stays_inside(&file.path) {
             return Err(outside(&file.path));
         }
-        let client = file.sides.and_then(|sides| sides.client);
-        if client.as_deref() == Some("unsupported") {
+        let own = file.sides.and_then(|sides| match side {
+            Side::Client => sides.client,
+            Side::Server => sides.server,
+        });
+        if own.as_deref() == Some("unsupported") {
             continue;
         }
         let sha512 = Hash::from_hex(&file.hashes.sha512);
@@ -282,7 +301,7 @@ fn checked(index: Index) -> Result<PackIndex, Error> {
             urls: urls.ok_or_else(unreadable)?,
             size: file.file_size,
             sha512: sha512.ok_or_else(unreadable)?,
-            optional: client.as_deref() == Some("optional"),
+            optional: own.as_deref() == Some("optional"),
         });
     }
     Ok(PackIndex {
@@ -299,8 +318,16 @@ fn on_the_web(url: &str) -> Option<Url> {
     is_there.then_some(url)
 }
 
-/// What the pack holds for the game folder. Links are left out.
-fn overrides(archive: &mut ZipArchive<File>, file: &Path) -> Result<Vec<Override>, Error> {
+/// What the pack holds for the game folder of this side. Links are left out.
+fn overrides(
+    archive: &mut ZipArchive<File>,
+    file: &Path,
+    side: Side,
+) -> Result<Vec<Override>, Error> {
+    let layers = match side {
+        Side::Client => OVERRIDES,
+        Side::Server => SERVER_OVERRIDES,
+    };
     let mut found = Vec::new();
     let mut size: u64 = 0;
     for place in 0..archive.len() {
@@ -313,9 +340,7 @@ fn overrides(archive: &mut ZipArchive<File>, file: &Path) -> Result<Vec<Override
             .into_owned();
         // One that was packed with the other slash is meant for the game folder too.
         let slashed = name.replace('\\', "/");
-        let layer = OVERRIDES
-            .iter()
-            .position(|layer| slashed.starts_with(layer));
+        let layer = layers.iter().position(|layer| slashed.starts_with(layer));
         let Some(layer) = layer.filter(|_| !entry.is_symlink()) else {
             continue;
         };
@@ -323,7 +348,7 @@ fn overrides(archive: &mut ZipArchive<File>, file: &Path) -> Result<Vec<Override
         if !stays_inside(whole) || entry.enclosed_name().is_none() {
             return Err(outside(&name));
         }
-        let Some(path) = whole.get(OVERRIDES[layer].len()..) else {
+        let Some(path) = whole.get(layers[layer].len()..) else {
             // The folder of the overrides itself.
             continue;
         };
@@ -365,7 +390,10 @@ pub fn plan(
     })
 }
 
-fn playable<'a>(manifest: &'a VersionManifest, game: &str) -> Result<&'a ManifestEntry, Error> {
+pub(crate) fn playable<'a>(
+    manifest: &'a VersionManifest,
+    game: &str,
+) -> Result<&'a ManifestEntry, Error> {
     let entry = manifest.versions.iter().find(|entry| entry.id == game);
     let entry = entry.filter(|entry| entry.support() == VersionSupport::Playable);
     entry.ok_or_else(|| {
@@ -449,7 +477,7 @@ impl PackPlan {
         )
     }
 
-    fn wanted(&self, choices: &Choices) -> Result<Vec<PackFile>, Error> {
+    pub(crate) fn wanted(&self, choices: &Choices) -> Result<Vec<PackFile>, Error> {
         let mut wanted = self.files.clone();
         for path in &choices.optional {
             let file = self.optional.iter().find(|file| file.path == *path);
@@ -468,7 +496,7 @@ impl PackPlan {
     }
 
     /// The engine names the address of the file that arrived damaged. The player knows the pack.
-    fn name_the_damaged(&self, err: Error) -> Error {
+    pub(crate) fn name_the_damaged(&self, err: Error) -> Error {
         let text = err.to_string();
         let is_its = |file: &&PackFile| {
             let mut urls = file.urls.iter();
@@ -672,7 +700,7 @@ impl PackInstaller {
         downloaded.map_err(|err| plan.name_the_damaged(err))?;
 
         let (file, folder, ctx) = (pack.file.clone(), game.clone(), job_ctx.clone());
-        blocking(move || copy_overrides(&file, &folder, &ctx)).await?;
+        blocking(move || copy_overrides(&file, &folder, Side::Client, |_| true, &ctx)).await?;
 
         let name = self.free_name(&plan.name).await?;
         let staged = InstallationStore::new(&DataPaths {
@@ -722,23 +750,31 @@ impl PackInstaller {
 
 /// Whether the game only reads the file. In the files cache it can be the same file as another
 /// installation's, so nothing that the game writes to goes there.
-fn is_never_changed(path: &str) -> bool {
+pub(crate) fn is_never_changed(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
     [".jar", ".jar.disabled", ".zip"]
         .iter()
         .any(|ending| path.ends_with(ending))
 }
 
-/// Unpacks what the pack holds into the game folder, on top of what was downloaded. Every path and size
-/// is checked again here: the file may have changed since it was read.
-fn copy_overrides(file: &Path, game: &Path, job_ctx: &JobContext) -> Result<(), Error> {
+/// Unpacks what the pack holds for this side into the game folder, on top of what was downloaded, and
+/// says what that was: all that `wants` says yes to. Every path and size is checked again here: the file
+/// may have changed since it was read.
+pub(crate) fn copy_overrides(
+    file: &Path,
+    game: &Path,
+    side: Side,
+    wants: impl Fn(&str) -> bool,
+    job_ctx: &JobContext,
+) -> Result<Vec<Override>, Error> {
     fs::create_dir_all(game).map_err(|err| Error::io(game, err))?;
     let mut archive = open_archive(file)?;
-    let all = overrides(&mut archive, file)?;
+    let mut all = overrides(&mut archive, file, side)?;
+    all.retain(|one| wants(&one.path));
     let size = all.iter().map(|one| one.size).sum();
     job_ctx.start_stage(Stage::Preparing, all.len() as u64, size);
     let mut buffer = vec![0; 256 * 1024];
-    for one in all {
+    for one in &all {
         let place = place_in(game, &one.path)?;
         let fail = |err| Error::io(&place, err);
         if one.is_folder {
@@ -783,7 +819,7 @@ fn copy_overrides(file: &Path, game: &Path, job_ctx: &JobContext) -> Result<(), 
             .progress
             .send_modify(|progress| progress.files_done += 1);
     }
-    Ok(())
+    Ok(all)
 }
 
 /// The unfinished installations an earlier start left when it was cut off. Reads names only, so it is
