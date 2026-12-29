@@ -16,6 +16,7 @@ tracing.workspace = true
 [dev-dependencies]
 prism-rust-core = { workspace = true, features = ["fake-services"] }
 tempfile.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

@@ -14,6 +14,7 @@ dev-offline = []
 image.workspace = true
 open.workspace = true
 prism-rust-core.workspace = true
+rfd.workspace = true
 slint.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tokio-util.workspace = true
@@ -22,6 +23,7 @@ tracing-subscriber.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 fontique.workspace = true
+zbus.workspace = true
 
 [build-dependencies]
 embed-resource.workspace = true
@@ -34,6 +36,11 @@ serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 wiremock.workspace = true
+zip.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# Both ends of a connection in one test.
+zbus = { workspace = true, features = ["p2p"] }
 
 [lints]
 workspace = true

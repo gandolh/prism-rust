@@ -16,6 +16,7 @@ pub mod loader;
 pub mod lock;
 pub mod logs;
 pub mod meta;
+pub mod mods;
 pub mod net;
 pub mod paths;
 pub mod platform;

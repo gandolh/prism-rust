@@ -18,7 +18,10 @@ use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
+use crate::picker::{Answer, Picked};
 use crate::screens::installations::tests::write as write_installations;
+
+mod mods_page;
 
 const DEV: bool = cfg!(feature = "dev-offline");
 const VERSIONS: &str = include_str!("../../../core/tests/fixtures/version_manifest_v2.json");
@@ -100,6 +103,14 @@ impl Picture {
     }
 }
 
+struct Stub(Rc<RefCell<Picked>>);
+
+impl ModPicker for Stub {
+    fn ask(&self, _window: &slint::Window) -> Answer {
+        Box::pin(std::future::ready(self.0.borrow().clone()))
+    }
+}
+
 /// The app with a data folder of its own and a server that knows only the version list.
 struct Desk {
     app: Rc<App>,
@@ -107,6 +118,8 @@ struct Desk {
     messages: UnboundedReceiver<Message>,
     server: MockServer,
     runtime: Runtime,
+    /// What the file dialog answers. No dialog opens.
+    answer: Rc<RefCell<Picked>>,
     /// Deleted with the test.
     _folder: tempfile::TempDir,
 }
@@ -145,11 +158,13 @@ impl Desk {
         paths.ensure().unwrap();
         let settings = Settings::load(&paths).unwrap().settings;
         let (sender, messages) = unbounded_channel();
+        let answer = Rc::new(RefCell::new(Picked::Nothing));
         let setup = Setup {
             endpoints: Endpoints::mock(&server.uri()).unwrap(),
             paths,
             settings,
             autoplay: None,
+            picker: Box::new(Stub(answer.clone())),
         };
         Self {
             app: App::new(setup, runtime.handle().clone(), sender),
@@ -157,6 +172,7 @@ impl Desk {
             messages,
             server,
             runtime,
+            answer,
             _folder: folder,
         }
     }

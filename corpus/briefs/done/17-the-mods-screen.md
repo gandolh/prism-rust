@@ -126,3 +126,72 @@ GPL-3.0-compatible and named in the outcome.
 
 In a dev build on the Windows PC: open Mods for a Fabric installation, add a jar with the file picker (and by dropping
 it, if drops were built), switch it off and on, remove it, and say how the screen felt.
+
+## Outcome (2026-12-29)
+
+**The Mods screen lists the jars of the installation picked on Play, and switches, adds and removes them.** The dev CLI has the
+same as `mods list|enable|disable|remove|add`. Nobody has used the screen in a real window yet, and the system's file dialog
+hasn't been opened: the pages were drawn into memory and looked at there, at 1280 x 720 and 960 x 600, in both builds.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` passes, and the brief's tests | yes, 531 tests. New: 20 in `mods/tests.rs`, one whole start with a script in Java's place, one of the dev CLI's commands, 9 of the screen, 7 of the window, one of the sentences and one of the desktop portal |
+| `live_real_mod_jars` | yes: loader, id, name and version of five jars, with the differences below |
+| A Fabric 1.21.1 installation with Fabric API, twice | yes, the lines are below. The games ran on a virtual X display (Xvfb) that no screen shows, drawn by the CPU and with the sound off, not in a WSLg window |
+| The corpus lint passes | yes |
+| Windows | core's 269 tests pass there and both programs build. The app was not started |
+
+The lines in each `logs/latest.log`:
+
+```text
+after mods add
+[23:56:46] [main/INFO]: Loading 54 mods:
+	- fabric-api 0.116.19+1.21.1
+[23:57:20] [Render thread/INFO]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
+
+after mods disable
+[00:01:06] [main/INFO]: Loading 4 mods:
+[00:01:39] [Render thread/INFO]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
+```
+
+The second log doesn't have the word `fabric-api` in it. Both games were still running when they were stopped, with no crash
+report.
+
+Modrinth's words against the jars' own (Fabric API's are the same):
+
+| Jar | The jar says | Modrinth says | Why |
+|---|---|---|---|
+| QSL for 1.20.1, Quilt only | Quilted Fabric API | Quilted Fabric API (QFAPI) / Quilt Standard Libraries (QSL) | the project's title is longer than the mod's name |
+| JEI for Forge 1.20.1 and for NeoForge 1.21.1 | Just Enough Items | Just Enough Items (JEI) | the same |
+| FoamFix 0.10.15 for 1.12.2 | unknown version | 0.10.15 | its `mcmod.info` has `@VERSION@`, which the build never filled in. The rule for `${version}` covers it now |
+
+**What later briefs call** (`prism_rust_core::mods`):
+
+```rust
+accepted_loaders(&Installation) -> Vec<&'static str>     // Modrinth's words: a Quilt installation takes fabric too
+ModInfo { file_name, mod_id, name, version, made_for, fit: Fit::{Yes, No, CantTell}, enabled }
+ModInfo::read(path, &accepted) -> Result<ModInfo, Error>          doubles(&[ModInfo]) -> Vec<String>
+ModStore::new(Arc<InstallationStore>)                             // one for the whole program: it is the turn and the cache
+    .folder(&installation) -> PathBuf
+    .list(&installation) -> Result<Vec<ModInfo>, Error>           // async, like the rest
+    .set_enabled(&installation, file, bool) -> Result<String, Error>        // the file's new name
+    .remove(&installation, file) -> Result<(), Error>
+    .add_file(&installation, source, Allow { replace, misfit }) -> Result<Added, Error>
+Added::{Done(file), Ask(Question)}                                Question::{Misfit { .. }, Replace { .. }}.sentence()
+```
+
+A downloaded jar goes in through `add_file`, whatever it was called in the temp folder. Every change is refused with
+`ErrorKind::GameRunning` while the installation's game runs.
+
+Private until a brief needs them: `jar_version` in `jar_meta.rs` reads a jar's manifest, the memory of files by name, size and
+modification time is in `folder.rs`, and `ModStore` knows only the folders of installations, not a server's.
+
+**Different from the brief:**
+
+- **Dropping files on the window is left out.** The brief leaves it open.
+- `add_file` takes two answers, not one: a jar can be for another loader and be there already.
+- The question's sentences live in core, because the dev CLI prints them too.
+- "Show in folder" opens the mods folder without the file selected. The crate that opens folders can't select one.
+- `zbus` is a new line in the app's Linux dependencies, and was in the tree already. `rfd` answers the same for a dialog that was
+  closed and for one that never opened, so the app asks the desktop first.
+- Mods in a folder of `mods/`, and mods that are a `.zip`, aren't listed. Old Forge loads both.

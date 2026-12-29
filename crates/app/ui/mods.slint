@@ -1,0 +1,330 @@
+import { ListView } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Picker, TextButton, Toggle, Trouble } from "controls.slint";
+
+export struct ModRow {
+    // A row with a warning is that alone.
+    warning: string,
+    file: string,
+    name: string,
+    version: string,
+    fit: string,
+    // It is made for another loader.
+    misfit: bool,
+    on: bool,
+}
+
+// What the Mods screen shows. The state behind it is Rust's: a callback only says what was asked.
+export global ModsView {
+    // The installation and what it plays.
+    in property <string> heading;
+    in property <string> no-loader;
+    in property <[ModRow]> rows;
+    // Where the rows would be, when there are none.
+    in property <string> in-their-place;
+    in property <bool> has-installation;
+    in property <bool> can-change;
+    in property <bool> can-add;
+    in property <string> problem;
+    in property <string> details;
+    in property <bool> asks;
+    in property <string> question;
+    in property <string> yes;
+    in property <string> no;
+    in property <bool> deletes;
+
+    callback opened();
+    callback refresh();
+    callback add();
+    callback open-folder();
+    callback switch(string, bool);
+    callback ask-remove(string);
+    callback answer(bool);
+}
+
+component Row inherits Rectangle {
+    in property <ModRow> entry;
+    // Whether the menu opens under its button.
+    in property <bool> down;
+
+    border-radius: 8px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+    accessible-role: list-item;
+    accessible-label: root.entry.name;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        spacing: 14px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.entry.name;
+                font-size: 16px;
+                color: root.entry.on ? Look.text : Look.quiet;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+
+                if root.entry.version != "": Text {
+                    text: root.entry.version;
+                    font-size: 13px;
+                    color: Look.quiet;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.entry.fit;
+                    font-size: 13px;
+                    color: root.entry.misfit && root.entry.on ? Look.warning : Look.quiet;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Toggle {
+                // As wide for "On" as for "Off".
+                width: 70px;
+                text: root.entry.on ? "On" : "Off";
+                accessible-label: root.entry.name;
+                on: root.entry.on;
+                enabled: ModsView.can-change;
+                toggled(on) => {
+                    ModsView.switch(root.entry.file, on);
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Picker {
+                // As wide as its longest row needs.
+                width: 132px;
+                label: "More for " + root.entry.name;
+                text: "More";
+                down: root.down;
+                choices: [
+                    { id: "remove", text: "Remove" },
+                    { id: "show", text: "Show in folder" },
+                ];
+                enabled: ModsView.can-change;
+                picked(id) => {
+                    if id == "remove" {
+                        ModsView.ask-remove(root.entry.file);
+                    } else {
+                        ModsView.open-folder();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component List inherits VerticalLayout {
+    padding: 32px;
+    spacing: 18px;
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        // As wide as the rows, which leave room for the scroll bar.
+        padding-right: 12px;
+        spacing: 16px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+
+            Text {
+                text: "Mods";
+                font-size: 28px;
+                color: Look.text;
+            }
+
+            if ModsView.heading != "": Text {
+                text: ModsView.heading;
+                font-size: 15px;
+                color: Look.quiet;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                TextButton {
+                    text: "Refresh";
+                    enabled: ModsView.has-installation;
+                    clicked => {
+                        ModsView.refresh();
+                    }
+                }
+
+                TextButton {
+                    text: "Open mods folder";
+                    enabled: ModsView.has-installation;
+                    clicked => {
+                        ModsView.open-folder();
+                    }
+                }
+
+                TextButton {
+                    text: "Add from file";
+                    primary: true;
+                    enabled: ModsView.can-add;
+                    clicked => {
+                        ModsView.add();
+                    }
+                }
+            }
+        }
+    }
+
+    if ModsView.no-loader != "": Text {
+        vertical-stretch: 0;
+        text: ModsView.no-loader;
+        font-size: 14px;
+        color: Look.warning;
+        wrap: word-wrap;
+    }
+
+    if ModsView.problem != "": Trouble {
+        vertical-stretch: 0;
+        words: ModsView.problem;
+        details: ModsView.details;
+    }
+
+    if ModsView.in-their-place != "": Text {
+        text: ModsView.in-their-place;
+        font-size: 15px;
+        color: Look.quiet;
+    }
+
+    list := ListView {
+        vertical-stretch: 1;
+
+        for entry in ModsView.rows: item := Rectangle {
+            height: entry.warning != "" ? words.preferred-height + 10px : 80px;
+
+            words := VerticalLayout {
+                x: 0;
+                y: 0;
+                width: parent.width - 12px;
+                height: self.preferred-height;
+                padding: 14px;
+                padding-left: 18px;
+                padding-right: 18px;
+                visible: entry.warning != "";
+
+                Text {
+                    text: entry.warning;
+                    font-size: 14px;
+                    color: Look.warning;
+                    wrap: word-wrap;
+                }
+            }
+
+            if entry.warning == "": Row {
+                x: 0;
+                y: 0;
+                width: parent.width - 12px;
+                height: 70px;
+                entry: entry;
+                down: item.absolute-position.y + 160px < list.absolute-position.y + list.height;
+            }
+        }
+    }
+}
+
+// Over the page until it is answered. No has the keyboard, and Escape is No.
+component Question inherits Rectangle {
+    background: Look.back.with-alpha(0.75);
+
+    init => {
+        no.focus();
+    }
+
+    TouchArea { }
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                ModsView.answer(false);
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            width: min(460px, root.width - 48px);
+            height: content.preferred-height;
+            border-radius: 10px;
+            background: Look.card;
+            border-width: 1px;
+            border-color: Look.quiet;
+
+            content := VerticalLayout {
+                padding: 20px;
+                spacing: 18px;
+
+                Text {
+                    text: ModsView.question;
+                    font-size: 15px;
+                    color: Look.text;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+
+                    TextButton {
+                        text: ModsView.yes;
+                        primary: !ModsView.deletes;
+                        danger: ModsView.deletes;
+                        clicked => {
+                            ModsView.answer(true);
+                        }
+                    }
+
+                    no := TextButton {
+                        text: ModsView.no;
+                        clicked => {
+                            ModsView.answer(false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ModsPage {
+    init => {
+        ModsView.opened();
+    }
+
+    List {
+        width: 100%;
+        height: 100%;
+    }
+
+    if ModsView.asks: Question {
+        width: 100%;
+        height: 100%;
+    }
+}

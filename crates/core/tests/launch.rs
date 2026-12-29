@@ -141,6 +141,7 @@ mod whole_start {
         LaunchProfile, PlayRequest, Source, is_running, play, play_with_accounts,
     };
     use prism_rust_core::loader::LoaderKind;
+    use prism_rust_core::mods::{Allow, ModStore};
     use prism_rust_core::net::client::{Client, ClientOptions};
     use prism_rust_core::net::download::Hash;
     use prism_rust_core::paths::DataPaths;
@@ -394,6 +395,67 @@ echo "<log4j:Event level=\"INFO\" thread=\"main\"><log4j:Message><![CDATA[UUID o
         );
         store.delete(&made.id).await.unwrap();
         assert!(!store.folder(&made.id).exists());
+    }
+
+    /// The game finds the mods in its folder, and until it has ended they stay as they are.
+    #[tokio::test]
+    async fn mods_are_the_games_while_it_runs() {
+        const JAVA: &str = r#"#!/bin/sh
+ls mods > mods.txt
+tries=0
+while [ ! -e stop ] && [ $tries -lt 1200 ]; do sleep 0.05; tries=$((tries + 1)); done
+"#;
+        let natives_jar = jar_with("liblwjgl.so").unwrap();
+        let server = mojang(&natives_jar, JAVA).await;
+        let installed = Installed::new(&server);
+        let made = installed.store.create("Mods", "26.9", None).await.unwrap();
+        let store = Arc::new(InstallationStore::new(&installed.paths));
+        let mods = ModStore::new(store);
+        let yes = Allow {
+            replace: true,
+            misfit: true,
+        };
+        for name in ["lamps.jar", "wires.jar"] {
+            let source = installed.folder.path().join(name);
+            fs::write(&source, jar_with("a.class").unwrap()).unwrap();
+            mods.add_file(&made, &source, yes).await.unwrap();
+        }
+        let off = mods.set_enabled(&made, "wires.jar", false).await.unwrap();
+
+        let steve = LaunchProfile::Offline {
+            name: "Steve".to_owned(),
+        };
+        let settings = Settings::default();
+        let request =
+            PlayRequest::from_installation(made.clone(), &installed.store, &settings, steve);
+        let job = play(
+            request,
+            &installed.paths,
+            &installed.client,
+            &Handle::current(),
+        );
+        let game = job.wait().await.unwrap();
+        let game_dir = installed.store.game_folder(&made.id);
+        let source = installed.folder.path().join("wires.jar");
+        for refused in [
+            mods.set_enabled(&made, "lamps.jar", false).await.err(),
+            mods.set_enabled(&made, &off, true).await.err(),
+            mods.remove(&made, "lamps.jar").await.err(),
+            mods.add_file(&made, &source, yes).await.err(),
+        ] {
+            assert_eq!(refused.unwrap().kind(), ErrorKind::GameRunning);
+        }
+        let listed = mods.list(&made).await.unwrap();
+        let files: Vec<_> = listed.iter().map(|one| &*one.file_name).collect();
+        assert_eq!(files, ["lamps.jar", "wires.jar.disabled"]);
+
+        fs::write(game_dir.join("stop"), "").unwrap();
+        assert_eq!(game.wait().await.reason, Reason::Normal);
+        assert_eq!(
+            read(game_dir.join("mods.txt")),
+            "lamps.jar\nwires.jar.disabled\n"
+        );
+        mods.remove(&made, "lamps.jar").await.unwrap();
     }
 
     /// A folder with installations and nothing downloaded, and what a start of one needs.

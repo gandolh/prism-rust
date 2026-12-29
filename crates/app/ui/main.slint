@@ -1,12 +1,13 @@
 import { Look, Paint } from "look.slint";
 import { Choice, TextButton } from "controls.slint";
 import { InstallationRow, InstallationsPage, InstallationsView } from "installations.slint";
+import { ModRow, ModsPage, ModsView } from "mods.slint";
 import { AboutView, Paragraph, PlainPage } from "pages.slint";
 import { PlayPage, PlayView } from "play.slint";
 import { SettingsPage, SettingsView } from "settings.slint";
 import { Sidebar } from "sidebar.slint";
 
-export { AboutView, Choice, InstallationRow, InstallationsView, Paint, Paragraph, PlayView, SettingsView }
+export { AboutView, Choice, InstallationRow, InstallationsView, ModRow, ModsView, Paint, Paragraph, PlayView, SettingsView }
 
 export component MainWindow inherits Window {
     in property <string> name;
@@ -47,7 +48,12 @@ export component MainWindow inherits Window {
                 height: 100%;
             }
 
-            if root.page > 1 && root.page < root.pages.length - 1: PlainPage {
+            if root.page == 2: ModsPage {
+                width: 100%;
+                height: 100%;
+            }
+
+            if root.page > 2 && root.page < root.pages.length - 1: PlainPage {
                 width: 100%;
                 title: root.pages[root.page];
                 note: root.notes[root.page];

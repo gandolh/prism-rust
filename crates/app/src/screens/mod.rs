@@ -12,7 +12,7 @@ pub mod settings;
 pub const PAGES: [(&str, &str); 6] = [
     ("Play", ""),
     ("Installations", ""),
-    ("Mods", mods::NOTE),
+    ("Mods", ""),
     ("Servers", servers::NOTE),
     ("Accounts", accounts::NOTE),
     ("Settings", ""),
@@ -20,6 +20,7 @@ pub const PAGES: [(&str, &str); 6] = [
 /// Their places in it.
 pub const PLAY: i32 = 0;
 pub const INSTALLATIONS: i32 = 1;
+pub const MODS: i32 = 2;
 
 /// A row of a picker.
 #[derive(Debug, Clone, PartialEq, Eq)]

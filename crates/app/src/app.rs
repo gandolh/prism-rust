@@ -18,6 +18,7 @@ use prism_rust_core::installation::{Entry, Installation, InstallationStore};
 use prism_rust_core::launch::{LaunchProfile, PlayRequest, RunningGame, play};
 use prism_rust_core::loader::{self, LoaderKind};
 use prism_rust_core::meta::manifest::VersionManifest;
+use prism_rust_core::mods::ModStore;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::paths::DataPaths;
 use prism_rust_core::settings::Settings;
@@ -34,11 +35,15 @@ use tokio_util::sync::CancellationToken;
 use crate::job::follow;
 use crate::messages::{self, Failure};
 use crate::panics::newest_log;
+use crate::picker::ModPicker;
 use crate::screens::about::PARAGRAPHS;
 use crate::screens::installations::{self, InstallationsScreen, Row, Versions};
+use crate::screens::mods::{self, ModsScreen};
 use crate::screens::play::{Effect, Event, PlayScreen};
 use crate::screens::settings::{self, SettingsScreen};
 use crate::screens::{self, PAGES, about};
+
+mod mods_page;
 
 /// What Slint makes of `ui/main.slint`. That code holds what our lints refuse.
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::todo)]
@@ -46,8 +51,8 @@ mod ui {
     slint::include_modules!();
 }
 use ui::{
-    AboutView, Choice, InstallationRow, InstallationsView, MainWindow, NoticeWindow, Paint,
-    Paragraph, PlayView, SettingsView,
+    AboutView, Choice, InstallationRow, InstallationsView, MainWindow, ModsView, NoticeWindow,
+    Paint, Paragraph, PlayView, SettingsView,
 };
 
 const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
@@ -56,6 +61,7 @@ const HERO: &[u8] = include_bytes!("../assets/hero.jpg");
 pub enum Message {
     Play(Event),
     Installations(installations::Event),
+    Mods(mods::Event),
     Settings(settings::Event),
     /// Play this installation, asked on another page than Play.
     PlayThis(String),
@@ -80,6 +86,7 @@ pub struct Setup {
     pub endpoints: Endpoints,
     pub settings: Settings,
     pub autoplay: Option<String>,
+    pub picker: Box<dyn ModPicker>,
 }
 
 /// Everything that outlives the window.
@@ -87,8 +94,11 @@ pub struct App {
     paths: DataPaths,
     endpoints: Endpoints,
     store: Arc<InstallationStore>,
+    mod_store: Arc<ModStore>,
+    picker: Box<dyn ModPicker>,
     screen: RefCell<PlayScreen>,
     installations: RefCell<InstallationsScreen>,
+    mods: RefCell<ModsScreen>,
     settings: RefCell<SettingsScreen>,
     settings_file: Arc<SettingsFile>,
     runtime: Handle,
@@ -198,12 +208,16 @@ impl App {
             settings.offline_name.clone(),
             setup.autoplay,
         );
+        let store = Arc::new(InstallationStore::new(&setup.paths));
         Rc::new(Self {
-            store: Arc::new(InstallationStore::new(&setup.paths)),
+            mod_store: Arc::new(ModStore::new(Arc::clone(&store))),
+            store,
+            picker: setup.picker,
             paths: setup.paths,
             endpoints: setup.endpoints,
             screen: RefCell::new(screen),
             installations: RefCell::new(InstallationsScreen::new()),
+            mods: RefCell::default(),
             settings_file: Arc::new(SettingsFile {
                 newest: Mutex::new(settings.clone()),
                 turn: Mutex::default(),
@@ -252,6 +266,7 @@ impl App {
         match message {
             Message::Play(event) => self.play_screen(event),
             Message::Installations(event) => self.installations_screen(event),
+            Message::Mods(event) => self.mods_screen(event),
             Message::Settings(event) => {
                 if self.settings.borrow_mut().handle(event) {
                     self.save_settings();
@@ -319,8 +334,9 @@ impl App {
     }
 
     fn play_screen(self: &Rc<Self>, event: Event) {
-        // One that is being deleted can't be started.
-        if event == Event::Play && self.installations.borrow().is_busy() {
+        // One that is being deleted can't be started, nor one whose mods are being changed.
+        let is_busy = || self.installations.borrow().is_busy() || self.mods.borrow().is_busy();
+        if event == Event::Play && is_busy() {
             return;
         }
         let effects = self.screen.borrow_mut().handle(event);
@@ -329,11 +345,11 @@ impl App {
         }
         self.with_window(|window| self.show_play(window));
         let starts = self.screen.borrow().is_working();
-        let mut installations = self.installations.borrow_mut();
-        if installations.set_game_starts(starts) {
-            drop(installations);
+        let is_news = self.installations.borrow_mut().set_game_starts(starts);
+        if is_news {
             self.with_window(|window| self.show_installations(window));
         }
+        self.mods_follow_play();
     }
 
     fn installations_screen(self: &Rc<Self>, event: installations::Event) {
@@ -591,6 +607,7 @@ impl App {
         self.show_play(&window);
         self.show_name(&window);
         self.show_installations(&window);
+        self.show_mods(&window);
         self.show_settings(&window);
         self.windows_opened.set(self.windows_opened.get() + 1);
         self.log_first_frame(&window);
@@ -672,6 +689,7 @@ impl App {
         let view = window.global::<InstallationsView>();
         view.on_play(move |id| to(Message::PlayThis(id.into())));
         self.connect_installations(&view);
+        self.connect_mods(&window.global::<ModsView>());
     }
 
     fn connect_installations(&self, view: &InstallationsView<'_>) {
@@ -731,7 +749,8 @@ impl App {
         view.set_version(screen.version().into());
         view.set_picker_text(screen.picker_text().into());
         view.set_can_choose(screen.can_choose());
-        view.set_can_play(screen.can_play() && !self.installations.borrow().is_busy());
+        let is_busy = self.installations.borrow().is_busy() || self.mods.borrow().is_busy();
+        view.set_can_play(screen.can_play() && !is_busy);
         view.set_can_retry(screen.can_retry());
         view.set_asks_for_first(screen.asks_for_first());
         view.set_working(screen.is_working());

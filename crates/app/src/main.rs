@@ -6,6 +6,7 @@ mod app;
 mod job;
 mod messages;
 mod panics;
+mod picker;
 mod screens;
 
 use std::env;
@@ -25,6 +26,7 @@ use tokio::sync::mpsc::unbounded_channel;
 use tracing::level_filters::LevelFilter;
 
 use app::{App, Setup, listen, show_notice};
+use picker::SystemPicker;
 
 /// How long the last file work may take once the window is closed.
 const LAST_WORK: Duration = Duration::from_secs(3);
@@ -150,6 +152,7 @@ fn main() -> ExitCode {
         endpoints,
         settings,
         autoplay: options.autoplay.clone(),
+        picker: Box::new(SystemPicker),
     };
     let ended = run(&options, setup, &runtime);
     runtime.shutdown_timeout(LAST_WORK);

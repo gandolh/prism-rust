@@ -41,7 +41,7 @@ a toolkit, and the toolkit stays swappable.
 | `auth/fake.rs`, behind the core feature `fake-services` | the sign-in services for tests, with every refusal. Core's and the dev CLI's tests turn the feature on by themselves; the app never does | 13 |
 | `auth/accounts/` (`mod.rs`, `file.rs`), `auth/secret_store.rs`; `launch/` (`account.rs`, `mask.rs`) | `AccountList`, the one way to the accounts: `accounts.toml`, the active account, the offline rule, signing in again before a launch, the player's sentences; the `SecretStore` trait with the system's keyring or memory behind it; who a launch plays as; hiding tokens in the log and the game's output (the Accounts screen is the app's, brief 35) | 14 |
 | `loader/` (`mod.rs`, `fabric_like.rs`) | what every loader brief goes through: `LoaderKind`, `support` (which ones this build installs, for a client or a server), `versions` and `default_version`, `install` and `stored_profile`, `accepted_mod_loaders`, and the player's sentences; Fabric and Quilt behind them. A new loader adds its arms there, and `resolve_version`, the launch job and the app's form need no change | 16 |
-| `mods/` (`jar_meta.rs`, `folder.rs`) | reading mod jars, enabling and disabling | 17 |
+| `mods/` (`mod.rs`, `jar_meta.rs`, `folder.rs`) | what a mod's jar says about itself (`ModInfo`, `Fit`); `ModStore` (`list`, `set_enabled`, `remove`, `add_file`), the one way to an installation's `mods/` folder, which refuses every change while its game runs; `add_file` asks (`Question`) before it writes, and later briefs install downloaded jars through it; `accepted_loaders`, `doubles` | 17 |
 | `modplatform/modrinth/` (`api.rs`, `install.rs`); `net/` (`files_cache.rs`, the `use_files_cache` hook in `download.rs`) | Modrinth search and mod installs; the files cache, so a mod file downloads once | 18 |
 | `modplatform/modrinth/mrpack.rs` | Modrinth modpacks | 19 |
 | `loader/forge/` (`installer.rs`, `processors.rs`) | installing Forge 1.17 and newer and every NeoForge (installer spec 1): version lists, the installer, the processors and their marker | 20 |
@@ -74,12 +74,14 @@ The app never decides a Minecraft rule; it calls core and shows what core report
 | File | Holds |
 |---|---|
 | `src/main.rs` | the start, in order: `--version`, the log, the data lock, panic reports, one Tokio runtime with two workers, settings, the other arguments, Slint's event loop. Also the second start on the CPU renderer |
-| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs` and `settings.rs` are state machines: an `Event` goes in, what to do comes out |
+| `src/screens/` | one file per screen, with no toolkit in it. `play.rs`, `installations.rs`, `mods.rs` and `settings.rs` are state machines: an `Event` goes in, what to do comes out |
 | `src/app.rs` | the Slint glue: the window, the workers behind each effect, the settings file, the picture's decoding, the notice window |
+| `src/app/mods_page.rs` | the glue of the Mods page |
+| `src/picker.rs` | the system's file dialog behind the `ModPicker` trait. Tests use a stand-in: a real dialog would open on the screen of whoever runs them |
 | `src/job.rs` | reads a running job: its newest progress at most 15 times a second, its warnings and log lines into the launcher's log |
 | `src/messages.rs` | the app's own sentences. The words for an error kind are core's `Error::sentence()` |
 | `src/panics.rs` | `logs/panic-<time>.txt` for each panic, and the path of the newest log |
-| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
+| `ui/*.slint` | the drawing: `look.slint` (colours), `controls.slint`, `sidebar.slint`, `play.slint`, `installations.slint`, `mods.slint`, `settings.slint`, `pages.slint` (About, and the pages to come), `main.slint` |
 | `src/app/tests.rs`, `tests/start.rs` | the window drawn into memory by Slint's CPU renderer; the program itself, with no display |
 
 - **One channel.** A click and a worker's result are both a `Message`, read by one `spawn_local` task, so the
@@ -102,6 +104,7 @@ The app never decides a Minecraft rule; it calls core and shows what core report
   `Text`, it is lost, and a screen reader, and our tests, find the label in the control's place.
 - **A page that can grow taller than the window sits in a `ScrollView`, with a layout around it.** Without the layout the
   scroll area doesn't learn the height, and nothing scrolls.
+- **Change rows in place while their number stays** (`updated` in `mods_page.rs`): the switch that has the keyboard keeps it.
 
 The Accounts screen is brief 35's.
 

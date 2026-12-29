@@ -259,3 +259,13 @@ needs no network. Fabric on 1.21.1 and Quilt on 1.20.1 reached the title screen 
 started on Windows. The Fabric and Quilt parts of [mod-loaders.md](wiki/mod-loaders.md) are checked against the live servers and
 corrected: Fabric marks a single version stable, and Quilt lists one for 26.4.1 that it doesn't have. The Forge pages and the mod
 pages still wait for their check. `loader/mod.rs` holds what later loader and mod briefs ask. Next: brief 35.
+
+## [2026-12-29] done | Brief 17: the Mods screen
+
+The sidebar's Mods page lists the jars of the installation picked on Play, with name, version and whether each fits its loader.
+It switches a mod off and on, adds one from a file, removes one after a question, and names two switched-on files that hold one
+mod. The dev CLI has `mods list|enable|disable|remove|add`. On Linux, on a virtual display, Fabric 1.21.1 loaded Fabric API
+added this way and started without it once it was switched off; the system's file dialog hasn't been opened by anybody yet.
+Dropping files on the window is left out. [mod-files.md](wiki/mod-files.md) now says what core does with each format, and no longer
+recommends Prism's record per mod: updates are found by the file's hash. core's `mods/` is where later briefs put downloaded
+jars. Next: brief 18.
