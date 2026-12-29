@@ -14,6 +14,10 @@ use super::Choice;
 use super::settings::{MemoryPicker, size_of};
 use crate::messages::{self, Failure};
 
+/// Its ads fund Forge. Forge asks launchers not to install it for the player, which this one does, so
+/// the form leads there.
+pub const FORGE_PAGE: &str = "https://files.minecraftforge.net/";
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     // From the list.
@@ -642,6 +646,14 @@ impl FormView<'_> {
         self.form
             .loader
             .map_or(messages::NO_LOADER, LoaderKind::name)
+    }
+
+    /// A line about the picked loader and the words of the link beside it, or empty.
+    pub fn loader_note(&self) -> (&'static str, &'static str) {
+        match self.form.loader {
+            Some(LoaderKind::Forge) => (messages::FORGE_IS_FREE, messages::SUPPORT_FORGE),
+            _ => ("", ""),
+        }
     }
 
     /// The versions of the picked loader, newest first.

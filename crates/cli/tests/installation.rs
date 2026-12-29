@@ -51,26 +51,33 @@ fn installations_are_made_listed_and_deleted() {
         new.ends_with("  New: 26: Minecraft 26.4.1, the default memory\n"),
         "{new}"
     );
-    let modded = [
-        "installation",
-        "create",
-        "Mods",
-        "--version",
-        "1.21.1",
-        "--loader",
-        "fabric",
-        "--loader-version",
-        "0.20.1",
-    ];
-    let modded = run(&modded);
-    assert_eq!(modded.code, Some(0), "{}", modded.stderr);
-    let (modded_id, rest) = modded.stdout.split_once("  ").unwrap();
-    assert_eq!(
-        rest,
-        "Mods: Minecraft 1.21.1, Fabric 0.20.1, the default memory\n"
-    );
+    for (loader, version, name) in [
+        ("fabric", "0.20.1", "Fabric 0.20.1"),
+        ("quilt", "0.30.1", "Quilt 0.30.1"),
+        ("forge", "52.1.0", "Forge 52.1.0"),
+        ("neoforge", "21.1.268", "NeoForge 21.1.268"),
+    ] {
+        let modded = [
+            "installation",
+            "create",
+            "Mods",
+            "--version",
+            "1.21.1",
+            "--loader",
+            loader,
+            "--loader-version",
+            version,
+        ];
+        let modded = run(&modded);
+        assert_eq!(modded.code, Some(0), "{}", modded.stderr);
+        let (modded_id, rest) = modded.stdout.split_once("  ").unwrap();
+        assert_eq!(
+            rest,
+            format!("Mods: Minecraft 1.21.1, {name}, the default memory\n")
+        );
+        assert_eq!(run(&["installation", "delete", modded_id]).code, Some(0));
+    }
     assert!(!folder.path().join("meta").exists(), "nobody was asked");
-    assert_eq!(run(&["installation", "delete", modded_id]).code, Some(0));
     let alone = ["--version", "1.21.1", "--loader-version", "0.20.1"];
     let alone = run(&[&["installation", "create", "Mods"], &alone[..]].concat());
     assert_eq!(alone.code, Some(2), "a version of which loader?");

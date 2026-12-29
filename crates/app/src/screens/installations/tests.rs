@@ -15,22 +15,22 @@ pub fn entries(installations: &[(&str, &str, &str)]) -> Vec<Entry> {
 }
 
 /// Puts them in a data folder. One without a version is damaged, and "1.21.1 with Fabric 0.16.10" has
-/// a loader.
+/// a loader, by the name players call it.
 pub fn write(paths: &DataPaths, installations: &[(&str, &str, &str)]) {
     for (id, name, version) in installations {
-        let own = paths.installations().join(id);
-        std::fs::create_dir_all(&own).unwrap();
+        let folder = paths.installations().join(id);
+        std::fs::create_dir_all(&folder).unwrap();
         let mut text = format!("name = \"{name}\"\nmemory_mb = 3072\n");
-        let (version, fabric) = version.split_once(" with Fabric ").unwrap_or((version, ""));
-        for (uid, version) in [
-            ("net.minecraft", version),
-            ("net.fabricmc.fabric-loader", fabric),
-        ] {
+        let (version, loader) = version.split_once(" with ").unwrap_or((version, ""));
+        let (name, own) = loader.split_once(' ').unwrap_or_default();
+        let kind = LoaderKind::ALL.into_iter().find(|kind| kind.name() == name);
+        let uid = kind.map_or("", LoaderKind::uid);
+        for (uid, version) in [("net.minecraft", version), (uid, own)] {
             if !version.is_empty() {
                 text += &format!("[[components]]\nuid = \"{uid}\"\nversion = \"{version}\"\n");
             }
         }
-        std::fs::write(own.join("installation.toml"), text).unwrap();
+        std::fs::write(folder.join("installation.toml"), text).unwrap();
     }
 }
 
@@ -443,20 +443,45 @@ fn there_is_no_loader_until_one_is_picked_and_the_lists_wait_for_the_picker() {
 }
 
 #[test]
-fn a_loader_that_cant_be_installed_yet_isnt_offered() {
+fn a_version_of_the_game_offers_the_loaders_this_build_puts_on_it() {
     let list = include_str!("../../../../core/tests/fixtures/version_manifest_v2.json");
     let manifest: VersionManifest = serde_json::from_str(list).unwrap();
     let mut screen = InstallationsScreen::new();
     screen.handle(Event::Versions(Ok(manifest.into())));
     screen.handle(Event::Listed(Ok(vec![])));
     screen.handle(Event::New);
-    for version in ["26.4.1", "1.12.2"] {
+    let all = ["None", "Fabric", "Quilt", "Forge", "NeoForge"];
+    for (version, offered) in [
+        ("26.4.1", all.as_slice()),
+        ("1.20.1", &all),
+        ("1.18.2", &all[..4]),
+        ("1.16.5", &all[..3]),
+        ("1.12.2", &all[..3]),
+    ] {
         screen.handle(pick_version(version));
-        let offered = read(screen.form().unwrap().loaders());
-        assert_eq!(
-            offered,
-            words(&[("None", ""), ("Fabric", ""), ("Quilt", "")])
-        );
+        let rows = screen.form().unwrap().loaders();
+        let names: Vec<_> = rows.iter().map(|row| &*row.text).collect();
+        assert_eq!(names, offered, "{version}");
+    }
+}
+
+/// Forge asks for it, and nobody else.
+#[test]
+fn the_way_to_forges_page_is_there_while_forge_is_picked() {
+    let mut screen = ready();
+    screen.handle(Event::New);
+    let words = (
+        "Forge is free and funded by its download page.",
+        "Support Forge",
+    );
+    for (kind, note) in [
+        (None, ("", "")),
+        (Some(LoaderKind::Forge), words),
+        (Some(LoaderKind::NeoForge), ("", "")),
+        (Some(LoaderKind::Fabric), ("", "")),
+    ] {
+        screen.handle(pick(kind.map_or("", LoaderKind::uid)));
+        assert_eq!(screen.form().unwrap().loader_note(), note, "{kind:?}");
     }
 }
 

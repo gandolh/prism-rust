@@ -14,11 +14,15 @@ use prism_rust_core::build_info::user_agent;
 use prism_rust_core::endpoints::Endpoints;
 use prism_rust_core::error::{Error, ErrorKind};
 use prism_rust_core::install::InstallOptions;
+use prism_rust_core::installation::InstallationStore;
+use prism_rust_core::launch::crash::Reason;
+use prism_rust_core::launch::{LaunchProfile, PlayRequest, play};
 use prism_rust_core::loader::forge::installed;
 use prism_rust_core::loader::{LoaderKind, install};
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::net::download::{Hash, Verify};
 use prism_rust_core::paths::DataPaths;
+use prism_rust_core::settings::Settings;
 use prism_rust_core::task::{JobHandle, Stage, spawn_job};
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
@@ -44,9 +48,11 @@ const OPTIONS: &str = "JAVA_TOOL_OPTIONS";
 /// Longer than any of these takes, so that a fault ends the test and doesn't hang it.
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// Writes down how it was started, in the folder it runs in, and makes the file after `--output`.
+/// Writes down how it was started, in the folder it runs in, and makes the file after `--output`. The
+/// game runs in a folder of its own.
 /// Files in that folder tell it what goes wrong, each for one main class.
 const JAVA: &str = r#"#!/bin/sh
+printf '%s\n' "$@" > args.txt
 classpath=$2
 main=$3
 shift 3
@@ -118,6 +124,7 @@ async fn serve_game(server: &MockServer) {
     serve_json(server, "launchermeta.mojang.com", JAVA_INDEX, &index).await;
     let version = json!({"id": "26.9", "type": "release", "mainClass": "net.minecraft.Main",
         "javaVersion": {"component": "jre-test", "majorVersion": 9}, "libraries": [],
+        "arguments": {"jvm": ["-cp", "${classpath}"], "game": ["--username", "${auth_player_name}"]},
         "downloads": {"client": client}, "assetIndex": assets});
     let listed = serve_json(server, META, "26.9.json", &version).await;
     let time = "2026-12-22T00:00:00+00:00";
@@ -161,7 +168,13 @@ async fn serve_forge(server: &MockServer, note: &str) {
         "libraries": libraries});
     let place = &PATCHED["libraries/".len()..];
     let version = json!({"id": "26.9-forge-70.0.1", "inheritsFrom": "26.9",
-        "mainClass": "net.minecraftforge.Main", "libraries": [
+        "mainClass": "net.minecraftforge.Main",
+        "arguments": {
+            "jvm": ["-DignoreList=a-,${version_name}.jar", "-DlibraryDirectory=${library_directory}", "-p",
+                    "${library_directory}/a/dep.jar${classpath_separator}${library_directory}/b.jar"],
+            "game": ["--launchTarget", "forge_client"]
+        },
+        "libraries": [
             {"name": "net.minecraftforge:forge:26.9-70.0.1:client", "downloads": {"artifact":
                 {"path": place, "url": "", "sha1": patched, "size": 17}}}]});
     let installer = jar(&[
@@ -362,6 +375,52 @@ async fn an_installed_forge_needs_no_network() {
     forge.server.reset().await;
     forge.install().await.unwrap();
     assert_eq!(forge.ran(), Vec::<String>::new());
+}
+
+/// The game's own jar is there under Forge's name, which Forge leaves out by it.
+#[tokio::test]
+async fn an_installation_with_forge_starts_it_and_the_next_start_runs_no_processor() {
+    let forge = Forge::new().await;
+    let store = InstallationStore::new(&forge.paths);
+    let loader = Some((LoaderKind::Forge, "70.0.1"));
+    let made = store.create_with_loader("Mods", "26.9", loader, Some(700));
+    let made = made.await.unwrap();
+    let in_data = |name: &str| forge.file(name).display().to_string();
+    let own_jar = "versions/26.9-forge-70.0.1/26.9-forge-70.0.1.jar";
+    let wanted = [
+        "-cp",
+        &format!("{}:{}", in_data(PATCHED), in_data(own_jar)),
+        "-DignoreList=a-,26.9-forge-70.0.1.jar",
+        &format!("-DlibraryDirectory={}", in_data("libraries")),
+        "-p",
+        &format!(
+            "{}:{}",
+            in_data("libraries/a/dep.jar"),
+            in_data("libraries/b.jar")
+        ),
+        "-Xmx700M",
+        "net.minecraftforge.Main",
+        "--username",
+        "Steve",
+        "--launchTarget",
+        "forge_client",
+    ];
+    let both = ["a.tool", "a.patcher"].as_slice();
+    for processors in [both, &[]] {
+        let steve = LaunchProfile::Offline {
+            name: "Steve".to_owned(),
+        };
+        let settings = Settings::default();
+        let request = PlayRequest::from_installation(made.clone(), &store, &settings, steve);
+        let job = play(request, &forge.paths, &forge.client, &Handle::current());
+        let game = timeout(LIMIT, job.wait()).await.unwrap().unwrap();
+        let ended = timeout(LIMIT, game.wait()).await.unwrap();
+        assert_eq!(ended.reason, Reason::Normal);
+        let given = read(store.game_folder(&made.id).join("args.txt"));
+        assert_eq!(given.lines().collect::<Vec<_>>(), wanted);
+        assert_eq!(forge.ran(), processors);
+        assert_eq!(read(forge.file(own_jar)), "the game");
+    }
 }
 
 #[tokio::test]

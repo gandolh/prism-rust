@@ -303,3 +303,12 @@ to run again. No game was started with one, nothing real was installed on Window
 [mod-loaders-forge.md](wiki/mod-loaders-forge.md) is checked for installer spec 1 on the client side and corrected: Forge and NeoForge
 for 1.20.1 write the same files, so processors run one at a time in the whole launcher. The older installers and the server steps
 still wait for their check. Next: brief 31.
+
+## [2026-12-29] done | Brief 31: playing Forge and NeoForge
+
+Forge (1.17 and newer) and NeoForge (1.20.1 and newer) are in the app's loader choice and the dev CLI's `--loader`, with a
+"Support Forge" link beside Forge. The launch fills the placeholders only loader profiles use, gives the vanilla jar the name an
+ignore list asks for, and on Windows puts Java's own arguments in a file past 30,000 characters. Forge 1.20.1-47.4.32 reached the title
+screen on Linux, and its second start ran no processor. Forge 26.4.1 and NeoForge were read and not started, and nothing was started
+on Windows. [mod-loaders-forge.md](wiki/mod-loaders-forge.md) says what each needs at launch, with what is read and not tried marked as
+such; [launching.md](wiki/launching.md) has the argument file. The rest of the installer pages still waits for its check. Next: brief 21.

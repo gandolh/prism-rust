@@ -42,7 +42,7 @@ use crate::picker::ModPicker;
 use crate::screens::about::PARAGRAPHS;
 use crate::screens::accounts::sign_in::SignInFlow;
 use crate::screens::accounts::{self, AccountsScreen, Listed};
-use crate::screens::installations::{self, InstallationsScreen, Row, Versions};
+use crate::screens::installations::{self, FORGE_PAGE, InstallationsScreen, Row, Versions};
 use crate::screens::mods::{self, ModsScreen};
 use crate::screens::play::{self, Effect, Event, PlayScreen};
 use crate::screens::settings::{self, SettingsScreen};
@@ -848,6 +848,8 @@ impl App {
         let to = sender();
         let view = window.global::<InstallationsView>();
         view.on_play(move |id| to(Message::PlayThis(id.into())));
+        let to = sender();
+        view.on_open_forge_page(move || to(Message::OpenLink(FORGE_PAGE.to_owned())));
         self.connect_installations(&view);
         self.connect_accounts(&window.global::<AccountsView>());
         self.connect_mods(&window.global::<ModsView>());
@@ -1021,6 +1023,9 @@ impl App {
         view.set_loader_chosen(place(chosen));
         view.set_loader_text(form.loader_text().into());
         view.set_has_loader(!form.loader().is_empty());
+        let (note, link) = form.loader_note();
+        view.set_loader_note(note.into());
+        view.set_loader_link(link.into());
         let versions = form.loader_versions();
         let chosen = versions
             .iter()

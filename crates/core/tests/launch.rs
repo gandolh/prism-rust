@@ -26,6 +26,7 @@ fn shell(script: &str, folder: &Path) -> LaunchCommand {
     LaunchCommand {
         program: PathBuf::from("/bin/sh"),
         args: vec!["-c".to_owned(), script.to_owned()],
+        args_in_file: 0,
         cwd: folder.to_owned(),
         env_remove: Vec::new(),
         mask: Mask::default(),
@@ -91,6 +92,42 @@ async fn a_game_that_a_signal_ended_says_which() {
     let ended = game.wait().await;
     assert_eq!(ended.exit, GameExit::Signal(9));
     assert_eq!(ended.reason, Reason::StoppedBySystem);
+}
+
+/// `cat` stands in for Java: a folder named `@` leads it to the file that Java finds behind the `@`.
+#[tokio::test]
+async fn arguments_too_long_for_a_command_line_are_in_a_file_until_the_game_ends() {
+    let folder = tempfile::tempdir().unwrap();
+    let natives = folder.path().join("natives");
+    fs::create_dir(&natives).unwrap();
+    std::os::unix::fs::symlink("/", folder.path().join("@")).unwrap();
+    fs::write(folder.path().join("a.Main"), "the main class\n").unwrap();
+    let args = [
+        "-cp",
+        r"C:\My Games\a.jar;C:\b.jar",
+        r#"-Dq="x" #1"#,
+        "",
+        "a.Main",
+    ];
+    let command = LaunchCommand {
+        program: PathBuf::from("/bin/cat"),
+        args: args.map(str::to_owned).to_vec(),
+        args_in_file: 4,
+        ..shell("", folder.path())
+    };
+    let output = folder.path().join("out.log");
+    let game = process::start(&command, natives.clone(), output, None)
+        .await
+        .unwrap();
+    game.wait().await;
+    let wanted = r#""-cp"
+"C:\\My Games\\a.jar;C:\\b.jar"
+"-Dq=\"x\" #1"
+""
+the main class
+"#;
+    assert_eq!(read(&game.output_path), wanted);
+    assert!(!natives.exists());
 }
 
 /// The report's time is far ahead, so that a clock that is set back can't make it an old one.

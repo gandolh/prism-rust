@@ -20,6 +20,11 @@ use crate::task::JobContext;
 use fabric_like::{FABRIC, QUILT};
 use forge::Maker;
 
+/// 1.17. Forge's installers for older ones have another shape.
+const FORGES_OLDEST_GAME: &str = "2021-06-08T11:00:40+00:00";
+/// 1.20.1, where NeoForge began.
+const NEOFORGES_OLDEST_GAME: &str = "2023-06-12T13:25:51+00:00";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoaderKind {
     Fabric,
@@ -89,12 +94,19 @@ impl LoaderKind {
 
 /// Whether this build puts the loader on this version of the game, on that side. Nothing else decides
 /// it. That the loader has a version for the game is another question: [`versions`] answers it.
-pub fn support(kind: LoaderKind, side: Side, _game: &ManifestEntry) -> LoaderSupport {
-    match (kind, side) {
-        (LoaderKind::Fabric | LoaderKind::Quilt, Side::Client | Side::Server) => LoaderSupport::Yes,
-        (LoaderKind::Forge | LoaderKind::NeoForge, Side::Client | Side::Server) => {
-            LoaderSupport::NotYet
+pub fn support(kind: LoaderKind, side: Side, game: &ManifestEntry) -> LoaderSupport {
+    let oldest = match (kind, side) {
+        (LoaderKind::Fabric | LoaderKind::Quilt, Side::Client | Side::Server) => {
+            return LoaderSupport::Yes;
         }
+        (LoaderKind::Forge, Side::Client) => FORGES_OLDEST_GAME,
+        (LoaderKind::NeoForge, Side::Client) => NEOFORGES_OLDEST_GAME,
+        (LoaderKind::Forge | LoaderKind::NeoForge, Side::Server) => return LoaderSupport::NotYet,
+    };
+    if game.release_time.as_str() >= oldest {
+        LoaderSupport::Yes
+    } else {
+        LoaderSupport::NotYet
     }
 }
 
@@ -174,7 +186,11 @@ pub async fn stored_profile(
     let id = match kind {
         LoaderKind::Fabric => FABRIC.profile_id(version, game),
         LoaderKind::Quilt => QUILT.profile_id(version, game),
-        LoaderKind::Forge | LoaderKind::NeoForge => return Err(not_yet(kind.name())),
+        LoaderKind::Forge | LoaderKind::NeoForge => {
+            forge::installed(kind, version, game, paths)
+                .await?
+                .profile_id
+        }
     };
     let file = profile_file(&id, paths)?;
     let saved = blocking(move || read_saved(&file)).await?;

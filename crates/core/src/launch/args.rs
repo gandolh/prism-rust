@@ -33,6 +33,10 @@ const CLEARED_VARIABLES: [&str; 8] = [
 ];
 /// Windows takes 32,767, with the zero at the end.
 const WINDOWS_LONGEST: usize = 32_000;
+/// Over this length, a Java that can reads its own arguments from a file.
+const WINDOWS_LONG: usize = 30_000;
+/// The first Java that reads arguments from a file.
+const READS_FILES: u32 = 9;
 
 /// Who plays, in the words the game is started with.
 pub struct Player {
@@ -59,7 +63,8 @@ pub struct Launch<'a> {
     pub memory_mb: Option<u32>,
     /// The size without one, in MiB, unless the version lists a default of its own.
     pub automatic_mb: u32,
-    /// `InstallReport::classpath`, which ends with the client jar.
+    /// `InstallReport::classpath`, which ends with the client jar, as
+    /// [`classpath::rename_game_jar`] left it.
     pub classpath: &'a [PathBuf],
     pub log_argument: Option<&'a str>,
 }
@@ -70,6 +75,9 @@ pub struct LaunchCommand {
     pub program: PathBuf,
     /// Each one is one argument, spaces included.
     pub args: Vec<String>,
+    /// How many of `args`, from the first on, Java reads from a file, because Windows takes no longer
+    /// command line. They are Java's own: the game's hold the access token, which no file may.
+    pub args_in_file: usize,
     pub cwd: PathBuf,
     /// Variables of this program's environment that the new one doesn't get.
     pub env_remove: Vec<&'static str>,
@@ -158,6 +166,7 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
         }
     }
     args.extend(launch.log_argument.map(str::to_owned));
+    let javas_own = args.len();
     args.push(version.main_class.clone());
     let mut game = game.into_iter();
     while let Some(arg) = game.next() {
@@ -168,18 +177,28 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
         }
     }
 
-    let command = LaunchCommand {
+    let mut command = LaunchCommand {
         program: launch.java.to_owned(),
         args,
+        args_in_file: 0,
         cwd: launch.game_dir.to_owned(),
         env_remove: CLEARED_VARIABLES.to_vec(),
         mask: launch.player.mask.clone(),
     };
-    if launch.rule_ctx.platform.os == Os::Windows && command.windows_length() > WINDOWS_LONGEST {
-        return Err(Error::new(
-            ErrorKind::Invalid,
-            "This installation's command line is too long for Windows.",
-        ));
+    if launch.rule_ctx.platform.os == Os::Windows {
+        let length = command.windows_length();
+        let java = version.java_version.as_ref();
+        let reads_files = java.is_some_and(|java| java.major_version >= READS_FILES)
+            // Java reads it in the system's old code page, where `é` would be another letter.
+            && command.args[..javas_own].iter().all(|arg| arg.is_ascii());
+        if length > WINDOWS_LONG && reads_files {
+            command.args_in_file = javas_own;
+        } else if length > WINDOWS_LONGEST {
+            return Err(Error::new(
+                ErrorKind::Invalid,
+                "This installation's command line is too long for Windows.",
+            ));
+        }
     }
     Ok(command)
 }
@@ -218,7 +237,9 @@ fn placeholders(launch: &Launch) -> Result<Values, Error> {
     } = launch;
     let path = |path: &Path| path.to_string_lossy().into_owned();
     let index = version.asset_index.as_ref();
-    let classpath = classpath::join(launch.classpath, launch.rule_ctx.platform.os)?;
+    let os = launch.rule_ctx.platform.os;
+    let separator = classpath::separator(os);
+    let classpath = classpath::join(launch.classpath, os)?;
     Ok(vec![
         ("auth_player_name", player.name.clone()),
         ("auth_uuid", player.uuid.simple().to_string()),
@@ -244,6 +265,9 @@ fn placeholders(launch: &Launch) -> Result<Values, Error> {
             index.map_or(String::new(), |index| index.id.clone()),
         ),
         ("natives_directory", path(&natives_dir(launch.game_dir))),
+        // Only a loader's file has these two.
+        ("library_directory", path(&launch.paths.libraries())),
+        ("classpath_separator", separator.to_owned()),
         ("launcher_name", LAUNCHER_NAME.to_owned()),
         ("launcher_version", BuildInfo::current().version.to_owned()),
         ("classpath", classpath),
