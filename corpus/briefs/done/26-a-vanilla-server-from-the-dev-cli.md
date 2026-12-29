@@ -66,3 +66,51 @@ After brief 10 the player has installations. This brief lays down local servers 
 ## Owner steps
 
 After the build, in WSL, with the dev CLI and the data folder builders use: `server create --name eula-scratch --version 1.21.1`, then `server accept-eula <id>` (your own acceptance of Mojang's EULA), then `server start <id>`; wait for `Done`, type `list`, press Ctrl-C. Keep this server and give its id to the controller: briefs 32 and 29 use it. Then do the same on the Windows PC with the Windows build (brief 04's route), and say what felt wrong.
+
+## Outcome (2026-12-29)
+
+**The dev CLI makes a vanilla server and runs it with its console on the terminal.** Two real servers, 1.21.1 and 1.16.5, were made
+and run on Linux up to their own EULA message on 2026-12-28. Nobody has accepted the EULA for a real server, so nothing here has been seen with a
+real server past that point: `Done`, commands, `stop` and the operator were tested with a script that prints what a server prints.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check`, the brief's tests | yes: 20 tests in `crates/core/src/server/`, 7 in `crates/core/tests/server.rs`, 5 in `crates/core/tests/server_jobs.rs`, 5 in the dev CLI |
+| The Windows tests | on Windows: 19 of the 20 (the other needs a Unix link) and the 2 with a `.cmd` file in the server's place, one of them ended through its job object. The dev CLI is built for Windows and wasn't started there |
+| 1.21.1 | the jar has the SHA-1 of Mojang's list (`59353fb4...`); `white-list=true`, `eula=false` |
+| `server start` without the EULA | "Accept Mojang's EULA to start this server.", exit code 1, no java process. `--until-eula` ends at the server's own line, exit code 0, no java process left |
+| 1.16.5 | the jar (`1b557e7b...`) and `log4j2_112-116.xml` (`02937d12...`) have their SHA-1; the argv is `-Xms1024M -Xmx1024M -Dlog4j.configurationFile=log4j2_112-116.xml -jar server.jar nogui` |
+| Owner step: the first real start | not run |
+| The corpus lint passes | yes |
+
+**What the two real servers taught** (in [servers.md](../../wiki/servers.md)): both know `--initSettings`, so the fallback run was never
+needed for real; no older version was tried. With Mojang's log4j file, 1.16.5 prints two log4j errors about its own window at each
+start, and goes on.
+
+**What the code does that the brief left open:**
+
+- `server.properties` decides the port. `server.toml` keeps a copy, which a start corrects when the player edited the file by hand.
+- A server that ignores `stop` gets SIGTERM after 30 seconds and is ended with everything it started 15 seconds later; on Windows it is
+  ended at 30. Then the player reads "The server took too long to stop, so Prism Rust ended it."
+- A crash report counts when its name wasn't there before the start. The file's time isn't used, since a clock can go back.
+- `log4j_args` gives a snapshot the fix of the release before it, which both the old and the new log4j know.
+- `gamemode` and `difficulty` are written as numbers when the file has numbers, as servers before 1.14 did.
+- `server properties` takes `pvp=true` or `pvp=false` too, through `set_pvp`. From 1.21.9 on that needs a running server, and it says so.
+- Ctrl-C also covers a closed terminal and, on Linux, a plain `kill`: each types `stop`, so the server saves.
+- The end of standard input stops the server at once, also while it is starting. A script uses `--stop-after`.
+
+- A server whose launcher work is gone counts as ended, not as running for ever. That is the state inside the launcher: a launcher that
+  is killed leaves its server running without a console.
+
+**Different from the brief:**
+
+- `crates/cli/Cargo.toml` has tokio's `signal` feature, and `test-util` for the tests.
+- The list of cleared environment variables is a second copy: brief 07's is private to `launch/`, which this brief may not touch. The
+  store is close to the installations' one for the same reason.
+- The `downloads.server` entries come from the version files that were recorded already, 1.21.1 and 1.7.10; only the
+  `server.properties` of 1.21.1 is new, with its time zone taken out.
+- `launcher.mojang.com` was missing from the endpoints: the log4j files and older jars are there.
+
+**For briefs 27 to 29 and 32 to 34:** `server::create`, `server::start` with its `StartMode`, `RunningServer` (`send`, `stop`, `wait`,
+`state`, `console`), `running(id)` and `stop_all()`. `Console::since(seen)` gives what is new. The sentences brief 32 takes are at the
+end of `crates/cli/src/messages.rs`; those for an end are `EndReason::sentence()`.

@@ -267,3 +267,11 @@ development build makes one offline profile at its first start, named from `offl
 start's warnings show at the foot of Play and no longer only in the log. On Linux a development build went from two empty
 folders to the title screen of 26.4.1, on a virtual display. No real account has signed in, and the Windows launch
 wasn't run. Next: brief 16.
+## [2026-12-29] done | Brief 26: a vanilla server from the dev CLI
+
+`server` in the dev CLI makes a vanilla server from 1.7.10 on, sets it up and runs it with its console on the terminal: `create`,
+`list`, `accept-eula`, `properties`, `start` and `delete`. The jar's and the log4j file's SHA-1 are checked, the whitelist is on from
+the start, and a server without its accepted EULA never starts; only the player's own `accept-eula` writes that. Ctrl-C types `stop`,
+waits 30 seconds and then ends the server with everything it started: a process group on Linux, a job object on Windows
+(`process-wrap`). 1.21.1 and 1.16.5 were made for real and ran up to their EULA message; both know `--initSettings`. The first real
+start is the owner's. [servers.md](wiki/servers.md) has what the two runs showed.

@@ -51,7 +51,7 @@ a toolkit, and the toolkit stays swappable.
 | `modplatform/modrinth/updates.rs` | mod updates by file hash | 23 |
 | `modplatform/curseforge/` (`api.rs`, `murmur2.rs`, `install.rs`) | CurseForge mods | 24 |
 | `modplatform/curseforge/pack.rs` | CurseForge modpacks | 25 |
-| `server/` (`model.rs`, `store.rs`, `properties.rs`, `eula.rs`, `process.rs`, `console.rs`) | local vanilla servers: files, the EULA, start and stop, the console, ports | 26 |
+| `server/` (`mod.rs`, `model.rs`, `store.rs`, `properties.rs`, `eula.rs`, `process.rs`, `console.rs`) | local vanilla servers: the jobs that make and start one, files, the EULA, start and stop, the console, ports | 26 |
 | `server/lan.rs`; `JoinTarget` in `launch/args.rs` | the LAN address; joining a server from the launcher | 32 |
 | `server/loaders.rs`, `server/mods.rs` | Fabric and Quilt servers, server-side mods | 27 |
 | `server/forge.rs` | Forge 1.17 and newer and NeoForge servers (installer spec 1) | 28 |
@@ -153,9 +153,8 @@ version = "0.16.10"
 
 Component uids are Prism's: `net.minecraft`, `net.fabricmc.fabric-loader`, `org.quiltmc.quilt-loader`,
 `net.minecraftforge`, `net.neoforged`. Modpack updates are left out ([overview.md](overview.md)), so a
-modpack installation records nothing beyond its components. Servers use the same shape in `servers/<id>/server.toml`, with
-the server's files beside it. The `<id>` folder name is generated, 8 hex digits; the player's title lives in the
-file, so a title with `:` or `CON` never becomes a path. Folders whose name starts with a dot are skipped.
+modpack installation records nothing beyond its components. The `<id>` folder name is generated, 8 hex digits; the player's
+title lives in the file, so a title with `:` or `CON` never becomes a path. Folders whose name starts with a dot are skipped.
 
 `accounts.toml` holds `format_version`, `active` and one `[[accounts]]` for each account: `id` (8 hex digits), `kind`
 (`microsoft` or `offline`), `name`, `uuid`, and for a Microsoft account `owns_game`, `checked_at` (seconds since 1970),
@@ -163,7 +162,13 @@ file, so a title with `:` or `CON` never becomes a path. Folders whose name star
 refresh token; 0 means "sign in again", unless the keyring has one after all, whose own count wins). An entry that can't be
 used, and every key nobody knows, is written back as it was.
 
-An installation whose file, and its `.bak`, has no name or no `net.minecraft` is damaged; one with a newer
+A server is `servers/<id>/server.toml` with the server's own files beside it. The file has the installation's keys, with
+`memory_mb` 2048 when absent, and two more: `port`, which is what `server.properties` said last (that file is what counts), and
+`pending_op`, the player to make an operator at the next start, gone once the server says it is done. A server is filled in
+`servers/.new/` and gets its own name when it is whole; the next `create` empties what a stopped launcher left there.
+`eula.txt` alone says whether the EULA is accepted, and only `server::accept_eula` writes `eula=true`.
+
+An installation or a server whose file, and its `.bak`, has no name or no `net.minecraft` is damaged; one with a newer
 `format_version` belongs to a newer Prism Rust. Both are listed, and can be opened or deleted only. A bad `memory_mb`
 is no more than a missing one. In `settings.toml` every bad key is just that key's default.
 

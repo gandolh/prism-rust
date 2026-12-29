@@ -51,6 +51,8 @@ endpoints! {
     piston_meta: "https://piston-meta.mojang.com/",
     /// Client and server jars, log configs and the files of the Java runtimes.
     piston_data: "https://piston-data.mojang.com/",
+    /// The server jars of older versions, and the configs that close Log4Shell in servers.
+    launcher: "https://launcher.mojang.com/",
     /// The Java runtime index.
     launcher_meta: "https://launchermeta.mojang.com/",
     /// Asset objects.

@@ -58,6 +58,7 @@ commands! {
     Launch => launch,
     SignIn => sign_in,
     Accounts => accounts,
+    Server => server,
     #[command(hide = true)]
     Download => download,
 }
