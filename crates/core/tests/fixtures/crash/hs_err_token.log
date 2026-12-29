@@ -1,0 +1,20 @@
+# Hand-written for the tests, in the shape of Java 25's report. The access token and the profile ID in it are made up.
+# A fatal error has been detected by the Java Runtime Environment:
+#
+#  SIGSEGV (0xb) at pc=0x0000768406291035, pid=4321, tid=4322
+#
+# JRE version: OpenJDK Runtime Environment Microsoft-16142607 (25.0.5.1+2) (build 25.0.5.1+2-LTS)
+# Problematic frame:
+# C  [libglfw.so+0x1c2]
+#
+
+---------------  S U M M A R Y ------------
+
+Command Line: -Xmx2048m net.minecraft.client.main.Main --username Player --uuid fa4e57e5e0004000800000c0ffee0013 --accessToken made-up.access-token.not-a-real-one.0123456789 --userType msa
+
+---------------  P R O C E S S  ---------------
+
+VM Arguments:
+jvm_args: -Xmx2048m
+java_command: net.minecraft.client.main.Main --username Player --uuid fa4e57e5e0004000800000c0ffee0013 --accessToken made-up.access-token.not-a-re
+Launcher Type: SUN_STANDARD

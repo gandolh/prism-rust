@@ -85,3 +85,41 @@ All settled. None is open.
 - The tests of steps 2 and 3 pass. In no file that `Verdict` names is the token, the profile ID or the session string.
 - `grep -rn "crash_file" crates` shows no other way from the game folder's report to a person.
 - `cargo xtask check` exits 0. Deploy step: none.
+
+## Outcome (2026-12-29)
+
+Built as decided. `diagnose` takes the start's `Mask`, reads all of the file it picked, and hands out `logs/launcher-crash.log`
+when the mask changed anything. The file itself is only read.
+
+**What Java writes.** Mojang's `jre-legacy` (Java 8, 1.8.0_202) and `java-runtime-epsilon` (Java 25, 25.0.5.1) on Linux, with a class
+that sleeps, 1.16.5's arguments, a class path of 60 jars and a made-up token that
+has `NOT-A-REAL-TOKEN` in it, ended with `kill -SEGV`:
+
+| Java | Token's length | Arguments | Lines with the token | Cut |
+|---|---|---|---|---|
+| 8 | 500, 1,500 | on the command line | `java_command:` | no |
+| 8 | 2,500 | on the command line | `java_command:` | yes, 1,759 characters into the token |
+| 25 | 500, 1,500 | both ways | `Command Line:` and `java_command:` | no |
+| 25 | 2,500 | both ways | `Command Line:` and `java_command:` | only `java_command:`, at the same place |
+
+"Both ways" is on the command line, and all of them in a file behind `@`. The file changes nothing in the report. `java_command:` has at
+most 1,998 characters; `Command Line:` had 3,023. The profile ID is on the same lines. Java 8 has no `@` file. How long a real token is
+isn't known here, and a longer data folder path moves the cut forward, so the piece is hidden.
+
+**A piece of a token** is hidden by the mask itself: from the token's first 20 characters to the end of the word. The game's output file
+goes through the same mask, so it holds there too. Fewer than 20 characters left by a cut stay; that is the token's header, not the
+part that signs in.
+
+**Acceptance:**
+
+| Line | Evidence |
+|---|---|
+| The table of the trial | above |
+| The tests of steps 2 and 3 pass, and no file `Verdict` names has the token, the profile ID or the session | four tests in `crash/tests.rs`, one in `mask.rs`, one whole start in `tests/launch.rs`; each failed before the change |
+| No other way from the report to a person | read: the Play screen and the dev CLI are the only readers of `crash_file`, and both take it from `Verdict` |
+| `cargo xtask check` exits 0 | not run by the builder: rustfmt, clippy and the tests of the core passed; the whole check runs after the merge |
+
+**Decided here:** a crash file that can't be read isn't offered either, since nobody can say what is in it. The copy is written in place
+and not through `write_atomic`, which would keep the one before as a `.bak`.
+
+**Not tried:** a real token, Windows, and a crash inside the game. Deploy step: none.

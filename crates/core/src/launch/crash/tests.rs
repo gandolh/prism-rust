@@ -1,4 +1,7 @@
+use uuid::Uuid;
+
 use super::*;
+use crate::auth::Secret;
 
 macro_rules! fixture {
     ($name:literal) => {
@@ -10,6 +13,7 @@ const VANILLA: &str = fixture!("crash-vanilla.txt");
 const SUSPECTED: &str = fixture!("crash-suspected-mod.txt");
 const LOADING: &str = fixture!("crash-loading-issue.txt");
 const DRIVER: &str = fixture!("hs_err_driver.log");
+const WITH_TOKEN: &str = fixture!("hs_err_token.log");
 const NO_MEMORY: &str = fixture!("hs_err_no_memory.log");
 const HEAP_REFUSED: &str = fixture!("output-heap-refused.log");
 const OUT_OF_MEMORY: &str = fixture!("output-out-of-memory.log");
@@ -17,7 +21,11 @@ const OUT_OF_MEMORY: &str = fixture!("output-out-of-memory.log");
 const REPORT: &str = "crash-reports/crash-2026-12-27_20.15.04-client.txt";
 const JAVA_REPORT: &str = "hs_err_pid4321.log";
 const OUTPUT: &str = "logs/launcher-output.log";
+const COPY: &str = "logs/launcher-crash.log";
 const FAILED: GameExit = GameExit::Code(1);
+/// Both are made up. The report above has them.
+const TOKEN: &str = "made-up.access-token.not-a-real-one.0123456789";
+const PROFILE: Uuid = Uuid::from_u128(0xfa4e57e5_e000_4000_8000_00c0ffee0013);
 
 /// A game folder after an exit, with times set by hand.
 struct Folder {
@@ -39,7 +47,7 @@ impl Folder {
     }
 
     /// `seconds` after the start, or before it.
-    fn write(&self, name: &str, text: &str, seconds: i64) {
+    fn write(&self, name: &str, text: impl AsRef<[u8]>, seconds: i64) {
         let path = self.path(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, text).unwrap();
@@ -58,7 +66,16 @@ impl Folder {
     }
 
     fn verdict(&self, exit: GameExit) -> Verdict {
-        diagnose(self.dir.path(), self.started_at, exit, self.path(OUTPUT))
+        self.masked(exit, &Mask::default())
+    }
+
+    fn masked(&self, exit: GameExit, mask: &Mask) -> Verdict {
+        let output = self.path(OUTPUT);
+        diagnose(self.dir.path(), self.started_at, exit, output, mask)
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.path(name)).unwrap()
     }
 
     fn reason(&self, exit: GameExit) -> Reason {
@@ -226,4 +243,81 @@ fn a_long_output_is_read_from_its_end() {
     let crashed = Reason::GameCrashed { has_mods: false };
     assert_eq!(reason(&[(OUTPUT, &early)], FAILED), crashed);
     assert_eq!(reason(&[(OUTPUT, &late)], FAILED), Reason::OutOfMemory);
+}
+
+fn signed_in() -> Mask {
+    Mask::new(PROFILE, Some(&Secret::new(TOKEN)))
+}
+
+/// Java cuts the second of its two lines after 2,000 characters, which can be inside the token.
+#[test]
+fn javas_report_with_the_token_is_opened_as_a_copy_without_it() {
+    let folder = Folder::with(&[(OUTPUT, ""), (JAVA_REPORT, WITH_TOKEN)]);
+    folder.write(COPY, "of an earlier crash", -60);
+    let verdict = folder.masked(GameExit::Signal(6), &signed_in());
+    assert_eq!(verdict.crash_file, Some(folder.path(COPY)));
+    let graphics_driver = false;
+    assert_eq!(verdict.reason, Reason::JavaCrashed { graphics_driver });
+
+    let copy = folder.read(COPY);
+    let changed: Vec<_> = copy
+        .split('\n')
+        .zip(WITH_TOKEN.split('\n'))
+        .filter(|(line, before)| line != before)
+        .map(|(line, _)| line)
+        .collect();
+    assert_eq!(
+        changed,
+        [
+            "Command Line: -Xmx2048m net.minecraft.client.main.Main --username Player \
+             --uuid <PROFILE ID> --accessToken <ACCESS TOKEN> --userType msa",
+            "java_command: net.minecraft.client.main.Main --username Player \
+             --uuid <PROFILE ID> --accessToken <ACCESS TOKEN>",
+        ]
+    );
+    assert_eq!(copy.split('\n').count(), WITH_TOKEN.split('\n').count());
+    assert_eq!(folder.read(JAVA_REPORT), WITH_TOKEN);
+}
+
+/// The reason comes from the end of a file, and the copy has all of it.
+#[test]
+fn the_games_report_with_the_token_is_opened_as_a_copy_too() {
+    let folder = Folder::with(&[(OUTPUT, "")]);
+    let filler = "a line of a long report\n".repeat(100_000);
+    assert!(filler.len() as u64 > MOST_READ);
+    let mut report = format!("--accessToken {TOKEN}\r\n{filler}{VANILLA}").into_bytes();
+    report.extend(b"\xff\n");
+    folder.write(REPORT, &report, 60);
+    let verdict = folder.masked(FAILED, &signed_in());
+    assert_eq!(verdict.reason, Reason::GameCrashed { has_mods: false });
+    assert_eq!(verdict.crash_file, Some(folder.path(COPY)));
+    let wanted = format!("--accessToken <ACCESS TOKEN>\r\n{filler}{VANILLA}\u{fffd}\n");
+    assert!(folder.read(COPY) == wanted);
+    assert!(fs::read(folder.path(REPORT)).unwrap() == report);
+}
+
+#[test]
+fn a_profile_id_alone_is_hidden_and_a_report_without_one_is_opened_itself() {
+    let folder = Folder::with(&[(OUTPUT, ""), (REPORT, VANILLA)]);
+    let verdict = folder.masked(FAILED, &signed_in());
+    assert_eq!(verdict.crash_file, Some(folder.path(REPORT)));
+    assert!(!folder.path(COPY).exists());
+
+    let offline_mode = Mask::new(PROFILE, None);
+    folder.write(REPORT, format!("{VANILLA}{PROFILE}\n"), 60);
+    let verdict = folder.masked(FAILED, &offline_mode);
+    assert_eq!(verdict.crash_file, Some(folder.path(COPY)));
+    assert_eq!(folder.read(COPY), format!("{VANILLA}<PROFILE ID>\n"));
+}
+
+#[test]
+fn a_token_that_cant_be_hidden_is_not_opened() {
+    let folder = Folder::with(&[(OUTPUT, ""), (JAVA_REPORT, WITH_TOKEN)]);
+    // A folder stands where the copy goes.
+    fs::create_dir(folder.path(COPY)).unwrap();
+    let verdict = folder.masked(FAILED, &signed_in());
+    assert_eq!(verdict.crash_file, None);
+    assert_eq!(verdict.output_file, folder.path(OUTPUT));
+    let graphics_driver = false;
+    assert_eq!(verdict.reason, Reason::JavaCrashed { graphics_driver });
 }

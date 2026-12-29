@@ -125,10 +125,11 @@ pub async fn start(
 
     let (verdict, reader) = watch::channel(None);
     let (game_folder, output) = (launch.cwd.clone(), output_path.clone());
+    let mask = launch.mask.clone();
     tokio::spawn(async move {
         let exit = see_out(child, readers, stop, writer, natives).await;
         let output_file = output.clone();
-        let look = move || Ok(diagnose(&game_folder, started_at, exit, output_file));
+        let look = move || Ok(diagnose(&game_folder, started_at, exit, output_file, &mask));
         let ended = blocking(look).await;
         drop(mark);
         verdict.send_replace(Some(ended.unwrap_or_else(|_| unexplained(exit, output))));

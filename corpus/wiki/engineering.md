@@ -1,6 +1,6 @@
 ---
 summary: How to build Prism Rust well in Rust, checked 2026-12-21. The workspace layout (UI-free core, app, dev CLI, xtask); the crate for each job with version, license and the rejected alternative; patterns for keeping the UI thread free, the download engine, the data folder, saved state, player-facing errors and tests; quality gates; and a table of traps with what to do about each. Read before a brief that adds a crate or touches downloads, files, processes, errors or tests.
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Engineering Prism Rust
@@ -163,7 +163,7 @@ On their own pages: [windows-builds.md](windows-builds.md) and [releasing.md](re
 | Clock skew | A wrong clock (a dead CMOS battery) makes valid certificates look expired or not yet valid. Map those TLS errors to ClockWrong and say "check your date and time". |
 | Proxies | reqwest's `system-proxy` reads env vars and OS settings; the game needs its own flags, such as `-Djava.net.useSystemProxies=true`. |
 | Keyring limits | Credential Manager caps a secret at 2,560 bytes and the store crate enforces it: store only the refresh token, keep access tokens in memory. Without a Secret Service daemon (WSL, bare window managers) the Linux store fails. Tokens never go to a file (repo rule): keep them for this session only and tell the player sign-in won't be remembered. |
-| Token in logs | The access token is on the game's command line. Redact it in logs, crash files and "Copy details". |
+| Token in logs | The access token is on the game's command line. Redact it in logs, crash files and "Copy details". Java's own crash report repeats that line: Java 8 once, as `java_command:`, and Java 25 also as `Command Line:`. `java_command:` is cut after 1,998 characters, which can be inside the token, so a piece of it is redacted too (tried 2026-12-29). |
 | Offline UUIDs | The game uses Java's `nameUUIDFromBytes("OfflinePlayer:" + name)`, MD5 with no namespace. `Uuid::new_v3` adds a namespace and gives another id; build it with `uuid::Builder::from_md5_bytes`. |
 | Command-line length | Windows caps a command line at 32,767 characters and modded classpaths get close; [launching.md](launching.md) covers `@argfile`. |
 | Two launchers | Two copies writing one data folder corrupt state. Hold an `fs4` lock; the second copy says so and exits. |

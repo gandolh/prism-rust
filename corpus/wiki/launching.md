@@ -112,7 +112,7 @@ Spawn the runtime's `java` (`javaw.exe` on Windows) with the working directory s
 
 The launcher's window is gone while the game runs ([overview.md](overview.md)), so nothing shows the log live: keep reading the pipes into a capped file beside `logs/latest.log`. Prism counts any non-zero exit code, or a kill by signal, as a crash, and stops there. Exit codes seen on 2026-12-22: 0 when 26.4.1's window was closed on Windows, 143 after a TERM signal on Linux (Java exits by itself, with a code and not by the signal), 1 when 26.4.1 lost its display.
 
-After the exit `crates/core/src/launch/crash.rs` reads the last 2 MiB of the output, of the newest `crash-reports/crash-*.txt` and of the newest `hs_err_pid*.log`, Java's own report. Only files from 2 s before the start or later count. The first line that fits is the reason (built 2026-12-27; no real crash has gone through it yet):
+After the exit `crates/core/src/launch/crash.rs` reads the last 2 MiB of the output, of the newest `crash-reports/crash-*.txt` and of the newest `hs_err_pid*.log`, Java's own report. Only files from 2 s before the start or later count. The one it offers to open never holds the sign-in: Java's report repeats the command line, so a file with the token or the profile ID in it is left alone and a masked copy, `logs/launcher-crash.log`, is offered. The first line that fits is the reason (built 2026-12-27; no real crash has gone through it yet):
 
 | What was found | Reason |
 |---|---|

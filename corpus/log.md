@@ -230,7 +230,7 @@ the steps. Next: brief 35.
 The advisory that made us copy Slint's window backend (RUSTSEC-2026-0724) now lists zbus 5.19.1 as fixed, the published
 crate asks for a zbus that 5.19.1 answers, and the lock has held 5.19.1 since brief 14. So the blocked todo's condition is
 met in another way than it names, and [brief 36](briefs/done/36-slints-own-window-backend-again.md) takes the copy out.
-Two todos from briefs 14 and 30: [a Java crash file may hold the access token](todos/a-java-crash-file-may-hold-the-access-token.md)
+Two todos from briefs 14 and 30: a Java crash file may hold the access token ([task 37](briefs/done/37-a-crash-file-we-open-holds-no-token.md))
 and [the notices leave out Rust's own library](todos/the-notices-leave-out-rusts-own-library.md).
 
 ## [2026-12-28] fix | Accounts: a removed account's sign-in, and a list that can't be saved
@@ -336,8 +336,16 @@ placeholder page is gone, since every page of the sidebar is built. Next: brief 
 Every open todo was read against today's code. What was already repaired is closed, what waits on something outside
 stays, and the rest became these briefs. Nothing was built.
 
-- [Task 37](briefs/todo/37-a-crash-file-we-open-holds-no-token.md), A crash file that the launcher opens holds no
+- [Task 37](briefs/done/37-a-crash-file-we-open-holds-no-token.md), A crash file that the launcher opens holds no
   access token: when a crash file holds the player's sign-in, the launcher makes a masked copy and opens that one.
 - [Task 38](briefs/todo/38-the-notices-name-rusts-library-and-windows-runtime.md), The notices name Rust's library and
   the Windows runtime: both archives carry the licences of Rust's own library, and the Windows notices those of the
   runtime linked into the program.
+
+## [2026-12-29] done | Task 37: a crash file that the launcher opens holds no access token
+
+Java's own crash report repeats the command line, and the access token is on it. When the file the launcher would offer after a
+crash holds the token or the profile ID, it now offers a masked copy, `logs/launcher-crash.log`, and leaves the file alone; the game's
+crash report too. If the copy can't be written, no report is offered. Mojang's Java 8 and 25 were made to crash with a made-up token:
+both cut `java_command:` after 1,998 characters, which can be inside the token, so a piece of it is hidden as well, in the game's
+output too. [engineering.md](wiki/engineering.md) has what was seen. The todo is closed. Next: brief 21.
