@@ -39,6 +39,9 @@ pub struct Server {
     pub port: u16,
     /// Who becomes an operator once the server has started. Gone when the server says it is done.
     pub pending_op: Option<String>,
+    /// The player has read how to let friends in from the game.
+    #[serde(skip_serializing_if = "is_false")]
+    pub join_note_shown: bool,
     /// As an installation's, with [`MINECRAFT`] among them.
     components: Vec<Component>,
     /// Keys this version doesn't know, written back as they were.
@@ -70,6 +73,7 @@ impl Server {
             memory_mb: new.memory_mb,
             port: new.port,
             pending_op: new.operator,
+            join_note_shown: false,
             components: vec![component(MINECRAFT, &new.minecraft)?],
             extra: toml::Table::new(),
         })
@@ -116,6 +120,7 @@ impl Server {
             // It becomes a command, so what isn't a name must not get there.
             pending_op: take::<String>(&mut table, "pending_op", FILE)
                 .filter(|name| check_player_name(name).is_ok()),
+            join_note_shown: take(&mut table, "join_note_shown", FILE).unwrap_or_default(),
             components,
             extra: table,
         }))
@@ -126,6 +131,10 @@ impl Server {
             Error::new(ErrorKind::Other, "a server can't be written as TOML").with_source(err)
         })
     }
+}
+
+fn is_false(it: &bool) -> bool {
+    !it
 }
 
 /// `Component` can only be read, so this reads one.

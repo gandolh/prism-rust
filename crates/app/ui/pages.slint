@@ -52,26 +52,3 @@ export component About inherits VerticalLayout {
         }
     }
 }
-
-// A screen that isn't built yet: its name and what comes.
-export component PlainPage inherits VerticalLayout {
-    in property <string> title;
-    in property <string> note;
-
-    padding: 32px;
-    spacing: 14px;
-    alignment: start;
-
-    Text {
-        text: root.title;
-        font-size: 28px;
-        color: Look.text;
-    }
-
-    Text {
-        text: root.note;
-        font-size: 15px;
-        color: Look.quiet;
-        wrap: word-wrap;
-    }
-}

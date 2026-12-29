@@ -27,6 +27,7 @@ use crate::screens::accounts::tests::{self as made_up, CLIENT, Store, signed_in}
 use crate::screens::installations::tests::write as write_installations;
 
 mod mods_page;
+mod servers_page;
 
 const DEV: bool = cfg!(feature = "dev-offline");
 const VERSIONS: &str = include_str!("../../../core/tests/fixtures/version_manifest_v2.json");
@@ -591,17 +592,6 @@ fn the_picker_works_from_the_keyboard() {
     desk.press(Key::Escape);
     assert_eq!(desk.rows(), []);
     assert!(desk.messages.is_empty());
-}
-
-#[test]
-fn every_page_to_come_says_so() {
-    let desk = Desk::ready();
-    for (page, note) in PAGES.iter().filter(|(_, note)| !note.is_empty()) {
-        desk.click(page);
-        let picture = desk.screen.picture(&page.to_lowercase());
-        assert_eq!(picture.at(1030, 660), [0x14, 0x17, 0x1c], "{page}: no Play");
-        assert!(desk.control(note).is_valid());
-    }
 }
 
 #[test]

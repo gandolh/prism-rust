@@ -8,14 +8,14 @@ pub mod play;
 pub mod servers;
 pub mod settings;
 
-/// The sidebar's names from top to bottom, and what a screen says while it isn't built.
-pub const PAGES: [(&str, &str); 6] = [
-    ("Play", ""),
-    ("Installations", ""),
-    ("Mods", ""),
-    ("Servers", servers::NOTE),
-    ("Accounts", ""),
-    ("Settings", ""),
+/// The sidebar's names from top to bottom.
+pub const PAGES: [&str; 6] = [
+    "Play",
+    "Installations",
+    "Mods",
+    "Servers",
+    "Accounts",
+    "Settings",
 ];
 /// Their places in it.
 pub const PLAY: i32 = 0;

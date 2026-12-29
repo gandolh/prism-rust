@@ -15,6 +15,7 @@ image.workspace = true
 open.workspace = true
 prism-rust-core.workspace = true
 rfd.workspace = true
+serde_json.workspace = true
 slint.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tokio-util.workspace = true
@@ -32,7 +33,7 @@ slint-build.workspace = true
 [dev-dependencies]
 i-slint-backend-testing.workspace = true
 png.workspace = true
-serde_json.workspace = true
+sha1.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 wiremock.workspace = true

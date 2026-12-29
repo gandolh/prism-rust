@@ -293,3 +293,13 @@ Where two of them added a sentence of the same name, the Mods screen's became `r
 before Play now counts installations, mods and accounts. [status.md](wiki/status.md) has their three rows, and
 [architecture.md](wiki/architecture.md) lost three lines to stay under the lint's limit, with nothing taken out.
 
+## [2026-12-29] done | Brief 32: the Servers screen and joining
+
+The sidebar's Servers page makes, starts, stops, sets up and deletes vanilla servers, shows their console with a line to type in, and
+joins one with an installation of its version, which it offers to make. A server without the player's own EULA tick doesn't start. The
+page tells the address friends on the network use (`if-addrs`), and what a firewall may ask. Servers run on while the window is closed
+for a game, and end with the app. The dev CLI has `server lan` and `server start --join`. 1.21.1 was started with a join against a port
+nothing listened on, and tried it; no real server was joined, which is the owner's step. `logs/latest.log` turned out to be no sign of
+a first start ([servers.md](wiki/servers.md)), and a new game folder seems to hold a join until its welcome page is left
+([launching.md](wiki/launching.md)). Tests no longer open pages or folders: everything the window opens goes through one function. The
+placeholder page is gone, since every page of the sidebar is built. Next: brief 27.

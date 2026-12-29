@@ -5,19 +5,23 @@ use std::time::Duration;
 use anyhow::Context as _;
 use prism_rust_core::build_info::{BuildInfo, user_agent};
 use prism_rust_core::endpoints::Endpoints;
+use prism_rust_core::installation::{Installation, InstallationStore};
+use prism_rust_core::launch::args::JoinTarget;
+use prism_rust_core::launch::{LaunchProfile, PlayRequest, play};
 use prism_rust_core::lock::DataLock;
 use prism_rust_core::net::client::{Client, ClientOptions};
 use prism_rust_core::server::properties::ONLINE_MODE;
 use prism_rust_core::server::{
     self, DEFAULT_PORT, EndReason, Ended, Entry, NewServer, RunningServer, ServerStore, StartMode,
-    State,
+    State, lan,
 };
+use prism_rust_core::settings::Settings;
 use prism_rust_core::task::{JobEvent, JobHandle, Stage};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, interval_at, sleep_until};
 
-use super::{Context, Told};
+use super::{Context, Told, launch};
 use crate::messages;
 
 const PVP: &str = "pvp";
@@ -62,6 +66,8 @@ enum Action {
         #[arg(value_name = "KEY=VALUE", value_parser = pair)]
         changes: Vec<(String, String)>,
     },
+    /// Print the addresses at which friends on your network find this computer
+    Lan,
     /// Delete a server with its world
     Delete { id: String },
     /// Run a server here. What you type goes to its console, and Ctrl-C stops it
@@ -70,18 +76,34 @@ enum Action {
         /// Type this into the console once players can join. Can be given again
         #[arg(long, value_name = "COMMAND")]
         send: Vec<String>,
-        /// Stop the server this many seconds after players can join, and read nothing you type
+        /// Then start this installation, which joins the server. When the game closes, so does the
+        /// server
+        #[arg(long, value_name = "INSTALLATION", requires = "offline")]
+        join: Option<String>,
+        /// Join without an account, under this name
+        #[arg(long, value_name = "NAME", requires = "join")]
+        offline: Option<String>,
+        /// Stop the server this many seconds after players can join, and read nothing you type. With
+        /// --join, close the game this many seconds after its start
         #[arg(long, value_name = "SECONDS")]
         stop_after: Option<u64>,
         /// Run a server whose EULA nobody accepted, up to where it says so
-        #[arg(long, hide = true, conflicts_with_all = ["send", "stop_after"])]
+        #[arg(long, hide = true, conflicts_with_all = ["send", "stop_after", "join"])]
         until_eula: bool,
     },
 }
 
 pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
+    act(args.action, client, context).await
+}
+
+async fn act(
+    action: Action,
+    client: impl Fn() -> anyhow::Result<Client>,
+    context: &Context,
+) -> anyhow::Result<()> {
     let store = ServerStore::new(&context.paths);
-    match args.action {
+    match action {
         Action::List => {
             let entries = store.list().await?;
             if entries.is_empty() {
@@ -133,6 +155,15 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
             change(&id, changes, &store, context).await?;
             println!("Saved.");
         }
+        Action::Lan => {
+            let addresses = tokio::task::spawn_blocking(lan::addresses).await??;
+            if addresses.is_empty() {
+                println!("{}", messages::NO_HOME_NETWORK);
+            }
+            for address in addresses {
+                println!("{address}");
+            }
+        }
         Action::Delete { id } => {
             let _lock = DataLock::acquire(&context.paths)?;
             store.delete(&id).await?;
@@ -141,15 +172,28 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
         Action::Start {
             id,
             send,
+            join,
+            offline,
             stop_after,
             until_eula,
         } => {
+            // A wrong id costs no start of the server.
+            let installations = InstallationStore::new(&context.paths);
+            let join = match join.zip(offline) {
+                Some((id, name)) => Some(Join {
+                    installation: installations.get(&id).await?,
+                    name,
+                }),
+                None => None,
+            };
             let plan = Plan {
                 send,
                 stop_after: stop_after.map(Duration::from_secs),
                 until_eula,
+                join,
+                sent: Notify::new(),
             };
-            return start(&id, &plan, &store, context).await;
+            return start(&id, &plan, &store, &client()?, context).await;
         }
     }
     Ok(())
@@ -209,6 +253,7 @@ async fn start(
     id: &str,
     plan: &Plan,
     store: &ServerStore,
+    client: &Client,
     context: &Context,
 ) -> anyhow::Result<()> {
     // Until the server has ended: it uses the files another copy could change.
@@ -220,7 +265,7 @@ async fn start(
         StartMode::Play
     };
     let handle = Handle::current();
-    let mut job = server::start(id, mode, store, &context.paths, &client()?, &handle);
+    let mut job = server::start(id, mode, store, &context.paths, client, &handle);
     let is_cancelled = tokio::select! {
         () = follow(&mut job) => false,
         () = asked.wait() => {
@@ -234,8 +279,13 @@ async fn start(
         server.stop();
     }
     let typed = (plan.stop_after.is_none() && !plan.until_eula).then(typed_lines);
-    let ended = drive(&server, plan, typed, asked.wait(), &mut std::io::stdout()).await;
+    let mut out = std::io::stdout();
+    let (ended, played) = tokio::join!(
+        drive(&server, plan, typed, asked.wait(), &mut out),
+        join_once_sent(&server, plan, store, client, context),
+    );
     println!("{}", messages::server_ended(&ended));
+    played?;
     let wanted = if plan.until_eula {
         EndReason::NeedsEula
     } else {
@@ -254,10 +304,75 @@ struct Plan {
     send: Vec<String>,
     stop_after: Option<Duration>,
     until_eula: bool,
+    join: Option<Join>,
+    /// Players can join, and `send` is typed.
+    sent: Notify,
+}
+
+struct Join {
+    installation: Installation,
+    name: String,
+}
+
+/// Plays on the server as soon as its first commands are typed. The game and the server end
+/// together, whichever is the first to.
+async fn join_once_sent(
+    server: &RunningServer,
+    plan: &Plan,
+    store: &ServerStore,
+    client: &Client,
+    context: &Context,
+) -> anyhow::Result<()> {
+    let Some(join) = &plan.join else {
+        return Ok(());
+    };
+    tokio::select! {
+        () = plan.sent.notified() => {}
+        _ = server.wait() => return Ok(()),
+    }
+    let played = play_on(server, join, plan.stop_after, store, client, context).await;
+    server.stop();
+    played
+}
+
+async fn play_on(
+    server: &RunningServer,
+    join: &Join,
+    stop_after: Option<Duration>,
+    store: &ServerStore,
+    client: &Client,
+    context: &Context,
+) -> anyhow::Result<()> {
+    let settings = Settings::load(&context.paths)?.settings;
+    let installations = InstallationStore::new(&context.paths);
+    let installation = join.installation.clone();
+    let version = installation.minecraft().to_owned();
+    let profile = LaunchProfile::Offline {
+        name: join.name.clone(),
+    };
+    let mut request =
+        PlayRequest::from_installation(installation, &installations, &settings, profile);
+    request.join = Some(JoinTarget {
+        host: "localhost".to_owned(),
+        port: store.get(server.id()).await?.port,
+    });
+    let mut job = play(request, &context.paths, client, &Handle::current());
+    let cancel = job.cancel.clone();
+    tokio::select! {
+        () = launch::follow(&mut job) => {}
+        _ = server.wait() => cancel.cancel(),
+    }
+    let game = job.wait().await?;
+    println!("Minecraft {version} started (pid {}).", game.pid);
+    let stop_after = stop_after.map(|after| after.as_secs());
+    tokio::select! {
+        closed = launch::until_closed(&game, stop_after) => closed,
+        _ = server.wait() => launch::stop(&game).await,
+    }
 }
 
 /// Prints the server's console and types into it until it has ended. The end of `typed`, or `asked`,
-/// stops it.
+/// stops it. `sent` is told once players can join and `send` is typed.
 async fn drive(
     server: &RunningServer,
     plan: &Plan,
@@ -279,7 +394,9 @@ async fn drive(
             State::Running if !was_ready => {
                 was_ready = true;
                 plan.send.iter().for_each(|line| tell(server, line));
-                stop_at = plan.stop_after.map(|after| Instant::now() + after);
+                plan.sent.notify_one();
+                let own_end = plan.stop_after.filter(|_| plan.join.is_none());
+                stop_at = own_end.map(|after| Instant::now() + after);
                 if plan.until_eula {
                     // It should have ended before this.
                     server.stop();
@@ -306,7 +423,10 @@ async fn drive(
                 Some(line) => tell(server, &line),
                 None => {
                     typed = None;
-                    server.stop();
+                    // With a game on it, that one's end stops it.
+                    if plan.join.is_none() {
+                        server.stop();
+                    }
                 }
             },
             () = &mut asked, if !was_asked => {
@@ -451,6 +571,10 @@ fn stage_words(stage: Stage) -> String {
         Stage::Starting => "Starting the server".to_owned(),
     }
 }
+
+#[cfg(test)]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod join_tests;
 
 /// A script stands in for the server.
 #[cfg(test)]

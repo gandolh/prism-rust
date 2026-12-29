@@ -207,7 +207,10 @@ fn warning(text: String) -> ModRow {
 
 /// Changes only the rows that differ while their number stays, so the switch that has the keyboard
 /// keeps it. Otherwise a new model.
-fn updated<T: Clone + PartialEq + 'static>(old: &ModelRc<T>, new: Vec<T>) -> Option<ModelRc<T>> {
+pub(super) fn updated<T: Clone + PartialEq + 'static>(
+    old: &ModelRc<T>,
+    new: Vec<T>,
+) -> Option<ModelRc<T>> {
     if old.row_count() != new.len() {
         return Some(ModelRc::new(VecModel::from(new)));
     }

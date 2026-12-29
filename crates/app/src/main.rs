@@ -5,6 +5,7 @@
 mod app;
 mod job;
 mod messages;
+mod outside;
 mod panics;
 mod picker;
 mod screens;
@@ -209,6 +210,8 @@ fn run(options: &Options, setup: Setup, runtime: &Runtime) -> Result<(), Broken>
     // Slint makes the GL context inside the loop. When that fails, the loop ends with the error and
     // every later window would get the same renderer, so only a new process can use the other one.
     let ended = slint::run_event_loop_until_quit();
+    // They run only as long as the launcher does, and each saves its world first.
+    runtime.block_on(app.stop_servers());
     match ended.err().or_else(|| app.take_broken()) {
         None => Ok(()),
         Some(err) => Err(Broken {

@@ -1,0 +1,972 @@
+import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
+import { Look } from "look.slint";
+import { Choice, Picker, TextButton, TextLink, Toggle, Trouble } from "controls.slint";
+
+export struct ServerRow {
+    id: string,
+    name: string,
+    note: string,
+    status: string,
+    can-start: bool,
+    can-stop: bool,
+    can-join: bool,
+    // Otherwise it can be opened or deleted only.
+    usable: bool,
+}
+
+export struct SettingRow {
+    key: string,
+    label: string,
+    // "text", "words" or "switch".
+    kind: string,
+    value: string,
+    // Of a switch.
+    on: bool,
+    choices: [Choice],
+    chosen: int,
+    // Why it can't be saved, or what the value does.
+    warning: string,
+}
+
+// What the Servers screen shows. The state behind it is Rust's: a callback only says what was asked.
+export global ServersView {
+    in property <[ServerRow]> rows;
+    // Where the rows would be, when there are none.
+    in property <string> in-their-place;
+    in property <bool> can-change;
+    in property <string> problem;
+    in property <string> details;
+    in property <bool> asks;
+    in property <string> question;
+    in property <string> yes;
+    in property <string> no;
+    in property <bool> deletes;
+
+    // A server's own page.
+    in property <bool> page-open;
+    in property <ServerRow> server;
+    in property <string> progress;
+    in property <bool> needs-eula;
+    in property <string> address;
+    in property <string> firewall;
+    in property <[string]> console;
+    // Another number whenever the console has more lines.
+    in property <int> printed;
+    in-out property <string> command;
+    in property <string> refusal;
+
+    // The form for a new one.
+    in property <bool> form-open;
+    in-out property <string> name;
+    in property <string> name-problem;
+    in property <string> version-text;
+    in property <[Choice]> versions;
+    in property <int> version-chosen: -1;
+    in property <bool> can-pick-version;
+    in property <bool> snapshots;
+    in property <string> list-problem;
+    in property <bool> accepts-eula;
+    in property <bool> makes-operator;
+    in-out property <string> operator;
+    in property <string> operator-problem;
+    // What the making of it is doing, or empty.
+    in property <string> creating;
+    in property <bool> can-create;
+
+    // The settings.
+    in property <bool> settings-open;
+    in property <[SettingRow]> settings;
+    in property <bool> can-save;
+    in property <string> cant-save;
+    // PvP is a rule of the running game, not one of the settings.
+    in property <bool> pvp-rule;
+    in property <bool> can-turn-pvp;
+    in property <string> told;
+
+    // In both forms.
+    in property <string> memory-text;
+    in property <[Choice]> memories;
+    in property <int> memory-chosen;
+    in property <string> memory-warning;
+
+    callback opened();
+    callback add();
+    callback show(string);
+    callback back();
+    callback start(string);
+    callback stop(string);
+    callback join(string);
+    callback open-folder(string);
+    callback ask-delete(string);
+    callback answer(bool);
+    callback read-eula();
+    callback accept-eula();
+    callback send(string);
+    callback open-settings();
+    callback rename(string);
+    callback pick-version(string);
+    callback show-snapshots(bool);
+    callback accept-when-made(bool);
+    callback make-operator(bool);
+    callback name-operator(string);
+    callback retry();
+    callback create();
+    callback set(string, string);
+    callback turn-pvp(bool);
+    callback save();
+    callback pick-memory(string);
+    callback leave();
+}
+
+// The one button that starts it or stops it.
+component StartStop inherits TextButton {
+    in property <ServerRow> server;
+
+    text: root.server.can-start || root.server.status == "Stopped" ? "Start" : "Stop";
+    primary: self.text == "Start";
+    enabled: root.server.can-start || root.server.can-stop;
+    clicked => {
+        if root.server.can-start {
+            ServersView.start(root.server.id);
+        } else {
+            ServersView.stop(root.server.id);
+        }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <ServerRow> entry;
+
+    border-radius: 8px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+    accessible-role: list-item;
+    accessible-label: root.entry.name;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        spacing: 14px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.entry.name;
+                font-size: 16px;
+                color: Look.text;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.entry.note;
+                font-size: 13px;
+                color: Look.quiet;
+                overflow: elide;
+            }
+        }
+
+        if root.entry.usable: Text {
+            text: root.entry.status;
+            font-size: 14px;
+            color: root.entry.status == "Stopped" ? Look.quiet : Look.text;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                if root.entry.usable: StartStop {
+                    server: root.entry;
+                }
+
+                if root.entry.usable: TextButton {
+                    text: "Join";
+                    enabled: root.entry.can-join;
+                    clicked => {
+                        ServersView.join(root.entry.id);
+                    }
+                }
+
+                if root.entry.usable: TextButton {
+                    text: "Manage";
+                    clicked => {
+                        ServersView.show(root.entry.id);
+                    }
+                }
+
+                if !root.entry.usable: TextButton {
+                    text: "Open folder";
+                    clicked => {
+                        ServersView.open-folder(root.entry.id);
+                    }
+                }
+
+                if !root.entry.usable: TextButton {
+                    text: "Delete";
+                    enabled: ServersView.can-change;
+                    clicked => {
+                        ServersView.ask-delete(root.entry.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component List inherits VerticalLayout {
+    padding: 32px;
+    spacing: 18px;
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        // As wide as the rows, which leave room for the scroll bar.
+        padding-right: 12px;
+        spacing: 16px;
+
+        Text {
+            horizontal-stretch: 1;
+            text: "Servers";
+            font-size: 28px;
+            color: Look.text;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            TextButton {
+                text: "New server";
+                primary: true;
+                enabled: ServersView.can-change;
+                clicked => {
+                    ServersView.add();
+                }
+            }
+        }
+    }
+
+    if ServersView.problem != "": Trouble {
+        vertical-stretch: 0;
+        words: ServersView.problem;
+        details: ServersView.details;
+    }
+
+    if ServersView.in-their-place != "": Text {
+        text: ServersView.in-their-place;
+        font-size: 15px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    ListView {
+        vertical-stretch: 1;
+
+        for entry in ServersView.rows: Rectangle {
+            height: 80px;
+
+            Row {
+                x: 0;
+                y: 0;
+                width: parent.width - 12px;
+                height: 70px;
+                entry: entry;
+            }
+        }
+    }
+}
+
+component Label inherits Text {
+    font-size: 13px;
+    color: Look.quiet;
+    accessible-role: none;
+}
+
+component Warning inherits Text {
+    font-size: 13px;
+    color: Look.warning;
+    wrap: word-wrap;
+}
+
+// What the server printed, which stays at its newest line until the player scrolls up.
+component Console inherits Rectangle {
+    private property <bool> follows: true;
+    private property <int> printed: ServersView.printed;
+    private property <length> length: lines.content-height;
+
+    function show-the-end() {
+        if root.follows && ServersView.console.length > 0 {
+            lines.ensure-row-visible(ServersView.console.length - 1, ScrollBehavior.instant);
+        }
+    }
+
+    border-radius: 8px;
+    background: Look.card;
+    border-width: 1px;
+    border-color: Look.line;
+
+    changed printed => {
+        root.show-the-end();
+    }
+    // The list knows how long it is only after it was drawn.
+    changed length => {
+        root.show-the-end();
+    }
+
+    if ServersView.console.length == 0: Text {
+        x: 14px;
+        y: 12px;
+        width: parent.width - 28px;
+        text: "What the server says is shown here while it runs.";
+        font-size: 13px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    lines := ListView {
+        x: 14px;
+        y: 10px;
+        width: parent.width - 18px;
+        height: parent.height - 20px;
+        accessible-label: "Console";
+        scrolled => {
+            root.follows = self.content-y <= self.visible-height - self.content-height + 30px;
+        }
+
+        for line in ServersView.console: Text {
+            width: lines.visible-width - 14px;
+            text: line;
+            font-size: 13px;
+            color: Look.text;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component Page inherits VerticalLayout {
+    padding: 32px;
+    spacing: 14px;
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        spacing: 16px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+
+            Text {
+                text: ServersView.server.name;
+                font-size: 28px;
+                color: Look.text;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: ServersView.server.note + ". " + ServersView.server.status + ".";
+                font-size: 15px;
+                color: Look.quiet;
+                wrap: word-wrap;
+            }
+
+            if ServersView.progress != "": Text {
+                text: ServersView.progress;
+                font-size: 14px;
+                color: Look.quiet;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            TextButton {
+                text: "All servers";
+                clicked => {
+                    ServersView.back();
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        alignment: start;
+        spacing: 8px;
+
+        StartStop {
+            server: ServersView.server;
+            enabled: (ServersView.server.can-start && !ServersView.needs-eula) || ServersView.server.can-stop;
+        }
+
+        TextButton {
+            text: "Join";
+            enabled: ServersView.server.can-join;
+            clicked => {
+                ServersView.join(ServersView.server.id);
+            }
+        }
+
+        TextButton {
+            text: "Server settings";
+            clicked => {
+                ServersView.open-settings();
+            }
+        }
+
+        TextButton {
+            text: "Open folder";
+            clicked => {
+                ServersView.open-folder(ServersView.server.id);
+            }
+        }
+
+        TextButton {
+            text: "Delete";
+            enabled: ServersView.can-change;
+            clicked => {
+                ServersView.ask-delete(ServersView.server.id);
+            }
+        }
+    }
+
+    if ServersView.problem != "": Trouble {
+        vertical-stretch: 0;
+        words: ServersView.problem;
+        details: ServersView.details;
+    }
+
+    if ServersView.needs-eula: VerticalLayout {
+        vertical-stretch: 0;
+        spacing: 8px;
+
+        HorizontalLayout {
+            alignment: start;
+
+            TextLink {
+                text: "Read Mojang's EULA";
+                clicked => {
+                    ServersView.read-eula();
+                }
+            }
+        }
+
+        Toggle {
+            text: "I accept Mojang's Minecraft EULA";
+            enabled: ServersView.can-change;
+            toggled => {
+                ServersView.accept-eula();
+            }
+        }
+    }
+
+    if ServersView.address != "" || ServersView.firewall != "": VerticalLayout {
+        vertical-stretch: 0;
+        spacing: 3px;
+
+        // To copy the address from.
+        if ServersView.address != "": TextInput {
+            text: ServersView.address;
+            read-only: true;
+            single-line: false;
+            font-size: 14px;
+            color: Look.text;
+            selection-background-color: Look.accent;
+            selection-foreground-color: Look.on-accent;
+            wrap: word-wrap;
+            accessible-label: "Address";
+        }
+
+        if ServersView.firewall != "": Text {
+            text: ServersView.firewall;
+            font-size: 13px;
+            color: Look.quiet;
+            wrap: word-wrap;
+        }
+    }
+
+    Console {
+        vertical-stretch: 1;
+        min-height: 96px;
+    }
+
+    VerticalLayout {
+        vertical-stretch: 0;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            LineEdit {
+                horizontal-stretch: 1;
+                height: 36px;
+                font-size: 14px;
+                placeholder-text: "A command, such as list or whitelist add";
+                text <=> ServersView.command;
+                accessible-label: "Command";
+                accepted(text) => {
+                    ServersView.send(text);
+                }
+            }
+
+            TextButton {
+                text: "Send";
+                clicked => {
+                    ServersView.send(ServersView.command);
+                }
+            }
+        }
+
+        if ServersView.refusal != "": Warning {
+            text: ServersView.refusal;
+        }
+    }
+}
+
+component Memory inherits VerticalLayout {
+    in property <bool> enabled: true;
+
+    spacing: 6px;
+
+    Label {
+        text: "Memory";
+    }
+
+    Picker {
+        label: "Memory";
+        down: true;
+        text: ServersView.memory-text;
+        choices: ServersView.memories;
+        chosen: ServersView.memory-chosen;
+        enabled: root.enabled;
+        picked(size) => {
+            ServersView.pick-memory(size);
+        }
+    }
+
+    if ServersView.memory-warning != "": Warning {
+        text: ServersView.memory-warning;
+    }
+}
+
+component NewServer inherits VerticalLayout {
+    private property <bool> can-edit: ServersView.creating == "";
+
+    padding: 32px;
+    spacing: 16px;
+    alignment: start;
+
+    Text {
+        text: "New server";
+        font-size: 28px;
+        color: Look.text;
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
+        Label {
+            text: "Name";
+        }
+
+        LineEdit {
+            height: 38px;
+            font-size: 15px;
+            text <=> ServersView.name;
+            enabled: root.can-edit;
+            accessible-label: "Name";
+            edited(name) => {
+                ServersView.rename(name);
+            }
+        }
+
+        if ServersView.name-problem != "": Warning {
+            text: ServersView.name-problem;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
+        Label {
+            text: "Version";
+        }
+
+        Picker {
+            label: "Version";
+            down: true;
+            text: ServersView.version-text;
+            choices: ServersView.versions;
+            chosen: ServersView.version-chosen;
+            enabled: ServersView.can-pick-version && root.can-edit;
+            picked(version) => {
+                ServersView.pick-version(version);
+            }
+        }
+
+        Rectangle {
+            height: 2px;
+        }
+
+        Toggle {
+            text: "Show snapshots";
+            on: ServersView.snapshots;
+            enabled: ServersView.can-pick-version && root.can-edit;
+            toggled(on) => {
+                ServersView.show-snapshots(on);
+            }
+        }
+
+        if ServersView.list-problem != "": Warning {
+            text: ServersView.list-problem;
+        }
+
+        if ServersView.list-problem != "": HorizontalLayout {
+            alignment: start;
+
+            TextButton {
+                text: "Retry";
+                clicked => {
+                    ServersView.retry();
+                }
+            }
+        }
+    }
+
+    Memory {
+        enabled: root.can-edit;
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        Toggle {
+            text: "Make me an operator, who can add friends and use commands";
+            on: ServersView.makes-operator;
+            enabled: root.can-edit;
+            toggled(on) => {
+                ServersView.make-operator(on);
+            }
+        }
+
+        if ServersView.makes-operator: LineEdit {
+            height: 38px;
+            font-size: 15px;
+            placeholder-text: "Your player name";
+            text <=> ServersView.operator;
+            enabled: root.can-edit;
+            accessible-label: "Your player name";
+            edited(name) => {
+                ServersView.name-operator(name);
+            }
+        }
+
+        if ServersView.operator-problem != "": Warning {
+            text: ServersView.operator-problem;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        HorizontalLayout {
+            alignment: start;
+
+            TextLink {
+                text: "Read Mojang's EULA";
+                clicked => {
+                    ServersView.read-eula();
+                }
+            }
+        }
+
+        Toggle {
+            text: "I accept Mojang's Minecraft EULA";
+            on: ServersView.accepts-eula;
+            enabled: root.can-edit;
+            toggled(on) => {
+                ServersView.accept-when-made(on);
+            }
+        }
+    }
+
+    if ServersView.problem != "": Trouble {
+        words: ServersView.problem;
+        details: ServersView.details;
+    }
+
+    if ServersView.creating != "": Text {
+        text: ServersView.creating;
+        font-size: 14px;
+        color: Look.quiet;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+
+        TextButton {
+            text: "Create";
+            primary: true;
+            enabled: ServersView.can-create;
+            clicked => {
+                ServersView.create();
+            }
+        }
+
+        TextButton {
+            text: "Cancel";
+            clicked => {
+                ServersView.leave();
+            }
+        }
+    }
+}
+
+component Setting inherits VerticalLayout {
+    in property <SettingRow> entry;
+
+    spacing: 6px;
+
+    if root.entry.kind != "switch": Label {
+        text: root.entry.label;
+    }
+
+    if root.entry.kind == "text": LineEdit {
+        height: 38px;
+        font-size: 15px;
+        text: root.entry.value;
+        enabled: ServersView.can-save;
+        accessible-label: root.entry.label;
+        edited(value) => {
+            ServersView.set(root.entry.key, value);
+        }
+    }
+
+    if root.entry.kind == "words": Picker {
+        label: root.entry.label;
+        down: true;
+        text: root.entry.value;
+        choices: root.entry.choices;
+        chosen: root.entry.chosen;
+        enabled: ServersView.can-save;
+        picked(value) => {
+            ServersView.set(root.entry.key, value);
+        }
+    }
+
+    if root.entry.kind == "switch": Toggle {
+        text: root.entry.label;
+        on: root.entry.on;
+        enabled: ServersView.can-save;
+        toggled(on) => {
+            ServersView.set(root.entry.key, on ? "true" : "false");
+        }
+    }
+
+    if root.entry.warning != "": Warning {
+        text: root.entry.warning;
+    }
+}
+
+component Settings inherits VerticalLayout {
+    padding: 32px;
+    spacing: 16px;
+    alignment: start;
+
+    Text {
+        text: "Server settings";
+        font-size: 28px;
+        color: Look.text;
+    }
+
+    if ServersView.cant-save != "": Warning {
+        text: ServersView.cant-save;
+    }
+
+    for entry in ServersView.settings: Setting {
+        entry: entry;
+    }
+
+    if ServersView.pvp-rule: VerticalLayout {
+        spacing: 8px;
+
+        Label {
+            text: "PvP";
+        }
+
+        Text {
+            text: "From Minecraft 1.21.9 on, PvP is changed while the server runs.";
+            font-size: 14px;
+            color: Look.text;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+
+            TextButton {
+                text: "Turn PvP on";
+                enabled: ServersView.can-turn-pvp;
+                clicked => {
+                    ServersView.turn-pvp(true);
+                }
+            }
+
+            TextButton {
+                text: "Turn PvP off";
+                enabled: ServersView.can-turn-pvp;
+                clicked => {
+                    ServersView.turn-pvp(false);
+                }
+            }
+        }
+
+        if ServersView.told != "": Text {
+            text: ServersView.told;
+            font-size: 13px;
+            color: Look.quiet;
+            wrap: word-wrap;
+        }
+    }
+
+    Memory {
+        enabled: ServersView.can-save;
+    }
+
+    if ServersView.problem != "": Trouble {
+        words: ServersView.problem;
+        details: ServersView.details;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+
+        TextButton {
+            text: "Save";
+            primary: true;
+            enabled: ServersView.can-save;
+            clicked => {
+                ServersView.save();
+            }
+        }
+
+        TextButton {
+            text: ServersView.can-save ? "Cancel" : "Back";
+            clicked => {
+                ServersView.leave();
+            }
+        }
+    }
+}
+
+// Over the page until it is answered. No has the keyboard, and Escape is No.
+component Question inherits Rectangle {
+    background: Look.back.with-alpha(0.75);
+
+    init => {
+        no.focus();
+    }
+
+    TouchArea { }
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                ServersView.answer(false);
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            width: min(460px, root.width - 48px);
+            height: content.preferred-height;
+            border-radius: 10px;
+            background: Look.card;
+            border-width: 1px;
+            border-color: Look.quiet;
+
+            content := VerticalLayout {
+                padding: 20px;
+                spacing: 18px;
+
+                Text {
+                    text: ServersView.question;
+                    font-size: 15px;
+                    color: Look.text;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+
+                    TextButton {
+                        text: ServersView.yes;
+                        primary: !ServersView.deletes;
+                        danger: ServersView.deletes;
+                        clicked => {
+                            ServersView.answer(true);
+                        }
+                    }
+
+                    no := TextButton {
+                        text: ServersView.no;
+                        clicked => {
+                            ServersView.answer(false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ServersPage {
+    init => {
+        ServersView.opened();
+    }
+
+    if !ServersView.page-open && !ServersView.form-open && !ServersView.settings-open: List {
+        width: 100%;
+        height: 100%;
+    }
+
+    if ServersView.page-open: Page {
+        width: 100%;
+        height: 100%;
+    }
+
+    // Taller than a small window.
+    if ServersView.form-open || ServersView.settings-open: ScrollView {
+        width: 100%;
+        height: 100%;
+
+        // A layout tells the scroll area how tall it is.
+        HorizontalLayout {
+            alignment: start;
+
+            if ServersView.form-open: NewServer {
+                width: min(544px, root.width);
+            }
+
+            if ServersView.settings-open: Settings {
+                width: min(544px, root.width);
+            }
+        }
+    }
+
+    if ServersView.asks: Question {
+        width: 100%;
+        height: 100%;
+    }
+}

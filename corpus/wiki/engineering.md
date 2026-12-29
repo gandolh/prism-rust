@@ -64,6 +64,7 @@ xtask/                cargo xtask check | fast | fixtures | win | dist
 | Temp files | `tempfile` 3.27.0, MIT/Apache | test folders; `NamedTempFile::new_in` for atomic writes | |
 | One launcher at a time | `fs4` 1.1.1, MIT/Apache | lock file in the data folder | `fs2` (2018) |
 | How much memory the computer has | `sysinfo` 0.40.5, MIT, `default-features = false`, `features = ["system"]` | the automatic memory and the sizes a player can pick; core forbids the `unsafe` a Windows call needs | reading `/proc/meminfo` and a Windows call of our own |
+| This computer's network addresses | `if-addrs` 0.16.0, MIT or BSD-3-Clause | the adapters with their names and addresses, for the line that tells friends where to join; it asks the system itself (`GetAdaptersAddresses`, `getifaddrs`) | `ipconfig` and `ip` (child processes, text to parse) |
 | Paths for Java | `dunce` 1.0.5, CC0/MIT-0/Apache | canonical paths without the `\\?\` prefix | `std::fs::canonicalize` |
 | What Windows shows of the app | `embed-resource` 3.0.12, MIT, in the app's build script | compiles the icon, the manifest and the version with llvm-mingw's `windres` | `winresource` (writes its own `.rc`; ours is a file to read) |
 | Release archives | `tar` 0.4.47 without its `xattr` feature and `flate2` 1.1.11, MIT/Apache; xtask only | the Linux `tar.gz`, with the program's mode set | the system's `tar` (writes the builder's user name) |

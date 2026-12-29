@@ -76,6 +76,7 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
                 source: Source::Version(version),
                 profile,
                 memory_mb: loaded.settings.default_memory_mb,
+                join: None,
             }
         }
     };
@@ -93,13 +94,20 @@ pub async fn run(args: Args, context: &Context) -> anyhow::Result<()> {
     follow(&mut job).await;
     let game = job.wait().await?;
     println!("Minecraft {version} started (pid {}).", game.pid);
+    until_closed(&game, args.stop_after).await
+}
 
-    let ended = match args.stop_after {
+/// Waits for the game's end, or asks for it after so many seconds, and says how it ended.
+pub(super) async fn until_closed(
+    game: &RunningGame,
+    stop_after: Option<u64>,
+) -> anyhow::Result<()> {
+    let ended = match stop_after {
         None => game.wait().await,
         Some(seconds) => tokio::select! {
             ended = game.wait() => ended,
             () = sleep(Duration::from_secs(seconds)) => {
-                stop(&game).await?;
+                stop(game).await?;
                 println!("Stopped the game after {seconds} seconds, as asked.");
                 return Ok(());
             }
@@ -129,7 +137,7 @@ fn ending(verdict: &Verdict) -> String {
 
 /// Prints each stage as it starts, how far a download is once a second, and the job's events, until
 /// the job ends.
-async fn follow<T>(job: &mut JobHandle<T>) {
+pub(super) async fn follow<T>(job: &mut JobHandle<T>) {
     let second = Duration::from_secs(1);
     let mut seconds = interval_at(Instant::now() + second, second);
     let mut shown = None;
@@ -179,7 +187,7 @@ fn downloaded(progress: Progress) -> String {
 }
 
 /// Asks the game to close, and ends it if it doesn't.
-async fn stop(game: &RunningGame) -> anyhow::Result<()> {
+pub(super) async fn stop(game: &RunningGame) -> anyhow::Result<()> {
     for by_force in [false, true] {
         let mut command = end_command(game.pid, by_force);
         command.stdout(Stdio::null()).stderr(Stdio::null());

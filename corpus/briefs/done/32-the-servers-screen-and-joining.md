@@ -59,3 +59,56 @@ The rest of `crates/core/src/server/` (call brief 26's code), `crates/core/src/i
 Before the builder session: brief 26's scratch server exists in the WSL data folder with your own EULA acceptance (brief 26's owner step); give its id to the controller.
 
 After the build, on the Windows PC, in a dev build: create a server with "Make me an operator" ticked and your dev build's player name, and tick the EULA yourself. Before the first start, turn off online mode in the properties form (the dev build has no signed-in account, and the operator entry is made for the mode the server starts in). Start it, then join it from the launcher. For a friend on a second computer on the same network, type `whitelist add <friend's name>` in the console before they join with the address shown. Turn online mode back on afterwards. Say what felt wrong, and whether the firewall prompt appeared.
+
+## Outcome (2026-12-29)
+
+**The Servers screen is built, and nobody has joined a real server with it yet.** A player makes a vanilla server, ticks
+Mojang's EULA, changes its settings, starts and stops it, reads and types in its console, joins it with one button and sees the
+address friends on the network use. Mojang's EULA was accepted for no server here, so everything past it was tested with a script
+in Java's place. The game itself was started twice with a join, against a port nothing listened on.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check` | **not run here.** Format, clippy for the three crates in both builds, `cargo deny` and the tests of the three crates pass |
+| The brief's tests | yes, listed below |
+| A real join | **not run**, an owner step. In its place: the script test of `server start --send --join --offline`, and a real start of 1.21.1 on Linux, on a virtual display without sound, whose log says `Connecting to localhost, 25999` and then `Couldn't connect to server` |
+| A real start of 1.19.4 with `--server` and `--port` | **not run**; the arguments are tested |
+| `server lan` on Windows against `ipconfig.exe` | **not run**, an owner step |
+| The corpus lint passes | yes |
+
+| Decision | The test that holds it |
+|---|---|
+| Quick Play for 1.20.1, `--server` and `--port` for 1.19.4 | `a_game_joins_a_server_the_way_its_version_can` |
+| Which addresses are told, and the way out wins | the four tests in `server/lan.rs`, `every_address_that_may_be_it_is_told_with_the_port_only_when_needed` |
+| The join note once, and only for an operator | `the_join_note_comes_once_and_only_for_an_operator`, `the_join_note_is_remembered_once_it_was_shown` |
+| Delete refused while it runs, asked once | `a_server_that_isnt_stopped_isnt_deleted` |
+| The firewall note before a first start only | `windows_firewall_is_told_before_a_first_start_only` |
+| The EULA is the player's: unticked, no start | `a_server_is_made_and_its_eula_waits_for_the_player`, `a_server_without_the_eula_shows_its_page_instead_of_starting` |
+| Port in use offers the next free one | `a_taken_port_offers_the_next_one_and_the_start_goes_on` |
+| Settings saved only while stopped, PvP by version | `only_changed_settings_are_saved_and_only_of_a_stopped_server`, `pvp_is_a_switch_or_a_rule_of_the_running_game` |
+| The installation a join plays, or the offer to make one | `a_join_plays_an_installation_of_the_servers_version`, `a_join_without_an_installation_makes_one` |
+| Servers outlive the window and end with the app | `the_console_shows_the_server_and_the_end_of_the_app_stops_it` |
+| The dev CLI's join, in the order the brief gives | the three tests in `crates/cli/src/cmd/server/join_tests.rs` |
+
+The screens were drawn into memory and looked at, at 1280 x 720 and at 960 x 600.
+
+**The tests opened a real page.** Between about 12:14 and 12:45 on 2026-12-29 one of the new tests let the app follow "Read Mojang's
+EULA", and ten test runs each opened that page in the computer's browser. The test now reads the request and doesn't pass it on, and
+everything the window opens goes through `crates/app/src/outside.rs`, which opens nothing in a test build.
+
+**Different from the brief:**
+
+- The firewall note can't go by `logs/latest.log`: making the server with `--initSettings` leaves one, so the note would never have
+  shown. A server counts as new while it has neither `ops.json` nor its world folder.
+- The EULA box is the switch the other screens use, since the app has no checkbox.
+- `launch/mod.rs` has a `join` in `PlayRequest`, which the brief didn't list: the arguments are built from it.
+- The settings form also has the server's memory, because a server that ran out of it tells the player to give it more.
+- The port question also goes on with the start it interrupted.
+- The join note breaks its line before the command, which was split after its slash.
+- From 1.21.9 on PvP has two buttons that work while the server runs, since the file no longer has it.
+- With `--join`, the end of standard input doesn't stop the server: the game's end does.
+- The placeholder page for screens that aren't built went with its last user.
+
+**For briefs 27 to 29, 33 and 34:** `screens/servers.rs` decides, `app/servers_page.rs` does the work, `ui/servers.slint` draws. A
+server's page has room for more buttons beside "Server settings". `screens/servers/known.rs` reads what is on disk about a server.
+Core knows running servers by id for the whole process, and `stop_all` ends every one, so tests that start servers take turns.

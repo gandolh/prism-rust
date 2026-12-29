@@ -26,6 +26,8 @@ fontique = { version = "=0.12.0", default-features = false, features = ["fontcon
 fs4 = "1.1.1"
 getrandom = "0.4.4"
 i-slint-backend-testing = "=1.19.1"
+# The network interfaces and their addresses, which the standard library can't list.
+if-addrs = "0.16.0"
 # In Slint's tree already, for the same picture format.
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # Its default store for each system: Credential Manager, Keychain, the Secret Service.

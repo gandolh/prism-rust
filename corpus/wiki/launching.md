@@ -1,6 +1,6 @@
 ---
 summary: How to install and launch a vanilla Minecraft version from Mojang's own metadata, exact enough to build from - manifest, version JSON and inheritsFrom, the rule engine, libraries and natives in both eras, client jar, assets including the legacy layouts, logging config, every argument placeholder, classpath, spawning, crash detection, the offline development profile, Quick Play, a test set of versions and the traps found. Checked on 2026-12-21 against all 936 live version JSONs and Prism's source; 26.4.1 and 1.16.5 were launched on 2026-12-22, with the log lines that show they reached the title screen; 1.7.10 to 1.12.2 are installed and their command line is built since 2026-12-23, and none of them has been started yet. The Java runtime part is in java-runtime.md, sign-in in sign-in.md.
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 # Launching a vanilla version
 
@@ -160,8 +160,9 @@ Name: what the developer types. UUID: Java's `UUID.nameUUIDFromBytes("OfflinePla
 ## Quick Play
 
 - 23w14a (1.20) on: set `is_quick_play_singleplayer` and fill `quickPlaySingleplayer` with the world's folder name, or set `is_quick_play_multiplayer` with `host:port`. Realms takes a Realm id. From 25w19a (1.21.6) the world name may be empty (last played world). Detect support from the merged `arguments.game` containing the feature, as Prism does.
+- In a game folder without an `options.txt`, 1.21.1 didn't join in five minutes. With `onboardAccessibility:false` in that file it tried at once: the log says `Connecting to localhost, 25999` (both seen 2026-12-29 on Linux, against a port nothing listened on). So its accessibility welcome page seems to hold the join until the player leaves it (inferred: nobody looked at the screen).
 - `has_quick_plays_support` turns on `--quickPlayPath`, a file relative to the game folder where the game writes a JSON log of what it joined. Leave it off.
-- 13w16a to 23w13a: append `--server <host> --port <port>` to the game arguments (Prism does). No singleplayer equivalent. Older versions: unverified, offer nothing.
+- 13w16a to 23w13a: append `--server <host> --port <port>` to the game arguments (Prism does). 1.19.4's file lists neither argument and has no such feature, so the feature's absence is what decides. No singleplayer equivalent. Older versions: unverified, offer nothing.
 
 ## Test set
 

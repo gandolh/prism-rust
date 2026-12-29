@@ -11,7 +11,7 @@ use super::{classpath, natives_dir};
 use crate::build_info::BuildInfo;
 use crate::error::{Error, ErrorKind};
 use crate::meta::manifest::VersionType;
-use crate::meta::rules::RuleContext;
+use crate::meta::rules::{Features, RuleContext};
 use crate::meta::version::{Arg, Version};
 use crate::paths::DataPaths;
 use crate::platform::{Arch, Os};
@@ -31,6 +31,9 @@ const CLEARED_VARIABLES: [&str; 8] = [
     "JAVA_ARGS",
     "CONFIGPATH",
 ];
+/// What the arguments that join a server ask for, from 23w14a on.
+const JOINS: &str = "is_quick_play_multiplayer";
+const JOINED: &str = "quickPlayMultiplayer";
 /// Windows takes 32,767, with the zero at the end.
 const WINDOWS_LONGEST: usize = 32_000;
 
@@ -44,6 +47,13 @@ pub struct Player {
     pub session: String,
     pub user_type: &'static str,
     pub mask: Mask,
+}
+
+/// A server the game joins as soon as it has started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinTarget {
+    pub host: String,
+    pub port: u16,
 }
 
 /// Everything a command line is made of.
@@ -62,6 +72,7 @@ pub struct Launch<'a> {
     /// `InstallReport::classpath`, which ends with the client jar.
     pub classpath: &'a [PathBuf],
     pub log_argument: Option<&'a str>,
+    pub join: Option<&'a JoinTarget>,
 }
 
 /// A program to start and how. `args` holds the access token.
@@ -124,8 +135,10 @@ impl fmt::Debug for LaunchCommand {
 pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
     let version = launch.version;
     let values = placeholders(launch)?;
+    let quick_play = quick_play(launch);
+    let rule_ctx = quick_play.as_ref().unwrap_or(launch.rule_ctx);
     let filled = |list: &[Arg]| -> Vec<String> {
-        let applying = list.iter().flat_map(|arg| arg.values(launch.rule_ctx));
+        let applying = list.iter().flat_map(|arg| arg.values(rule_ctx));
         applying.map(|template| fill(template, &values)).collect()
     };
     let (mut args, java, game) = match &version.arguments {
@@ -167,6 +180,9 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
             args.push(arg);
         }
     }
+    if let Some(JoinTarget { host, port }) = launch.join.filter(|_| quick_play.is_none()) {
+        args.extend(["--server", host, "--port", &port.to_string()].map(str::to_owned));
+    }
 
     let command = LaunchCommand {
         program: launch.java.to_owned(),
@@ -182,6 +198,21 @@ pub fn build(launch: &Launch) -> Result<LaunchCommand, Error> {
         ));
     }
     Ok(command)
+}
+
+/// The rules' answers for a game that joins a server, or `None` for a version without such arguments:
+/// one before 23w14a takes `--server` and `--port`, which its file doesn't list.
+fn quick_play(launch: &Launch) -> Option<RuleContext> {
+    launch.join?;
+    let arguments = launch.version.arguments.as_ref()?;
+    // Nothing else asks for a feature.
+    let joins = RuleContext {
+        features: Features::from([(JOINS, true)]),
+        ..launch.rule_ctx.clone()
+    };
+    let mut templates = arguments.game.iter().flat_map(|arg| arg.values(&joins));
+    let knows_it = templates.any(|template| template.contains(JOINED));
+    knows_it.then_some(joins)
 }
 
 /// For a version whose file has no Java arguments: the ones of 1.13, the first release that lists
@@ -247,6 +278,12 @@ fn placeholders(launch: &Launch) -> Result<Values, Error> {
         ("launcher_name", LAUNCHER_NAME.to_owned()),
         ("launcher_version", BuildInfo::current().version.to_owned()),
         ("classpath", classpath),
+        (
+            JOINED,
+            launch.join.map_or(String::new(), |server| {
+                format!("{}:{}", server.host, server.port)
+            }),
+        ),
     ])
 }
 
