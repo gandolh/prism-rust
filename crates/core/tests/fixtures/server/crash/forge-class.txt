@@ -1,0 +1,1 @@
+[12:00:01] [main/ERROR] [ne.mi.fm.ModLoader/LOADING]: Mod file /srv/mods/shiny-1.0.jar failed to load: java.lang.NoClassDefFoundError: net/minecraft/client/Minecraft

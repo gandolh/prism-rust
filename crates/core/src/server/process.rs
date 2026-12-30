@@ -16,6 +16,7 @@ use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 
 use super::console::{Console, command};
+use super::crash::{LoadCrash, explain_crash};
 use super::eula::EULA_NEEDED;
 use super::model::Server;
 use super::store::{ServerStore, blocking};
@@ -53,6 +54,10 @@ const AFTER_A_PUSH: Duration = Duration::from_secs(15);
 const LAST_OUTPUT: Duration = Duration::from_secs(1);
 const LINES_WAITING: usize = 1024;
 const LAST_LINES: usize = 20;
+/// How many of the last lines are searched for the mod that stopped a server.
+const SEARCHED_LINES: usize = 300;
+/// A server that ends this soon after its start may still be stopped by a mod, ready or not.
+const WHILE_LOADING: Duration = Duration::from_secs(120);
 const MOST_PORTS_TRIED: u16 = 100;
 /// Stands for an end the system told us nothing about.
 const UNKNOWN_CODE: i32 = -1;
@@ -169,6 +174,8 @@ pub struct Ended {
     pub crash_report: Option<PathBuf>,
     /// The end of what it printed.
     pub last_lines: Vec<String>,
+    /// Set when a server with a loader ended with an error while it was loading.
+    pub crash: Option<LoadCrash>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,6 +310,7 @@ impl RunningServer {
             exit: GameExit::Code(UNKNOWN_CODE),
             crash_report: None,
             last_lines: self.0.console.last(LAST_LINES),
+            crash: None,
         }
     }
 
@@ -361,6 +369,9 @@ pub fn spawn(
         reports,
         new_operator: server.pending_op.clone(),
         after_stop: after_stop(server),
+        has_loader: server.loader().is_some(),
+        started_at: Instant::now(),
+        was_ready: false,
         needs_eula: false,
         was_pushed: false,
     };
@@ -438,6 +449,9 @@ struct Keeper {
     reports: BTreeSet<PathBuf>,
     new_operator: Option<String>,
     after_stop: Duration,
+    has_loader: bool,
+    started_at: Instant,
+    was_ready: bool,
     needs_eula: bool,
     was_pushed: bool,
 }
@@ -502,6 +516,7 @@ impl Keeper {
     async fn read(&mut self, line: String) {
         let text = message(&line);
         let is_ready = text.starts_with("Done (") && text.contains(")! For help, type \"help\"");
+        self.was_ready |= is_ready;
         self.needs_eula |= text.starts_with("You need to agree to the EULA");
         let is_operator = self
             .new_operator
@@ -548,6 +563,7 @@ impl Keeper {
     }
 
     async fn explain(self, exit: GameExit) -> Ended {
+        let is_loading = is_loading(self.was_ready, self.started_at.elapsed());
         let folder = self.folder;
         let before = self.reports;
         // By name, not by time: a clock can go back. The names have the time in them.
@@ -571,13 +587,34 @@ impl Keeper {
         } else {
             EndReason::Unexpected
         };
+        let is_the_mods =
+            self.has_loader && is_loading && reason == EndReason::Unexpected && !exit.is_normal();
+        let crash = if is_the_mods {
+            let mods = self.store.mods(self.server.id(), None).await;
+            let mods = mods.unwrap_or_else(|err| {
+                tracing::warn!("the server's mods can't be read: {err}");
+                Vec::new()
+            });
+            let mods: Vec<_> = mods.into_iter().map(|one| one.info).collect();
+            let lines = console.last(SEARCHED_LINES);
+            let cause = explain_crash(&lines, &String::from_utf8_lossy(&text), &mods);
+            Some(cause.map_or(LoadCrash::Unnamed, LoadCrash::Named))
+        } else {
+            None
+        };
         Ended {
             reason,
             exit,
             crash_report,
             last_lines: console.last(LAST_LINES),
+            crash,
         }
     }
+}
+
+/// Whether a mod may still be what stops a server that has run this long.
+fn is_loading(was_ready: bool, uptime: Duration) -> bool {
+    !was_ready || uptime <= WHILE_LOADING
 }
 
 /// What a line says, after `[12:00:00] [Server thread/INFO]: `. A player's words in the chat never
@@ -644,6 +681,14 @@ mod tests {
                 assert_eq!(url, place);
             }
         }
+    }
+
+    #[test]
+    fn a_server_that_is_ready_and_past_two_minutes_is_not_read_for_a_mod() {
+        let after = Duration::from_secs;
+        assert!(is_loading(false, after(3600)), "never ready");
+        assert!(is_loading(true, after(120)));
+        assert!(!is_loading(true, after(121)));
     }
 
     #[test]

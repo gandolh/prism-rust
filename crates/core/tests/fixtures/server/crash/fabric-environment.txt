@@ -1,0 +1,4 @@
+[12:00:01] [main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'shiny' at 'com.example.shiny.Shiny'!
+Caused by: java.lang.RuntimeException: Cannot load class net.minecraft.class_310 in environment type SERVER
+	at net.fabricmc.loader.impl.transformer.FabricTransformer.transform(FabricTransformer.java:64)

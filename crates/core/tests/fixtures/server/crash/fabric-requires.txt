@@ -1,0 +1,7 @@
+[12:00:00] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+	 - Install screens, any version.
+More details:
+	 - Mod 'Shiny Things' (shiny) 1.0.0 requires any version of screens, which is missing!
+	 - You need to install any version of screens.

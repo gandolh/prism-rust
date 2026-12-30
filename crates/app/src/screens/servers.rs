@@ -19,7 +19,9 @@ use prism_rust_core::server::lan::typed_address;
 use prism_rust_core::server::mods::{Notes, ServerPack};
 use prism_rust_core::server::players::Order;
 use prism_rust_core::server::properties::Properties;
-use prism_rust_core::server::{EULA_LINK, EULA_NEEDED, EndReason, Server, State};
+use prism_rust_core::server::{
+    CrashCause, EULA_LINK, EULA_NEEDED, EndReason, LoadCrash, Server, State,
+};
 use prism_rust_core::task::Progress;
 
 use super::Choice;
@@ -258,6 +260,11 @@ enum Asking {
         question: Question,
     },
     Delete(String),
+    /// A server stopped over this mod: whether to switch it off.
+    Crash {
+        id: String,
+        cause: CrashCause,
+    },
     /// What Windows is about to ask, before a server's first start.
     Firewall(String),
     Port {
@@ -714,6 +721,15 @@ impl ServersScreen {
     fn agree(&mut self) -> Vec<Effect> {
         match self.asking.take() {
             Some(Asking::Delete(id)) => self.change(Change::Delete(id)),
+            // The start is not tried again: that is the player's to do.
+            Some(Asking::Crash { id, cause }) => {
+                self.problem = None;
+                let file = cause.file;
+                vec![Effect::ChangeMods(
+                    id,
+                    mods::Change::Switch { file, on: false },
+                )]
+            }
             Some(Asking::Firewall(id)) => self.start(id),
             Some(Asking::Port { id, free, .. }) => self.change(Change::UsePort(id, free)),
             Some(Asking::Installation { id, version }) => {
@@ -756,11 +772,24 @@ impl ServersScreen {
                 if ended.reason != EndReason::Stopped {
                     let report = ended.crash_report;
                     let details = report.map(|file| file.display().to_string());
+                    let words = match &ended.crash {
+                        Some(crash) => crash.sentence(),
+                        None => ended.reason.sentence().to_owned(),
+                    };
                     let failure = Failure {
-                        words: ended.reason.sentence().to_owned(),
+                        words,
                         details: details.unwrap_or_default(),
                     };
                     self.fail(Some(id.clone()), failure);
+                    // Another question stays: the message above says what happened.
+                    if let Some(LoadCrash::Named(cause)) = ended.crash
+                        && self.asking.is_none()
+                    {
+                        self.asking = Some(Asking::Crash {
+                            id: id.clone(),
+                            cause,
+                        });
+                    }
                 }
                 // It may have made its world and its operator.
                 let mut effects = vec![Effect::Read];
@@ -1106,6 +1135,14 @@ impl ServersScreen {
                     ..ask(messages::delete_server_question(name), "Delete", "Keep")
                 }
             }
+            Asking::Crash { cause, .. } => Asked {
+                no: messages::LEAVE_IT,
+                ..ask(
+                    LoadCrash::Named(cause.clone()).sentence(),
+                    messages::SWITCH_IT_OFF,
+                    "",
+                )
+            },
             Asking::Firewall(_) => ask(messages::WINDOWS_FIREWALL.to_owned(), "Start", "Cancel"),
             Asking::Port { taken, free, .. } => ask(
                 messages::port_question(*taken, *free),

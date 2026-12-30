@@ -20,8 +20,8 @@ use prism_rust_core::server::players::{Order, carry_out};
 use prism_rust_core::server::profiles::Profiles;
 use prism_rust_core::server::properties::ONLINE_MODE;
 use prism_rust_core::server::{
-    self, DEFAULT_PORT, EndReason, Ended, Entry, Made, NewServer, RunningServer, ServerStore,
-    StartMode, State, lan,
+    self, DEFAULT_PORT, EndReason, Ended, Entry, LoadCrash, Made, NewServer, RunningServer,
+    ServerStore, StartMode, State, lan,
 };
 use prism_rust_core::settings::Settings;
 use prism_rust_core::task::{JobEvent, JobHandle, Stage};
@@ -545,6 +545,9 @@ async fn start(
         join_once_sent(&server, plan, store, client, context),
     );
     println!("{}", messages::server_ended(&ended));
+    if let Some(said) = about_mods(&ended) {
+        println!("{said}");
+    }
     played?;
     let wanted = if plan.until_eula {
         EndReason::NeedsEula
@@ -556,6 +559,20 @@ async fn start(
     } else {
         Err(Told.into())
     }
+}
+
+/// Which mod stopped the server. When the log doesn't say, its last lines follow the words that
+/// point to them.
+fn about_mods(ended: &Ended) -> Option<String> {
+    let crash = ended.crash.as_ref()?;
+    let mut said = crash.sentence();
+    if *crash == LoadCrash::Unnamed {
+        for line in &ended.last_lines {
+            said.push('\n');
+            said.push_str(line);
+        }
+    }
+    Some(said)
 }
 
 /// What to do with a server that runs, besides what is typed.
@@ -940,6 +957,33 @@ mod tests {
             "Only listed players can join: yes\nWhitelist: Steve\nOperators: Alex\n\
              Banned: Birch_Wood (Broke the bridge)\n"
         );
+    }
+
+    #[test]
+    fn the_end_names_the_mod_or_shows_the_last_lines() {
+        let ended = |crash| Ended {
+            reason: EndReason::Unexpected,
+            exit: prism_rust_core::launch::process::GameExit::Code(1),
+            crash_report: None,
+            last_lines: vec!["one".to_owned(), "two".to_owned()],
+            crash,
+        };
+        let cause = server::CrashCause {
+            mod_name: "Shiny Things".to_owned(),
+            file: "shiny-1.0.jar".to_owned(),
+            pattern: server::Pattern::WrongSide,
+        };
+        let named = about_mods(&ended(Some(LoadCrash::Named(cause)))).unwrap();
+        assert_eq!(
+            named,
+            "Shiny Things (shiny-1.0.jar) is made for the game window, not for a server."
+        );
+        let unnamed = about_mods(&ended(Some(LoadCrash::Unnamed))).unwrap();
+        assert!(
+            unnamed.ends_with("Its last lines are below.\none\ntwo"),
+            "{unnamed}"
+        );
+        assert_eq!(about_mods(&ended(None)), None);
     }
 
     #[test]

@@ -1,0 +1,14 @@
+---- Minecraft Crash Report ----
+Description: Mod loading error has occurred
+
+java.lang.Exception: Mod Loading has failed
+
+-- Head --
+Thread: main
+
+-- MOD shiny --
+Details:
+	Caused by 0: java.lang.ClassNotFoundException: net.minecraft.client.gui.screens.Screen
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:525)
+	Mod File: /srv/mods/shiny-1.0.jar
+	Failure message: Shiny Things (shiny) has failed to load correctly

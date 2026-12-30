@@ -1,0 +1,4 @@
+[12:00:00] [main/ERROR] [ne.mi.fm.lo.RuntimeDistCleaner/DISTXFORM]: Attempted to load class net/minecraft/client/Minecraft for invalid dist DEDICATED_SERVER
+[12:00:01] [main/ERROR] [ne.mi.fm.ja.FMLModContainer/LOADING]: Failed to create mod instance. ModID: shiny, class com.example.shiny.Shiny
+java.lang.RuntimeException: Attempted to load class net/minecraft/client/Minecraft for invalid dist DEDICATED_SERVER
+	at com.example.lib.Lib.call(Lib.java:3) ~[lib-1.0.jar%23101!/:?]

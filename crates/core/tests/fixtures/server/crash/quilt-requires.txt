@@ -1,0 +1,3 @@
+[12:00:00] [main/ERROR]: A mod crashed on startup!
+Shiny Things requires any version of screens, which is missing!
+Shiny Things is loaded from <mods>/shiny-1.0.jar

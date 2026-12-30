@@ -50,3 +50,58 @@ Read [servers.md](../../wiki/servers.md) ("Mods on a server", "Ready, players, s
 Before the builder session, in WSL with the dev CLI and the data folder builders use: `server create --name crash-fabric --version 1.21.1 --loader fabric` and `server create --name crash-forge --version 1.20.1 --loader forge`, then `server accept-eula <id>` for each (your own acceptance of Mojang's EULA). Give both ids to the controller.
 
 After the build, on the Windows PC, in a dev build: put a client-only mod into a Fabric server, start it, read the message, switch the mod off, start again, and say what felt wrong.
+
+## Outcome (2026-12-30)
+
+**A server with a loader that fails while loading names the mod to switch off, when its log says which. No real crash was
+reproduced for any loader:** the session this was built in couldn't reach Mojang's, Forge's, NeoForge's or Modrinth's servers, and the
+owner's scratch servers weren't there. Hand-written logs under `crates/core/tests/fixtures/server/crash/` stand in. No EULA was
+accepted.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check`, and the tests this brief lists | **no**: its last step, cargo-deny, fails on zbus and zvariant (RUSTSEC-2026-0740 and -0741), as before this brief. Format, clippy and every test pass, with one test at a time |
+| Real crash, Fabric 1.21.1 | **not checked here**; written logs only |
+| Real crash, Forge 1.20.1 | **not checked here**; written logs only |
+| Real crash, Quilt and NeoForge (not asked for) | none; written logs only |
+| Whether the crash comes before the EULA exit (`--until-eula`) | **not checked here**, for either loader |
+| The corpus lint passes | yes |
+
+The table in [servers.md](../../wiki/servers.md), "A mod that stops the server", says for each pattern whether it was read in a
+loader's code, comes from this brief alone or from memory.
+
+On Linux or under WSL, where the hosts above answer:
+
+1. Make the servers. Each command prints the server's id.
+
+   ```sh
+   cargo run -p prism-rust-cli -- server create --name crash-fabric --version 1.21.1 --loader fabric
+   cargo run -p prism-rust-cli -- server create --name crash-forge --version 1.20.1 --loader forge
+   ```
+
+2. Take a client-only jar from Modrinth for each, note the file you took, and put it in `servers/<id>/mods/` in the data folder.
+   Fabric Loader skips a mod whose `fabric.mod.json` says `"environment": "client"`, so take one that doesn't say that.
+3. `cargo run -p prism-rust-cli -- server start <id> --until-eula` on each. If it already fails here and names the jar, the crash
+   comes before the EULA exit: write that down. Nothing is named for an exit with code 0.
+4. `cargo run -p prism-rust-cli -- server accept-eula <id>` for each (your own acceptance of Mojang's EULA), then
+   `cargo run -p prism-rust-cli -- server start <id>`. It should print "<name> (<file>) is made for the game window, not for a
+   server." and exit 1.
+5. `cargo run -p prism-rust-cli -- server mods <id> disable <file>`, then start again. It should reach `Done`.
+6. If step 4 names nothing or the wrong mod, keep `logs/latest.log` and the file in `crash-reports/`: their lines belong in the
+   fixtures. Look at the exit code too.
+
+The brief's own owner step on the Windows PC (put a client-only mod into a Fabric server, start it in a dev build, read the message,
+switch the mod off, start again) is still open.
+
+Differences from the brief:
+
+- The words are in `crates/core/src/server/crash.rs`, so the app and the dev CLI share one copy. `messages.rs` has the two buttons.
+- The message with its two buttons is the Servers screen's question box, and it also stays on the page as the problem's line.
+  When another question is open, only the line is shown.
+- Added to the patterns: `Cannot load class ... in environment type SERVER`, `which is not present on the dedicated server`,
+  `net/minecraft/class_<n>` for Fabric and Quilt, and Mixin's own `apply for mod` lines.
+- A `requires` line names nobody when what is missing is the game, Java, the loader or a Fabric or Quilt module, or when a wrong
+  version is there: none of that is about the game window.
+- Messages logged as warnings are skipped: mods print missing client classes there on servers that go on.
+- A server that exits with code 0 is not read, as the brief says, even with a crash report.
+- `server/mod.rs` also re-exports the new types, and `Ended` has a new field, `crash`.

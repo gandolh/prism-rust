@@ -681,6 +681,10 @@ fn grouped(number: u64) -> String {
     text
 }
 
+/// The two answers to what is said of a mod that stopped a server.
+pub const SWITCH_IT_OFF: &str = "Switch it off";
+pub const LEAVE_IT: &str = "Leave it";
+
 pub const NO_SERVERS: &str =
     "No servers yet. Make one, and friends on your network can play on it.";
 pub const NO_SERVER_NAME: &str = "Give the server a name.";

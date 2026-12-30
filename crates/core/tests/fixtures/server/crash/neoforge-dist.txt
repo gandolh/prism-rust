@@ -1,0 +1,4 @@
+[12:00:01] [main/ERROR] [ne.ne.fm.lo.mo.lo.NeoForgeDevDistCleaner/DISTXFORM]: Attempted to load class net.minecraft.client.Minecraft which is not present on the dedicated server
+[12:00:01] [main/ERROR] [ne.ne.fm.ja.FMLModContainer/LOADING]: Failed to create mod instance. ModID: shiny, class com.example.shiny.Shiny
+java.lang.NoClassDefFoundError: net/minecraft/client/Minecraft
+Caused by: java.lang.ClassNotFoundException: Attempted to load class net.minecraft.client.Minecraft which is not present on the dedicated server

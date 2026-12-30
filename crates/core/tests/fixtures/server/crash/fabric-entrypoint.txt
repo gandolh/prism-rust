@@ -1,0 +1,7 @@
+[12:00:00] [main/INFO]: Loading 3 mods:
+	- fabricloader 0.16.10
+	- lib 1.0.0
+	- shiny 1.0.0
+[12:00:01] [main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'client' due to errors, provided by 'shiny' at 'com.example.shiny.Shiny'!
+	at net.fabricmc.loader.impl.FabricLoaderImpl.lambda$invokeEntrypoints$2(FabricLoaderImpl.java:421)

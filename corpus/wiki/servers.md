@@ -1,5 +1,5 @@
 ---
-summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Brief 26 ran 1.21.1 and 1.16.5 up to the EULA on 2026-12-28, and what it saw is marked. Brief 29 reads the console's lines as the table has them; none was captured. Brief 27 prepared a Fabric and a Quilt server of 1.21.1 with a script in Java's place, and briefs 28 and 33 made Forge and NeoForge servers from test installers alone, so none of these has run. Read before brief 34.
+summary: How the launcher runs a local Minecraft server for a casual player, checked 2026-12-21 against Mojang's metadata, the 26.4.1 server jar, its English strings and the Minecraft Wiki. Covers the jar and its Java, eula.txt, the server.properties keys that matter, starting, reading the console, ready and stop detection, player files and commands, name to UUID, joining from the same computer and the home network, loader servers, client-only mods and traps. Brief 26 ran 1.21.1 and 1.16.5 up to the EULA on 2026-12-28, and what it saw is marked. Brief 29 reads the console's lines as the table has them; none was captured. Brief 27 prepared a Fabric and a Quilt server of 1.21.1 with a script in Java's place, and briefs 28 and 33 made Forge and NeoForge servers from test installers alone, so none of these has run. Brief 34 names the mod that stopped a start, from lines checked in the loaders' code where the page says so.
 updated: 2026-12-30
 ---
 
@@ -127,8 +127,28 @@ Offline-mode UUID (`online-mode=false`, where nobody is asked): the same MD5 of 
 - What core does with a jar (`crates/core/src/server/mods.rs`), in this order: Modrinth's `environment` for its SHA-512, where a missing one or `unknown` says nothing; then the jar's own word, Fabric's `environment` or Quilt's `minecraft.environment`, where `client` leaves it out; then it is copied and named as one nobody could tell. When Modrinth can't be reached, no server is made from an installation: a wrong guess is a crash at its first start.
 - From an installation: only jars that are switched on and fit the loader, copied through a temporary file; the installation keeps everything. From a `.mrpack`: its files for a server, `overrides/`, then `server-overrides/` on top. A jar that came only from `overrides/mods/` is judged by its own word. The pack never brings `eula.txt`, `server.toml`, the operators, the whitelist or the bans, and its `server.properties` can't turn `online-mode` off or `enable-rcon` or `management-server-enabled` on. All of it is named after the server is made.
 - Without platform data, read the jar: Fabric `fabric.mod.json` `environment` is `client`, `server` or `*` (default); Fabric Loader itself skips a `client` mod on a server. Forge and NeoForge: the `mods.toml` side hints are advisory and core doesn't read them, so a jar Modrinth doesn't know is copied and named.
-- A client-only mod loaded on a server usually crashes the start with `ClassNotFoundException` or `NoClassDefFoundError` for a `net.minecraft.client` class or an `invalid dist DEDICATED_SERVER` message (Forge), or a mixin error. Remedy: name the mod from the log and offer to disable it (`.disabled` suffix, see [mod-files.md](mod-files.md)).
+- A client-only mod loaded on a server usually crashes the start: see "A mod that stops the server" below.
 - Client and server must share the same loader, loader-compatible versions and every mod that adds blocks, items or entities. Mismatch shows on join as a missing-mods or registry error.
+
+## A mod that stops the server
+
+`explain_crash` (`crates/core/src/server/crash.rs`) reads the last 300 console lines and this start's crash report, when a server with a loader exits non-zero before `Done` or within 120 seconds of starting. It names a mod only through an id or a file of a switched-on jar in `mods/`, and skips messages logged as warnings. Sources were read on 2026-12-30 in the loaders' repositories (fabric-loader `cb9523b`, quilt-loader `374f310`, FabricMC's Mixin `bd8c2b1`, MinecraftForge `a178718`, FancyModLoader `2d4fafb`), which are their newest code, not the builds old servers run. No server printed any of this.
+
+| In the log | Checked against |
+|---|---|
+| `Attempted to load class <c> for invalid dist DEDICATED_SERVER` | MinecraftForge, `RuntimeDistCleaner` |
+| `Attempted to load class <c> which is not present on the dedicated server` | FancyModLoader, `NeoForgeDevDistCleaner` (a development class: whether a player's server prints it is unknown) |
+| `Cannot load class <c> in environment type SERVER` | fabric-loader, `FabricTransformer` |
+| `ClassNotFoundException` or `NoClassDefFoundError` with `net.minecraft.client` | from the brief; `net/minecraft/class_<n>`, as Fabric and Quilt name classes, from memory |
+| `Could not execute entrypoint stage 'client' ... provided by '<id>'` | fabric-loader and quilt-loader (on a server the stage may never run) |
+| `Mod '<name>' (<id>) <v> requires ... of <other>, which is missing!` or `... disabled for this environment` | fabric-loader, `Messages.properties` |
+| `<name> requires any version of <other>, which is missing!` | quilt-loader, `SolverErrorHelper` (the report's text; that the console has it is unverified) |
+| `Mixin apply for mod <id> failed`, `Mixin [... from mod <id>] ... FAILED during APPLY` | FabricMC's Mixin |
+| `Mixin apply failed` with a `mods/` file | the brief alone |
+| `ModID: <id>`, `-- MOD <id> --`, `Mod File: <path>` | MinecraftForge and FancyModLoader (`ModID`), MinecraftForge (the report) |
+| `Mod file ... ` lines and `~[<jar>%23..]` in a stack trace | the brief and memory |
+
+A requirement of the game, Java, the loader or a `fabric`, `quilt` or `qsl` module names nobody: missing one says nothing about the game window.
 
 ## Log4Shell on old servers
 

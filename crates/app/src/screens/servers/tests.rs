@@ -2,7 +2,9 @@ use prism_rust_core::launch::process::GameExit;
 use prism_rust_core::mods::{Fit, ModInfo};
 use prism_rust_core::paths::DataPaths;
 use prism_rust_core::server::mods::{LeftOut, SaidBy, ServerMod, ServerSide, Why};
-use prism_rust_core::server::{Ended, NewServer, Server, ServerStore, Unusable};
+use prism_rust_core::server::{
+    CrashCause, Ended, LoadCrash, NewServer, Pattern, Server, ServerStore, Unusable,
+};
 
 use super::*;
 use crate::screens::installations::tests::entries;
@@ -147,6 +149,7 @@ fn a_server_that_isnt_stopped_isnt_deleted() {
         exit: GameExit::Code(0),
         crash_report: None,
         last_lines: Vec::new(),
+        crash: None,
     };
     screen.handle(Event::State(HOME.to_owned(), State::Stopped(ended)));
     screen.handle(delete());
@@ -329,6 +332,7 @@ fn stop_is_shown_at_once_and_the_reason_of_another_end_is_told() {
         exit: GameExit::Code(1),
         crash_report: None,
         last_lines: Vec::new(),
+        crash: None,
     };
     let ended = State::Stopped(ended(EndReason::OutOfMemory));
     let effects = screen.handle(Event::State(HOME.to_owned(), ended));
@@ -570,6 +574,7 @@ fn the_players_panel_follows_its_server_and_leaves_to_its_page() {
         exit: GameExit::Code(0),
         crash_report: None,
         last_lines: Vec::new(),
+        crash: None,
     });
     let effects = screen.handle(Event::State(HOME.to_owned(), ended));
     assert_eq!(effects, [Effect::Read, read()]);
@@ -921,4 +926,71 @@ fn a_mod_that_is_in_the_way_or_doesnt_fit_is_asked_about() {
     };
     let again = [Effect::ChangeMods(HOME.to_owned(), adds(anyway))];
     assert_eq!(screen.handle(Event::Yes), again);
+}
+
+/// How a server with a loader ends when its log blames a mod, or none.
+fn crashed(crash: LoadCrash) -> Event {
+    let ended = State::Stopped(Ended {
+        reason: EndReason::Unexpected,
+        exit: GameExit::Code(1),
+        crash_report: None,
+        last_lines: Vec::new(),
+        crash: Some(crash),
+    });
+    Event::State(HOME.to_owned(), ended)
+}
+
+fn blames_shiny() -> LoadCrash {
+    LoadCrash::Named(CrashCause {
+        mod_name: "Shiny Things".to_owned(),
+        file: "shiny-1.0.jar".to_owned(),
+        pattern: Pattern::WrongSide,
+    })
+}
+
+const SHINY: &str = "Shiny Things (shiny-1.0.jar) is made for the game window, not for a server.";
+
+#[test]
+fn a_mod_that_stopped_the_server_is_switched_off_only_when_the_player_says_so() {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::Show(HOME.to_owned()));
+    screen.handle(Event::State(HOME.to_owned(), State::Starting));
+    screen.handle(crashed(blames_shiny()));
+    assert_eq!(problem(&screen), SHINY);
+    let asked = screen.question().unwrap();
+    assert_eq!(asked.text, SHINY);
+    assert_eq!((&*asked.yes, asked.no), ("Switch it off", "Leave it"));
+    let off = mods::Change::Switch {
+        file: "shiny-1.0.jar".to_owned(),
+        on: false,
+    };
+    // And nothing starts the server again.
+    let wanted = [Effect::ChangeMods(HOME.to_owned(), off)];
+    assert_eq!(screen.handle(Event::Yes), wanted);
+    assert_eq!((question(&screen), problem(&screen)), Default::default());
+
+    screen.handle(crashed(blames_shiny()));
+    assert_eq!(screen.handle(Event::No), []);
+    assert_eq!(question(&screen), "");
+    assert_eq!(problem(&screen), SHINY, "the message stays");
+}
+
+#[test]
+fn a_crash_that_names_no_mod_asks_nothing() {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::Show(HOME.to_owned()));
+    screen.handle(crashed(LoadCrash::Unnamed));
+    let words = "The server stopped while loading mods, and the log doesn't say which one. Its \
+                 last lines are below.";
+    assert_eq!(problem(&screen), words);
+    assert_eq!(question(&screen), "");
+}
+
+#[test]
+fn a_question_that_is_open_is_not_replaced_by_a_crash() {
+    let mut screen = screen(System::Linux, known(HOME));
+    screen.handle(Event::AskDelete(HOME.to_owned()));
+    let before = question(&screen);
+    screen.handle(crashed(blames_shiny()));
+    assert_eq!(question(&screen), before);
 }

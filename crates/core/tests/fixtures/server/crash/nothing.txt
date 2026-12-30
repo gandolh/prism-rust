@@ -1,0 +1,5 @@
+[12:00:00] [main/INFO]: Loading 3 mods
+[12:00:01] [main/WARN] [mixin/]: Error loading class: net/minecraft/client/renderer/LevelRenderer (java.lang.ClassNotFoundException: net.minecraft.client.renderer.LevelRenderer) shiny-1.0.jar
+[12:00:02] [main/FATAL] [minecraft/Main]: Failed to start the minecraft server
+java.lang.IllegalStateException: Failed to load registries
+	at com.example.shiny.Shiny.<init>(Shiny.java:12) ~[shiny-1.0.jar%23100!/:?]

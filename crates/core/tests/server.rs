@@ -190,6 +190,7 @@ mod on_unix {
             exit: GameExit::Code(0),
             crash_report: None,
             last_lines: lines(&server),
+            crash: None,
         };
         assert_eq!(ended, clean);
         assert_eq!(server.wait().await, clean, "asked again");

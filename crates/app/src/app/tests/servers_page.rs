@@ -267,12 +267,43 @@ fn the_settings_are_saved_when_the_server_is_stopped() {
     assert!(properties.contains("online-mode=false"), "{properties}");
 }
 
+#[test]
+fn a_mod_that_stopped_a_server_is_switched_off_from_the_question() {
+    let mut desk = Desk::with_servers(1280, 720, &[(HOME, "Friends", "eula world")]);
+    let mods = desk.app.paths.servers().join(HOME).join("mods");
+    std::fs::create_dir_all(&mods).unwrap();
+    std::fs::write(mods.join("shiny-1.0.jar"), "").unwrap();
+    desk.manage();
+    let cause = prism_rust_core::server::CrashCause {
+        mod_name: "Shiny Things".to_owned(),
+        file: "shiny-1.0.jar".to_owned(),
+        pattern: prism_rust_core::server::Pattern::WrongSide,
+    };
+    let crashed = prism_rust_core::server::Ended {
+        reason: prism_rust_core::server::EndReason::Unexpected,
+        exit: prism_rust_core::launch::process::GameExit::Code(1),
+        crash_report: None,
+        last_lines: Vec::new(),
+        crash: Some(prism_rust_core::server::LoadCrash::Named(cause)),
+    };
+    desk.tell(servers::Event::State(
+        HOME.to_owned(),
+        State::Stopped(crashed),
+    ));
+    desk.screen.picture("servers-mod-crash");
+    desk.do_click("Switch it off");
+    while !matches!(desk.receive(), Message::Servers(servers::Event::Mods(_))) {}
+    assert!(mods.join("shiny-1.0.jar.disabled").is_file());
+    assert!(!mods.join("shiny-1.0.jar").exists());
+}
+
 fn ended() -> State {
     State::Stopped(prism_rust_core::server::Ended {
         reason: prism_rust_core::server::EndReason::Stopped,
         exit: prism_rust_core::launch::process::GameExit::Code(0),
         crash_report: None,
         last_lines: Vec::new(),
+        crash: None,
     })
 }
 

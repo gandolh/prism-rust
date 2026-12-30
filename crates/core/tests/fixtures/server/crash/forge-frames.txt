@@ -1,0 +1,5 @@
+[12:00:01] [main/FATAL] [minecraft/Main]: Failed to start the minecraft server
+java.lang.RuntimeException: Attempted to load class net/minecraft/client/gui/screens/Screen for invalid dist DEDICATED_SERVER
+	at net.minecraftforge.fml.loading.RuntimeDistCleaner.processClassWithFlags(RuntimeDistCleaner.java:77) ~[fmlloader-47.4.0.jar!/:?]
+	at com.example.shiny.Shiny.<init>(Shiny.java:12) ~[shiny-1.0.jar%23100!/:?]
+	at com.example.lib.Lib.load(Lib.java:8) ~[lib-1.0.jar%23101!/:?]

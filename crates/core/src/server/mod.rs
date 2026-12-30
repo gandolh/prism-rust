@@ -1,6 +1,7 @@
 //! Local servers: made, set up, started and stopped, each in a folder of its own.
 
 pub mod console;
+mod crash;
 mod eula;
 mod forge;
 mod forge_legacy;
@@ -34,6 +35,7 @@ use crate::task::{JobContext, JobHandle, Stage, spawn_job};
 
 use mods::{Notes, Source};
 
+pub use crash::{CrashCause, LoadCrash, Pattern, explain_crash};
 pub use eula::{EULA_LINK, EULA_NEEDED, accept_eula, is_eula_accepted};
 pub use loaders::{check_loader, not_yet};
 pub use model::{

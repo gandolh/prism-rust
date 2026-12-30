@@ -1,0 +1,1 @@
+[12:00:00] [main/FATAL]: Mixin apply for mod shiny failed shiny.mixins.json:HudMixin from mod shiny -> net.minecraft.class_329: org.spongepowered.asm.mixin.injection.throwables.InvalidInjectionException Critical injection failure

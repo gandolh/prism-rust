@@ -433,3 +433,10 @@ their lists mark for a server. Both start with `-jar`, with the memory and Mojan
 at the next start, and a failed setup leaves the world and the EULA as they were. No real server was made or started: Mojang's and
 Forge's servers couldn't be reached that day. Made-up installers with a script in Java's place go through whole setups. The outcome has
 the commands. [mod-loaders-forge-legacy.md](wiki/mod-loaders-forge-legacy.md) says what core does. Next: brief 34.
+
+## [2026-12-30] done | Brief 34: when a modded server won't start
+
+A server with a loader that ends with an error while loading now names the mod and its file, when its console or crash report does,
+and the app offers to switch it off; otherwise it says that the log names none. The dev CLI prints the same words. The patterns were
+checked against the loaders' own code where [servers.md](wiki/servers.md) says so, and tested on hand-written logs: Mojang's, Forge's,
+NeoForge's and Modrinth's servers couldn't be reached that day, so no real server crashed for any of them. The outcome has the commands.

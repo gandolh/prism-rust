@@ -1,0 +1,3 @@
+[12:00:01] [main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'shiny' at 'com.example.shiny.Shiny'!
+Caused by: java.lang.ClassNotFoundException: net.minecraft.client.MinecraftClient

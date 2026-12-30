@@ -1,0 +1,1 @@
+[12:00:00] [main/ERROR]: Mixin apply failed mods/shiny-1.0.jar:shiny.mixins.json:HudMixin -> net.minecraft.class_329: org.spongepowered.asm.mixin.transformer.throwables.InvalidMixinException
