@@ -22,11 +22,12 @@ what comes next.
 - **Takes modpacks.** Pick one on Modrinth or open an `.mrpack` file, and it becomes an installation of its own.
 - **Says why the game crashed,** in plain words and with what to try next: too little memory, a graphics driver, or the
   mod that the crash report names.
-- **Makes a server on your own computer:** a vanilla one, or one with Fabric or Quilt and its mods, taken from an
-  installation or a modpack file if you like. It shows the address your friends on the network join with, and a list of
-  who may join, who is an operator and who is banned. Nobody has started a Fabric or Quilt server with it yet.
+- **Makes a server on your own computer:** a vanilla one, or one with Fabric, Quilt, Forge or NeoForge and its mods, taken
+  from an installation or a modpack file if you like. It shows the address your friends on the network join with, and a
+  list of who may join, who is an operator and who is banned. If a mod stops the server from starting, it names the mod
+  when the log does, and offers to switch it off. Nobody has started a server with a mod loader with it yet.
 
-It wants to cost little: one download of each file, and no window while you play. Forge and NeoForge servers come next.
+It wants to cost little: one download of each file, and no window while you play.
 [The overview](corpus/wiki/overview.md) describes the finished launcher, and what it leaves out on purpose: news, a store,
 versions older than 1.7.10, and updating itself.
 

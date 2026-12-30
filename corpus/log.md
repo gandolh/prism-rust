@@ -440,3 +440,9 @@ A server with a loader that ends with an error while loading now names the mod a
 and the app offers to switch it off; otherwise it says that the log names none. The dev CLI prints the same words. The patterns were
 checked against the loaders' own code where [servers.md](wiki/servers.md) says so, and tested on hand-written logs: Mojang's, Forge's,
 NeoForge's and Modrinth's servers couldn't be reached that day, so no real server crashed for any of them. The outcome has the commands.
+
+## [2026-12-31] todo | What the briefs of 2026-12-30 left
+
+Three things that briefs 28, 33 and 34 noticed are in
+[what-the-briefs-of-2026-12-30-left.md](todos/what-the-briefs-of-2026-12-30-left.md). The README now names servers with Forge and
+NeoForge, which it still called the next step.
