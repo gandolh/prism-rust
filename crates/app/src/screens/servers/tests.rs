@@ -675,8 +675,8 @@ fn a_new_server_offers_the_loaders_this_build_makes_servers_with() {
     let kinds = form.loader.kinds();
     assert_eq!(choice_ids(&kinds), ["", fabric, quilt, forge, neoforge]);
     for (game, offered) in [
-        ("1.17.1", &["", fabric, quilt, forge][..]),
-        ("1.16.5", &["", fabric, quilt]),
+        ("1.20", &["", fabric, quilt, forge][..]),
+        ("1.16.5", &["", fabric, quilt, forge]),
     ] {
         screen.handle(Event::PickVersion(game.to_owned()));
         let kinds = screen.new_form().unwrap().loader.kinds();
@@ -740,7 +740,7 @@ fn a_server_from_an_installation_takes_its_version_and_loader() {
     let mut screen = screen(System::Linux, known(HOME));
     let installations = [
         ("00000001", "With mods", "1.21.1 with Fabric 0.16.10"),
-        ("00000002", "Old", "1.16.5 with Forge 36.2.34"),
+        ("00000002", "Old", "1.16.5 with NeoForge 21.1.1"),
         ("00000003", "Neo", "1.21.1 with NeoForge 21.1.1"),
     ];
     let told = |installations: &[_]| Event::Installations {
@@ -753,7 +753,7 @@ fn a_server_from_an_installation_takes_its_version_and_loader() {
     screen.handle(Event::MakeOf(MadeOf::Installation));
     assert!(!screen.can_create(), "none is picked");
     screen.handle(Event::PickInstallation("00000002".to_owned()));
-    let words = "This version of Prism Rust can't make Forge servers for Minecraft 1.16.5 yet.";
+    let words = "This version of Prism Rust can't make NeoForge servers for Minecraft 1.16.5 yet.";
     assert_eq!(screen.new_form().unwrap().installation_problem(), words);
     assert_eq!(screen.handle(Event::Create), []);
 

@@ -3,6 +3,7 @@
 pub mod console;
 mod eula;
 mod forge;
+mod forge_legacy;
 pub mod lan;
 mod loaders;
 mod model;

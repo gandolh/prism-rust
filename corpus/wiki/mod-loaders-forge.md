@@ -5,7 +5,7 @@ updated: 2026-12-30
 
 # Forge and NeoForge installers (1.13 and newer)
 
-Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. Forge 1.20.1-47.4.32 was also played to the title screen on Linux that day; the other three were not started. The same day it installed Forge 1.16.5-36.2.34 and 1.14.4-28.2.26 on Linux and played both to the title screen; 1.13.2 was read and not installed. Core sets up servers for spec 1 since 2026-12-30, tested with a script in Java's place: no real server was set up or started. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
+Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. Forge 1.20.1-47.4.32 was also played to the title screen on Linux that day; the other three were not started. The same day it installed Forge 1.16.5-36.2.34 and 1.14.4-28.2.26 on Linux and played both to the title screen; 1.13.2 was read and not installed. Core sets up servers for spec 1 and spec 0 since 2026-12-30, tested with a script in Java's place: no real server was set up or started. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
 
 ## Version lists
 
@@ -130,7 +130,7 @@ Launch-time needs:
 
 Memory goes into `user_jvm_args.txt` as `-Xmx`; Forge's template suggests 4G for a modded server.
 
-What core does (`crates/core/src/server/forge.rs`, steps 1 to 5; step 6 answers that this version can't yet):
+What core does (`crates/core/src/server/forge.rs`, steps 1 to 5):
 
 - **The argument file's place** is the `--to` that belongs to `--from data/unix_args.txt` (or `win_args.txt`) of `EXTRACT_FILES`. The tool pairs the first `--from` with the first `--to` (read in both installertools, 2026-12-30). An installer without it, or one that writes outside D or to `server.toml`, `eula.txt` or `world`, is refused before anything runs.
 - **Own lines in `user_jvm_args.txt`:** `-Xms`, `-Xmx` and the Log4Shell flag stand between `# prism-rust begin` and `# prism-rust end` at the end of the file, where they win over earlier ones. They are written before every start, and every other line stays, byte for byte.
@@ -139,6 +139,11 @@ What core does (`crates/core/src/server/forge.rs`, steps 1 to 5; step 6 answers 
 - **A failed or cancelled setup** deletes what it wrote: new and changed files in `libraries/`, and by name the shim, the vanilla jar, the marker and what `EXTRACT_FILES` wrote. It looks at nothing else in D.
 - **The settings** are written by Mojang's jar at `serverJarPath` with `--initSettings`, so no mod loads before the EULA. That unpacks a `versions/` folder which Forge doesn't use.
 - **The log** is `logs/<profile id>-server.log` in the data folder.
+
+For spec 0 (step 6, `server/forge_legacy.rs`, then the same install as above):
+
+- **Mojang's jar** goes to `minecraft_server.<mc>.jar`, `path`'s jar comes out of `maven/` into D, and the start is `-Xms`, `-Xmx`, the Log4Shell flag, `-jar forge-<v>.jar nogui`. No file with arguments is written.
+- **Without processors** (late 1.12.2) no marker or log is written. Every start checks each file again against the installer and the downloads, and puts back what is missing.
 
 ## Traps
 

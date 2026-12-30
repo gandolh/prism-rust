@@ -1,5 +1,6 @@
 //! Servers with Forge or NeoForge. Neither gives out a server: the installer's programs make one in the
-//! server's own folder, on the game's Java, and the argument files they leave there start it.
+//! server's own folder, on the game's Java, and the argument files they leave there start it. Forge for
+//! 1.16.5 and older starts from a jar, which `forge_legacy` plans.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
@@ -16,7 +17,7 @@ use zip::result::ZipError;
 use super::loaders::check_version;
 use super::model::FILE;
 use super::store::blocking;
-use super::{Log4jFix, Runs, Start, console_java, files};
+use super::{Log4jFix, Runs, Start, console_java, files, forge_legacy};
 use crate::error::{Error, ErrorKind};
 use crate::fs::{remove_retry, write_atomic};
 use crate::install::libraries::{LibraryFile, from_name};
@@ -40,7 +41,7 @@ const USER_ARGS: &str = "user_jvm_args.txt";
 const BEGIN: &str = "# prism-rust begin";
 const END: &str = "# prism-rust end";
 /// The entry of the installer that says how to install.
-const PROFILE: &str = "install_profile.json";
+pub(super) const PROFILE: &str = "install_profile.json";
 /// The program that takes files out of the installer, which names each one and its place.
 const EXTRACTS: &str = "EXTRACT_FILES";
 /// Where the game's own jar goes when the installer doesn't say.
@@ -55,7 +56,7 @@ const THE_PLAYERS: [&str; 3] = [FILE, "eula.txt", "world"];
 #[serde(rename_all = "camelCase")]
 pub(super) struct ServerProfile {
     /// None in the oldest kind.
-    spec: Option<u64>,
+    pub(super) spec: Option<u64>,
     /// The Maven name of a jar that goes in the server's folder itself.
     pub(super) path: Option<String>,
     server_jar_path: Option<String>,
@@ -117,12 +118,15 @@ pub(super) async fn prepare_forge_server(
     let file = installer.file.clone();
     let profile = blocking(move || read_profile(&file)).await;
     let profile = profile.map_err(|err| could_not(kind, err))?;
-    let plan = match profile.spec {
-        Some(1) => plan(&installer, &profile, folder, Platform::current()?.os),
+    let planned = match profile.spec {
+        Some(1) => {
+            let plan = plan(&installer, &profile, folder, Platform::current()?.os);
+            plan.map(|plan| (installer, plan))
+        }
         // Spec 0, and the oldest kind.
-        _ => return Err(no_server_yet()),
+        _ => forge_legacy::prepare(installer).await,
     };
-    let plan = plan.map_err(|err| could_not(kind, err))?;
+    let (installer, plan) = planned.map_err(|err| could_not(kind, err))?;
     let (files, log4j) = files(version, &plan.game_jar, folder)?;
     let own_java = console_java(&java.java);
 
@@ -145,12 +149,6 @@ pub(super) async fn prepare_forge_server(
         start: plan.start,
         game_jar: plan.game_jar,
     })
-}
-
-/// For an installer that makes its server in another way than this module does.
-fn no_server_yet() -> Error {
-    let words = "This Forge version can't make a server in this version of Prism Rust yet.";
-    Error::new(ErrorKind::Unsupported, words)
 }
 
 /// Does `install`. When it fails, everything it wrote is gone again: these files, and whatever is new
@@ -416,7 +414,7 @@ fn put_own_jar(installer: &Path, from: &str, to: &Path) -> Result<(), Error> {
 }
 
 /// The bytes of an entry, or `None` when the jar has no such entry. Blocks.
-fn entry(jar: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
+pub(super) fn entry(jar: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
     let opened = File::open(jar).map_err(|err| Error::io(jar, err))?;
     let broken = |err: ZipError| match err {
         ZipError::Io(err) => Error::io(jar, err),
@@ -436,7 +434,7 @@ fn entry(jar: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
     Ok(Some(bytes))
 }
 
-fn lacks(jar: &Path, name: &str) -> Error {
+pub(super) fn lacks(jar: &Path, name: &str) -> Error {
     let what = format!("{} has no good {name}", jar.display());
     Error::new(ErrorKind::Corrupted, what)
 }

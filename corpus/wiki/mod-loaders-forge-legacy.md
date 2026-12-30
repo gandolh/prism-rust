@@ -85,6 +85,8 @@ Old format (1.7.10 to 1.12.2 build 2847), from `ServerInstall.java` and the univ
 3. Extract the universal jar into R under its `filePath` name: `R/forge-<v>-universal.jar`.
 4. Start it with `java -jar forge-<v>-universal.jar nogui`, working folder R. The manifest's `Main-Class` is `cpw.mods.fml.relauncher.ServerLaunchWrapper` (1.7.10) or `net.minecraftforge.fml.relauncher.ServerLaunchWrapper` (1.12.2; 1.8.9 to 1.11.2 not checked), and its `Class-Path` lists each library by relative path plus `minecraft_server.<mc>.jar`.
 
+What core does (`server/forge_legacy.rs`, since 2026-12-30): steps 1 to 3 as above, the libraries through `loader/forge/legacy.rs` with their checksum lists, after all but the `serverreq` ones are dropped from the version file. Step 4 gets the memory and the Log4Shell flag before `-jar`. There is no marker: every start checks each file again and puts back what is missing, and a failed setup deletes only what it wrote. The universal jar's name (`filePath`) must be a plain `.jar` file name. Tested with made-up installers and a script in Java's place; no real server was set up or started.
+
 The `Class-Path` is fixed at build time: a library at another version or path, or a renamed vanilla jar, fails at boot with a missing class. Spec 0 servers (1.12.2 from 2851) put `forge-<v>.jar` in R with the same `ServerLaunchWrapper` main class ([mod-loaders-forge.md](mod-loaders-forge.md)).
 
 ## Older than 1.7.10

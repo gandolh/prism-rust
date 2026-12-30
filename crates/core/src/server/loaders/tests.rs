@@ -164,8 +164,8 @@ fn which_loaders_a_server_can_have() {
     assert_eq!(said(LoaderKind::Forge, "52.0.1"), None);
     assert_eq!(said(LoaderKind::NeoForge, "21.1.1"), None);
     assert_eq!(
-        said_for("1.16.5", LoaderKind::Forge, "36.2.34").unwrap(),
-        "This version of Prism Rust can't make Forge servers for Minecraft 1.16.5 yet."
+        said_for("1.16.5", LoaderKind::NeoForge, "21.1.1").unwrap(),
+        "This version of Prism Rust can't make NeoForge servers for Minecraft 1.16.5 yet."
     );
     // It becomes a part of a path.
     assert_eq!(

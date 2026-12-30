@@ -523,8 +523,8 @@ async fn a_pack_that_no_server_can_be_made_of_is_refused_before_a_download() {
     for (minecraft, loader, words) in [
         (
             "1.16.5",
-            ("forge", "36.2.34"),
-            "This version of Prism Rust can't make Forge servers for Minecraft 1.16.5 yet.",
+            ("neoforge", "36.2.34"),
+            "This version of Prism Rust can't make NeoForge servers for Minecraft 1.16.5 yet.",
         ),
         (
             "1.21.1",

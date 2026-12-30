@@ -39,7 +39,7 @@ impl Desk {
             height,
             &[
                 ("00000001", "Lamps and maps", "1.21.1 with Fabric 0.16.10"),
-                ("00000002", "Factory", "1.16.5 with Forge 36.2.34"),
+                ("00000002", "Factory", "1.16.5 with NeoForge 21.1.1"),
                 ("00000003", "Plain", "1.21.1"),
             ],
         );
@@ -219,7 +219,7 @@ fn the_other_two_tabs(width: u32, height: u32, name: &str) {
     desk.pick_row("Factory");
     desk.screen.picture(&format!("{name}-old-forge"));
     let problem = desk.servers(|view| view.get_installation_problem());
-    let words = "This version of Prism Rust can't make Forge servers for Minecraft 1.16.5 yet.";
+    let words = "This version of Prism Rust can't make NeoForge servers for Minecraft 1.16.5 yet.";
     assert_eq!(problem, words);
     desk.open_picker("Installation");
     desk.pick_row("Lamps and maps");

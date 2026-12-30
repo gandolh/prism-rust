@@ -53,3 +53,49 @@ Read [mod-loaders-forge.md](../../wiki/mod-loaders-forge.md) ("Server steps", st
 ## Owner steps
 
 On the Windows PC, in a dev build: make a Forge 1.12.2 server from an installation with a few mods, tick the EULA yourself, start it until `Done`, join from the matching installation, and say what felt wrong.
+
+## Outcome (2026-12-30)
+
+**A player can make a Forge server for any version from 1.7.10 on. No real one has been made or started:** the session this was built in
+couldn't reach Mojang's or Forge's servers. Whole setups ran on Linux from made-up installers of the three shapes, with a shell script
+in Java's place. The lists of real installers, recorded for briefs 21 and 22, check the start's arguments, the jar names and which
+libraries a server takes. No EULA was accepted.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check`, and the tests this brief lists | **no**: its last step, cargo-deny, fails on zbus 5.19.1 and zvariant 5.15.1, as before this brief. Format, clippy and every test pass, with one test at a time |
+| Real installs of 1.16.5-36.2.34, 1.12.2-14.23.5.2847, 1.12.2-14.23.5.2859 and 1.7.10-10.13.4.1614 | **not checked here**, step 1 below |
+| `server start <id> --until-eula` on each, with FML's or Forge's name in the log | **not checked here**, step 2 |
+| The corpus lint passes | yes |
+
+Where `piston-meta.mojang.com`, `launchermeta.mojang.com`, `piston-data.mojang.com`, `launcher.mojang.com`, `libraries.minecraft.net`
+and `maven.minecraftforge.net` answer, on Linux or under WSL:
+
+1. Make the four servers. Each command prints the server's id.
+
+   ```sh
+   cargo run -p prism-rust-cli -- server create --name "Forge 1.16.5" --version 1.16.5 --loader forge --loader-version 36.2.34
+   cargo run -p prism-rust-cli -- server create --name "Forge 1.12.2 old" --version 1.12.2 --loader forge --loader-version 14.23.5.2847
+   cargo run -p prism-rust-cli -- server create --name "Forge 1.12.2" --version 1.12.2 --loader forge --loader-version 14.23.5.2859
+   cargo run -p prism-rust-cli -- server create --name "Forge 1.7.10" --version 1.7.10 --loader forge --loader-version 10.13.4.1614
+   ```
+
+   Each folder should hold `minecraft_server.<mc>.jar`, `forge-<v>.jar` (1.16.5 and 2859) or `forge-<v>-universal.jar` (2847 and 1.7.10),
+   `libraries/` and Mojang's `log4j2_*.xml`.
+
+2. `cargo run -p prism-rust-cli -- server start <id> --until-eula` on each. It should end at the server's EULA, with FML's or Forge's
+   name in the log before it.
+
+The brief's own owner step on the Windows PC (make a 1.12.2 server with a few mods, accept the EULA, play on it) is still open.
+
+Differences from the brief:
+
+- There is no function called `start_args`: the plan holds the start, as brief 28's does.
+- A shape without processors has no check of its own before a start. Brief 28's install runs every time and only fetches or copies
+  what is missing or wrong.
+- `server/forge.rs` changed beyond its dispatch: `entry`, `lacks`, `PROFILE` and the profile's `spec` are visible to the module beside it,
+  and the "can't make a server" sentence is gone.
+- `loader/forge/` is unchanged. For the oldest kind, the libraries without `serverreq` are dropped from the installer's version file in
+  memory, and `legacy.rs` puts the rest.
+- Tests that had Forge 1.16.5 as the refused case now use NeoForge there, in the core and the app. The test of `support()` expects
+  Forge on both sides, and the test of an older installer making no server is replaced by those that make one.

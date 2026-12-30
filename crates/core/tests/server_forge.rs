@@ -155,7 +155,7 @@ async fn serve_game(server: &MockServer) {
 }
 
 /// Forge 70.0.1 for 26.9, in the shape of the real ones for 1.18 and newer.
-async fn serve_forge(server: &MockServer, spec: u64) {
+async fn serve_forge(server: &MockServer) {
     let mut libraries = Vec::new();
     for name in ["tool", "dep"] {
         let body = jar(&[("META-INF/MANIFEST.MF", "Main-Class: a.Tool\r\n")]);
@@ -170,7 +170,7 @@ async fn serve_forge(server: &MockServer, spec: u64) {
         format!("{own}/unix_args.txt"),
         format!("{own}/win_args.txt"),
     );
-    let profile = json!({"spec": spec, "minecraft": "26.9", "json": "/version.json",
+    let profile = json!({"spec": 1, "minecraft": "26.9", "json": "/version.json",
         "path": "net.minecraftforge:forge:26.9-70.0.1:shim",
         "serverJarPath":
             "{LIBRARY_DIR}/net/minecraft/server/{MINECRAFT_VERSION}/server-{MINECRAFT_VERSION}-bundled.jar",
@@ -205,8 +205,13 @@ async fn serve_forge(server: &MockServer, spec: u64) {
             "the shim",
         ),
     ]);
-    serve(server, MAVEN, INSTALLER, &installer).await;
-    let sha1 = sha1(&installer);
+    serve_installer(server, &installer).await;
+}
+
+/// The only version of Forge there is, with this installer.
+async fn serve_installer(server: &MockServer, installer: &[u8]) {
+    serve(server, MAVEN, INSTALLER, installer).await;
+    let sha1 = sha1(installer);
     let place = format!("{INSTALLER}.sha1");
     serve(server, MAVEN, &place, sha1.as_bytes()).await;
     let list = "<versions><version>26.9-70.0.1</version></versions>";
@@ -239,14 +244,19 @@ fn client(address: &str) -> Client {
 
 impl Desk {
     async fn new() -> Self {
-        Self::with_spec(1).await
+        Self::with(async |server| serve_forge(server).await).await
     }
 
-    async fn with_spec(spec: u64) -> Self {
+    /// With an installer of an older kind.
+    async fn old(kind: Old) -> Self {
+        Self::with(async |server| serve_old_forge(server, kind).await).await
+    }
+
+    async fn with(forge: impl AsyncFnOnce(&MockServer)) -> Self {
         let turn = ONE_AT_A_TIME.lock().await;
         let server = MockServer::start().await;
         serve_game(&server).await;
-        serve_forge(&server, spec).await;
+        forge(&server).await;
         let dir = tempfile::tempdir().unwrap();
         let paths = DataPaths::current(Some(dir.path().join("My Data"))).unwrap();
         paths.ensure().unwrap();
@@ -571,15 +581,205 @@ async fn without_the_internet_the_setup_says_what_it_needs() {
     );
 }
 
-/// Forge for 1.16.5 and older. The version of the game would never tell.
+/// The jar that starts an older server, and the one of Mojang's that it looks for.
+const OLD_JAR: &str = "forge-26.9-70.0.1.jar";
+const UNIVERSAL: &str = "forge-26.9-70.0.1-universal.jar";
+const OLD_GAME_JAR: &str = "minecraft_server.26.9.jar";
+/// In the libraries folder of an older server.
+const NEEDED: &str = "libraries/a/need/1/need-1.jar";
+const MOJANGS: &str = "libraries/b/mojang/1/mojang-1.jar";
+
+/// The kinds of the installers for 1.16.5 and older. The version of the game would never tell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Old {
+    /// `spec: 0` with programs, as for 1.13 to 1.16.5.
+    Programs,
+    /// `spec: 0` without any, as the last builds for 1.12.2.
+    NoPrograms,
+    /// `install` and `versionInfo`.
+    Oldest,
+}
+
+async fn serve_old_forge(server: &MockServer, kind: Old) {
+    let name = "net.minecraftforge:forge:26.9-70.0.1";
+    let own = format!("maven/net/minecraftforge/forge/26.9-70.0.1/{OLD_JAR}");
+    let mut listed = Vec::new();
+    for (name, body) in [
+        ("tool", "Main-Class: a.Tool\r\n"),
+        ("dep", "Main-Class: a.Tool\r\n"),
+    ] {
+        let body = jar(&[("META-INF/MANIFEST.MF", body)]);
+        let place = format!("a/{name}/1/{name}-1.jar");
+        let mut artifact = serve(server, MAVEN, &place, &body).await;
+        artifact["path"] = place.into();
+        listed.push(json!({"name": format!("a:{name}:1"), "downloads": {"artifact": artifact}}));
+    }
+    let installer = if kind == Old::Oldest {
+        let maven = format!("https://{MAVEN}/");
+        serve(server, MAVEN, "a/need/1/need-1.jar", b"needed").await;
+        let mojangs = "b/mojang/1/mojang-1.jar";
+        serve(server, "libraries.minecraft.net", mojangs, b"mojang's").await;
+        let libraries = json!([
+            {"name": name, "url": maven},
+            {"name": "a:need:1", "url": maven, "serverreq": true,
+                "checksums": [sha1(b"packed"), sha1(b"needed")]},
+            {"name": "b:mojang:1", "serverreq": true},
+            {"name": "a:players:1", "url": maven, "clientreq": true},
+        ]);
+        let profile = json!({
+            "install": {"minecraft": "26.9", "path": name, "filePath": UNIVERSAL},
+            "versionInfo": {"id": "26.9-forge-70.0.1", "inheritsFrom": "26.9", "jar": "26.9",
+                "mainClass": "a.Main", "libraries": libraries},
+            "optionals": []});
+        jar(&[
+            ("install_profile.json", &profile.to_string()),
+            (UNIVERSAL, "universal"),
+        ])
+    } else {
+        let program = |side: &str, task: &str, output: &str| {
+            json!({"sides": [side], "jar": "a:tool:1", "classpath": ["a:dep:1"],
+                "args": ["--task", task, "--input", "{MINECRAFT_JAR}", "--output", output]})
+        };
+        let (data, processors, libraries) = if kind == Old::Programs {
+            let data = json!({
+                "SLIM": {"client": "[net.minecraft:client:26.9:slim]",
+                         "server": "[net.minecraft:server:26.9:slim]"},
+                "PATCHED": {"client": "[net.minecraftforge:forge:26.9-70.0.1:client]",
+                            "server": "[net.minecraftforge:forge:26.9-70.0.1:server]"}});
+            let processors = json!([
+                program("server", "SPLIT", "{SLIM}"),
+                program("client", "PLAYERS", "{SLIM}"),
+                program("server", "PATCH", "{PATCHED}"),
+            ]);
+            (data, processors, listed.clone())
+        } else {
+            // Nothing reads it, and no server has it.
+            let unread = json!({"name": "a:unread:1", "url": format!("https://{MAVEN}/")});
+            (json!({}), json!([]), vec![unread])
+        };
+        let profile = json!({"spec": 0, "minecraft": "26.9", "json": "/version.json",
+            "path": name, "data": data, "processors": processors, "libraries": libraries});
+        let forge = json!({"name": name, "downloads": {"artifact":
+            {"path": own["maven/".len()..], "url": "", "sha1": sha1(b"forge's"), "size": 7}}});
+        let version = json!({"id": "26.9-forge-70.0.1", "inheritsFrom": "26.9",
+            "mainClass": "a.Main", "libraries": [forge, listed[1]]});
+        jar(&[
+            ("install_profile.json", &profile.to_string()),
+            ("version.json", &version.to_string()),
+            (&own, "forge's"),
+        ])
+    };
+    serve_installer(server, &installer).await;
+}
+
+/// How an older server starts: its own jar, and no file with arguments.
+fn starts(jar: &str) -> String {
+    format!("-jar {OLD_GAME_JAR} --initSettings nogui\n-Xms3000M -Xmx3000M -jar {jar} nogui\n")
+}
+
 #[tokio::test]
-async fn an_installer_of_an_older_kind_makes_no_server_yet() {
-    let desk = Desk::with_spec(0).await;
+async fn a_server_with_programs_for_an_older_forge_runs_those_of_a_server_in_order() {
+    let desk = Desk::old(Old::Programs).await;
+    let id = desk.create().await.unwrap();
+    assert_eq!(desk.ran(), ["SPLIT", "PATCH"]);
+    assert_eq!(desk.read(&id, OLD_JAR), "forge's");
+    assert!(desk.files(&id).contains_key(OLD_GAME_JAR));
+    assert_eq!(desk.read(&id, PATCHED), "made by PATCH");
+    let marker = desk.read(&id, MARKER);
+    assert!(marker.contains("side = \"server\""), "{marker}");
+
+    desk.server.reset().await;
+    desk.run(&id).await.unwrap();
+    assert_eq!(desk.ran(), Vec::<String>::new());
+    assert_eq!(desk.read(&id, "runs.txt"), starts(OLD_JAR));
+    assert!(!desk.files(&id).contains_key("user_jvm_args.txt"));
+}
+
+#[tokio::test]
+async fn a_server_of_the_last_forge_for_a_version_without_programs_has_no_marker() {
+    let desk = Desk::old(Old::NoPrograms).await;
+    let id = desk.create().await.unwrap();
+    assert_eq!(desk.ran(), Vec::<String>::new());
+    assert_eq!(desk.read(&id, OLD_JAR), "forge's");
+    assert_eq!(
+        desk.read(&id, "runs.txt"),
+        starts(OLD_JAR).lines().next().unwrap().to_owned() + "\n"
+    );
+    assert_eq!(desk.asked_for("/unread-1.jar").await, 0);
+    let whole = desk.files(&id);
+    assert!(!whole.contains_key(MARKER));
+    for name in [OLD_JAR, OLD_GAME_JAR, SHARED] {
+        fs::remove_file(desk.store.folder(&id).join(name)).unwrap();
+        desk.run(&id).await.unwrap();
+        assert_eq!(
+            fs::read(desk.store.folder(&id).join(name)).unwrap(),
+            whole[name],
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_server_of_the_oldest_kind_has_forges_jar_and_the_libraries_of_a_server() {
+    let desk = Desk::old(Old::Oldest).await;
+    let id = desk.create().await.unwrap();
+    assert_eq!(desk.ran(), Vec::<String>::new());
+    assert_eq!(desk.read(&id, UNIVERSAL), "universal");
+    assert_eq!(desk.read(&id, NEEDED), "needed");
+    assert_eq!(desk.read(&id, MOJANGS), "mojang's");
+    let whole = desk.files(&id);
+    assert!(whole.contains_key(OLD_GAME_JAR));
+    let libraries: Vec<&str> = whole
+        .keys()
+        .filter(|name| name.starts_with("libraries/"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(libraries, [NEEDED, MOJANGS]);
+    assert!(!whole.contains_key(MARKER));
+    assert_eq!(desk.asked_for("/players-1.jar").await, 0);
+
+    for name in [NEEDED, UNIVERSAL] {
+        fs::remove_file(desk.store.folder(&id).join(name)).unwrap();
+        desk.run(&id).await.unwrap();
+        assert_eq!(
+            fs::read(desk.store.folder(&id).join(name)).unwrap(),
+            whole[name],
+            "{name}"
+        );
+    }
+    desk.server.reset().await;
+    desk.run(&id).await.unwrap();
+    let runs = desk.read(&id, "runs.txt");
+    let start = format!("-Xms3000M -Xmx3000M -jar {UNIVERSAL} nogui");
+    assert_eq!(runs.lines().last(), Some(&*start));
+}
+
+#[tokio::test]
+async fn a_failed_setup_of_an_older_server_leaves_the_eula_and_the_world() {
+    {
+        let desk = Desk::old(Old::Programs).await;
+        let id = desk.with_world();
+        let before = desk.files(&id);
+        desk.tell("fail-PATCH");
+        desk.run(&id).await.unwrap_err();
+        assert_eq!(desk.ran(), ["SPLIT", "PATCH"]);
+        assert_eq!(desk.files(&id), before);
+    }
+    let desk = Desk::old(Old::Oldest).await;
     let id = desk.with_world();
     let before = desk.files(&id);
+    // After Forge's jar and the game's are there.
+    Mock::given(path(format!("/{MAVEN}/a/need/1/need-1.jar")))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&desk.server)
+        .await;
     let refused = desk.run(&id).await.unwrap_err();
-    let words = "This Forge version can't make a server in this version of Prism Rust yet.";
-    assert_eq!(refused.sentence(), words);
+    assert!(
+        refused
+            .sentence()
+            .ends_with(" Nothing was changed in your world.")
+    );
+    assert_eq!(desk.asked_for("/server.jar").await, 1, "it got that far");
     assert_eq!(desk.files(&id), before);
-    assert_eq!(desk.ran(), Vec::<String>::new());
 }

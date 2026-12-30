@@ -424,3 +424,12 @@ byte. These servers get 120 seconds to stop. A Forge jar that Modrinth doesn't k
 Mojang's, Forge's and NeoForge's servers couldn't be reached that day, so no real server was made or started: the recorded installers
 check what a start names, and a made-up one with a script in Java's place goes through whole setups. The outcome has the commands.
 [mod-loaders-forge.md](wiki/mod-loaders-forge.md) says what core does. Next: brief 33.
+
+## [2026-12-30] done | Brief 33: Forge servers, 1.7.10 to 1.16.5
+
+A new server can have Forge for any version from 1.7.10 on. For 1.12.2 build 2851 to 1.16.5 the installer's jar and Mojang's, under the
+name `minecraft_server.<mc>.jar`, start it after the server's programs ran. Older builds get the universal jar and the libraries that
+their lists mark for a server. Both start with `-jar`, with the memory and Mojang's Log4Shell file before it. A missing file comes back
+at the next start, and a failed setup leaves the world and the EULA as they were. No real server was made or started: Mojang's and
+Forge's servers couldn't be reached that day. Made-up installers with a script in Java's place go through whole setups. The outcome has
+the commands. [mod-loaders-forge-legacy.md](wiki/mod-loaders-forge-legacy.md) says what core does. Next: brief 34.
