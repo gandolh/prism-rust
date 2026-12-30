@@ -9,6 +9,7 @@ use std::time::Duration;
 use std::{fs, thread};
 
 use prism_rust_core::launch::GameExit;
+use prism_rust_core::loader::LoaderKind;
 use prism_rust_core::paths::DataPaths;
 use prism_rust_core::server::{
     EndReason, NewServer, RunningServer, Server, ServerCommand, ServerStore, State, spawn,
@@ -22,12 +23,16 @@ struct Folder {
 
 impl Folder {
     async fn new(operator: Option<&str>) -> Self {
+        Self::with(operator, None).await
+    }
+
+    async fn with(operator: Option<&str>, loader: Option<LoaderKind>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = ServerStore::new(&DataPaths::current(Some(dir.path().to_owned())).unwrap());
         let new = Server::new(NewServer {
             name: "Stub".to_owned(),
             minecraft: "1.21.1".to_owned(),
-            loader: None,
+            loader: loader.map(|kind| (kind, "1.0.0".to_owned())),
             memory_mb: None,
             port: 25565,
             operator: operator.map(str::to_owned),
@@ -212,11 +217,16 @@ mod on_unix {
 
     #[tokio::test]
     async fn a_server_that_doesnt_stop_is_asked_by_the_system_and_then_ended_whole() {
-        for (deaf_to, exit) in [
-            ("", GameExit::Signal(15)),
-            ("trap '' TERM", GameExit::Signal(9)),
+        let (asked, forced) = (GameExit::Signal(15), GameExit::Signal(9));
+        for (deaf_to, exit, loader, seconds) in [
+            ("", asked, None, 30),
+            ("trap '' TERM", forced, None, 30),
+            // Its mods may still be loading.
+            ("", asked, Some(LoaderKind::Forge), 120),
+            ("", asked, Some(LoaderKind::NeoForge), 120),
+            ("", asked, Some(LoaderKind::Fabric), 30),
         ] {
-            let folder = Folder::new(None).await;
+            let folder = Folder::with(None, loader).await;
             let server = folder.spawn(&format!(
                 r#"{deaf_to}
                 sleep 300 &
@@ -231,9 +241,9 @@ mod on_unix {
             let clock = hold_clock();
             server.stop();
             until_printed(&server, "> stop").await;
-            advance(Duration::from_secs(29)).await;
-            server.send("29 seconds").unwrap();
-            until_printed(&server, "> 29 seconds").await;
+            advance(Duration::from_secs(seconds - 1)).await;
+            server.send("almost").unwrap();
+            until_printed(&server, "> almost").await;
             assert_eq!(*server.state().borrow(), State::Stopping);
             advance(Duration::from_secs(2)).await;
             if exit == GameExit::Signal(9) {

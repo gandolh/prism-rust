@@ -76,7 +76,7 @@ pub fn check_loader(kind: LoaderKind, version: &str, game: &ManifestEntry) -> Re
     check_version(kind, version)
 }
 
-fn check_version(kind: LoaderKind, version: &str) -> Result<(), Error> {
+pub(super) fn check_version(kind: LoaderKind, version: &str) -> Result<(), Error> {
     if !is_storable(version) {
         let words = format!("{version} isn't a version of {}.", kind.name());
         return Err(Error::new(ErrorKind::Invalid, words));
@@ -127,6 +127,7 @@ pub(super) async fn prepare(
             LoaderKind::Quilt => {
                 prepare_quilt_server(version, game, folder, paths, client, ctx).await
             }
+            // `forge` makes these, and nothing comes here for one.
             LoaderKind::Forge | LoaderKind::NeoForge => Err(not_yet(kind, game)),
         }
     };

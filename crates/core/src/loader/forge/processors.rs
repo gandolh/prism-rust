@@ -19,16 +19,16 @@ use tokio::sync::Mutex;
 
 use super::installer::{
     Installer, Processor, Sources, artifact_path, entry, inside, is_right, make_parent, open,
-    sha1_of, side_name,
+    place, sha1_of, side_name,
 };
-use super::{cancelled, or_cancelled};
+use super::{Maker, cancelled, or_cancelled, versions};
 use crate::error::{Error, ErrorKind};
 use crate::fs::{remove_retry, write_atomic};
 use crate::install::libraries::LibraryFile;
-use crate::loader::Side;
+use crate::loader::{LoaderKind, Side};
 use crate::meta::cache::blocking;
 use crate::net::client::{Client, kind_of};
-use crate::net::download::{Hash, Verify};
+use crate::net::download::{DownloadOptions, Hash, Verify};
 use crate::task::{JobContext, Stage};
 
 /// Without it Windows opens a console window for a console program.
@@ -59,6 +59,30 @@ pub(crate) struct Setup {
     pub(crate) libraries: Sources,
     /// What the job says it is doing while they run.
     pub(crate) stage: Stage,
+}
+
+/// A version's installer, for a server. It is the one a player's install keeps in the data folder, and
+/// is downloaded to there when it is missing.
+pub(crate) async fn installer(
+    kind: LoaderKind,
+    version: &str,
+    game: &str,
+    client: &Client,
+    options: &DownloadOptions,
+    job_ctx: &JobContext,
+) -> Result<Arc<Installer>, Error> {
+    let maker = Maker::of(kind).ok_or_else(|| {
+        let what = format!("{} has no installer", kind.name());
+        Error::new(ErrorKind::Other, what)
+    })?;
+    let paths = &options.paths;
+    let artifact = versions::artifact(maker, version, game, client, paths);
+    let artifact = or_cancelled(job_ctx, artifact).await?;
+    let place = place(maker, &artifact, paths)?;
+    let installer = place.fetch(client, options, job_ctx).await?;
+    let installer = installer.ok_or_else(|| versions::no_installer(maker, version, game))?;
+    installer.check_game(game)?;
+    Ok(Arc::new(installer))
 }
 
 /// What the marker file holds.
@@ -474,10 +498,15 @@ impl Setup {
 
     fn needs_internet(&self) -> Error {
         let name = self.installer.maker.name();
-        Error::new(
-            ErrorKind::Unsupported,
-            format!("Setting up {name} needs the internet once: it downloads Mojang's mappings."),
-        )
+        let words = match self.side {
+            Side::Client => format!(
+                "Setting up {name} needs the internet once: it downloads Mojang's mappings."
+            ),
+            Side::Server => format!(
+                "This {name} version needs a network connection to finish setting up the server."
+            ),
+        };
+        Error::new(ErrorKind::Unsupported, words)
     }
 
     fn wrong_file(&self, file: &Path) -> Error {
@@ -552,7 +581,10 @@ fn resolve(
 
 /// `{KEY}` stands for a value, `'...'` for the text in it, and `\` keeps the character after it as it
 /// is, inside the two as well.
-fn replace_tokens(text: &str, values: &BTreeMap<String, String>) -> Result<String, Error> {
+pub(crate) fn replace_tokens(
+    text: &str,
+    values: &BTreeMap<String, String>,
+) -> Result<String, Error> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(char) = chars.next() {
@@ -640,10 +672,10 @@ fn text_of(path: &Path) -> Result<String, Error> {
     text.ok_or_else(|| Error::new(ErrorKind::Other, path.display().to_string()))
 }
 
-/// Where a file is in the libraries folder, with `/`.
-fn path_in(libraries: &Path, file: &Path) -> Result<String, Error> {
+/// Where a file is in the libraries folder, or in any other, with `/`.
+pub(crate) fn path_in(libraries: &Path, file: &Path) -> Result<String, Error> {
     let outside = || {
-        let what = format!("{} isn't in the libraries folder", file.display());
+        let what = format!("{} isn't in {}", file.display(), libraries.display());
         Error::new(ErrorKind::Corrupted, what)
     };
     let inner = file.strip_prefix(libraries).map_err(|_| outside())?;

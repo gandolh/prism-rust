@@ -22,6 +22,7 @@ use super::store::{ServerStore, blocking};
 use crate::error::{Error, ErrorKind};
 use crate::launch::GameExit;
 use crate::launch::game_log;
+use crate::loader::LoaderKind;
 
 /// Without it Windows opens a console window for a console program.
 #[cfg(windows)]
@@ -44,6 +45,8 @@ const CLEARED_VARIABLES: [&str; 8] = [
 pub(super) const ALREADY_RUNNING: &str = "This server is already running.";
 /// How long a server gets to save its world and end after `stop`.
 const AFTER_STOP: Duration = Duration::from_secs(30);
+/// The same with Forge or NeoForge, which reads the command only once its mods are loaded.
+const AFTER_STOP_WITH_FORGE: Duration = Duration::from_secs(120);
 /// How long it gets after each push that follows.
 const AFTER_A_PUSH: Duration = Duration::from_secs(15);
 /// How long the last output may take once the server is gone.
@@ -277,7 +280,7 @@ impl RunningServer {
     }
 
     /// Asks the server to stop, and returns at once. One that hasn't stopped after 30 seconds is
-    /// made to.
+    /// made to, and one with Forge or NeoForge after 120.
     pub fn stop(&self) {
         self.0.asked_to_stop.cancel();
     }
@@ -357,11 +360,19 @@ pub fn spawn(
         folder: command.cwd.clone(),
         reports,
         new_operator: server.pending_op.clone(),
+        after_stop: after_stop(server),
         needs_eula: false,
         was_pushed: false,
     };
     tokio::spawn(keeper.look_after(child, printed, readers, place));
     Ok(started)
+}
+
+fn after_stop(server: &Server) -> Duration {
+    match server.loader() {
+        Some((LoaderKind::Forge | LoaderKind::NeoForge, _)) => AFTER_STOP_WITH_FORGE,
+        Some((LoaderKind::Fabric | LoaderKind::Quilt, _)) | None => AFTER_STOP,
+    }
 }
 
 /// In a group of its own, so that Ctrl-C in the launcher's terminal doesn't reach it and all of it
@@ -426,6 +437,7 @@ struct Keeper {
     /// The ones from before this start.
     reports: BTreeSet<PathBuf>,
     new_operator: Option<String>,
+    after_stop: Duration,
     needs_eula: bool,
     was_pushed: bool,
 }
@@ -455,7 +467,7 @@ impl Keeper {
                     self.server.set_state(State::Stopping);
                     // Refused only when it can't be typed, and then it is pushed.
                     let _ = self.server.send("stop");
-                    patience = Some(Instant::now() + AFTER_STOP);
+                    patience = Some(Instant::now() + self.after_stop);
                 }
                 () = out_of_patience => {
                     self.push(&mut *child);

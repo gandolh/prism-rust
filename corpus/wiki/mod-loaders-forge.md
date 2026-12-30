@@ -1,11 +1,11 @@
 ---
 summary: Exact steps to install Forge 1.13 and newer and every NeoForge build by reading the installer jar and running its processors with a Mojang Java runtime, for an installation and for a local server. Covers version lists, the three installer shapes, install_profile.json fields, data entry forms and placeholders, processor sides and outputs, where libraries come from, when to re-run, launch-time needs and the server run scripts. Read before building the Forge or NeoForge installer, or when a Forge launch fails on missing patched jars.
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Forge and NeoForge installers (1.13 and newer)
 
-Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. Forge 1.20.1-47.4.32 was also played to the title screen on Linux that day; the other three were not started. The same day it installed Forge 1.16.5-36.2.34 and 1.14.4-28.2.26 on Linux and played both to the title screen; 1.13.2 was read and not installed. No server was set up. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
+Checked on 2026-12-21 against real installers (Forge 26.4.1-68.0.1, 1.20.1-47.4.32, 1.18.2-40.3.0, 1.17.1-37.1.1, 1.16.5-36.2.34, 1.13.2-25.0.223; NeoForge 26.3.0.119, 21.1.268, 1.20.1-47.1.106) and the installer sources (Forge `Installer` branch 2.0, NeoForge `LegacyInstaller`). On 2026-12-29 core installed four of them on Linux for the client side: Forge 26.4.1-68.0.1 and 1.20.1-47.4.32, NeoForge 26.3.0.119 and 1.20.1-47.1.106; what differed from this page is corrected in it. Forge 1.20.1-47.4.32 was also played to the title screen on Linux that day; the other three were not started. The same day it installed Forge 1.16.5-36.2.34 and 1.14.4-28.2.26 on Linux and played both to the title screen; 1.13.2 was read and not installed. Core sets up servers for spec 1 since 2026-12-30, tested with a script in Java's place: no real server was set up or started. Overview and range: [mod-loaders.md](mod-loaders.md). Legacy format: [mod-loaders-forge-legacy.md](mod-loaders-forge-legacy.md).
 
 ## Version lists
 
@@ -84,7 +84,7 @@ The official installer runs every processor inside its own JVM, each through a f
 
 ## What core does
 
-`loader/forge/`: `versions.rs` (the lists), `installer.rs` (the jar, its two JSON files, the libraries), `spec0.rs` (the list of 1.13 to 1.16.5), `legacy.rs` (the one of 1.7.10 to 1.12.2), `processors.rs` (the run and the marker), for the client side.
+`loader/forge/`: `versions.rs` (the lists), `installer.rs` (the jar, its two JSON files, the libraries), `spec0.rs` (the list of 1.13 to 1.16.5), `legacy.rs` (the one of 1.7.10 to 1.12.2), `processors.rs` (the run and the marker). A server's part is in `server/forge.rs`, below.
 
 - **Lists** are kept in `meta/forge/` and `meta/neoforge/` and used from there without a connection. Recommended: Forge's promoted version, NeoForge's newest that isn't a beta, else the newest.
 - **The installer** stays at its maven path in `libraries/` with its `.sha1` beside it, so an installed version needs no network.
@@ -129,6 +129,16 @@ Launch-time needs:
 6. Start, 1.13 to 1.16.5: `J/bin/java -jar forge-<v>.jar nogui`. Its manifest has `Main-Class: net.minecraftforge.server.ServerMain`, a `Class-Path` into `libraries/`, and the FML arguments in `ServerLaunchArgs`.
 
 Memory goes into `user_jvm_args.txt` as `-Xmx`; Forge's template suggests 4G for a modded server.
+
+What core does (`crates/core/src/server/forge.rs`, steps 1 to 5; step 6 answers that this version can't yet):
+
+- **The argument file's place** is the `--to` that belongs to `--from data/unix_args.txt` (or `win_args.txt`) of `EXTRACT_FILES`. The tool pairs the first `--from` with the first `--to` (read in both installertools, 2026-12-30). An installer without it, or one that writes outside D or to `server.toml`, `eula.txt` or `world`, is refused before anything runs.
+- **Own lines in `user_jvm_args.txt`:** `-Xms`, `-Xmx` and the Log4Shell flag stand between `# prism-rust begin` and `# prism-rust end` at the end of the file, where they win over earlier ones. They are written before every start, and every other line stays, byte for byte.
+- **The marker** is `processors-server.toml` in D. Beside what a player's marker names it has the argument file and the libraries that the tools unpack from Mojang's jar (`META-INF/libraries.list`), so a deleted one comes back at the next start. A library that the processors themselves run with is left out: it is downloaded, and a run deletes what it is about to make.
+- **The patched client** that Forge 26.x's `version.json` lists without a URL is no part of a server, and no server processor makes it.
+- **A failed or cancelled setup** deletes what it wrote: new and changed files in `libraries/`, and by name the shim, the vanilla jar, the marker and what `EXTRACT_FILES` wrote. It looks at nothing else in D.
+- **The settings** are written by Mojang's jar at `serverJarPath` with `--initSettings`, so no mod loads before the EULA. That unpacks a `versions/` folder which Forge doesn't use.
+- **The log** is `logs/<profile id>-server.log` in the data folder.
 
 ## Traps
 

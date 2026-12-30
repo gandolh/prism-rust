@@ -55,7 +55,7 @@ enum Action {
         #[arg(long, value_name = "VERSION")]
         version: String,
         /// A mod loader to put on it
-        #[arg(long, value_parser = one_of(&[LoaderKind::Fabric, LoaderKind::Quilt]))]
+        #[arg(long, value_parser = one_of(&LoaderKind::ALL))]
         loader: Option<LoaderKind>,
         /// One that `loaders` lists, in place of the recommended one
         #[arg(long, value_name = "VERSION", requires = "loader")]

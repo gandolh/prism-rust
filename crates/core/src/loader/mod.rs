@@ -22,6 +22,8 @@ use forge::Maker;
 
 /// 1.20.1, where NeoForge began.
 const NEOFORGES_OLDEST_GAME: &str = "2023-06-12T13:25:51+00:00";
+/// 1.17: older installers make a server in another way.
+const FORGES_OLDEST_SERVER: &str = "2021-06-08T11:00:40+00:00";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoaderKind {
@@ -96,8 +98,8 @@ pub fn support(kind: LoaderKind, side: Side, game: &ManifestEntry) -> LoaderSupp
     let oldest = match (kind, side) {
         (LoaderKind::Fabric | LoaderKind::Quilt, Side::Client | Side::Server)
         | (LoaderKind::Forge, Side::Client) => return LoaderSupport::Yes,
-        (LoaderKind::NeoForge, Side::Client) => NEOFORGES_OLDEST_GAME,
-        (LoaderKind::Forge | LoaderKind::NeoForge, Side::Server) => return LoaderSupport::NotYet,
+        (LoaderKind::NeoForge, Side::Client | Side::Server) => NEOFORGES_OLDEST_GAME,
+        (LoaderKind::Forge, Side::Server) => FORGES_OLDEST_SERVER,
     };
     if game.release_time.as_str() >= oldest {
         LoaderSupport::Yes

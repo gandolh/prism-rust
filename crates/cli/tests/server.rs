@@ -94,7 +94,7 @@ fn a_server_is_listed_set_up_and_deleted_and_doesnt_start_without_its_eula() {
 }
 
 #[test]
-fn a_loader_servers_mods_are_switched_and_no_loader_is_offered_that_cant_be() {
+fn a_loader_servers_mods_are_switched_and_every_loader_is_offered() {
     let folder = tempfile::tempdir().unwrap();
     let run = |args: &[&str]| run(folder.path(), args);
     let own = folder.path().join("servers/1a2b3c4d");
@@ -123,17 +123,17 @@ fn a_loader_servers_mods_are_switched_and_no_loader_is_offered_that_cant_be() {
     let words = "There is no mod file map.jar on this server.";
     assert!(refused.stderr.contains(words), "{}", refused.stderr);
 
-    for loader in ["forge", "neoforge"] {
-        let asked = [
-            "create",
-            "--name",
-            "A",
-            "--version",
-            "1.21.1",
-            "--loader",
-            loader,
-        ];
-        let refused = run(&asked);
-        assert_eq!(refused.code, Some(2), "{loader}: {}", refused.stderr);
-    }
+    let asked = [
+        "create",
+        "--name",
+        "A",
+        "--version",
+        "1.21.1",
+        "--loader",
+        "paper",
+    ];
+    let refused = run(&asked);
+    assert_eq!(refused.code, Some(2), "{}", refused.stderr);
+    let offered = "[possible values: fabric, quilt, forge, neoforge]";
+    assert!(refused.stderr.contains(offered), "{}", refused.stderr);
 }

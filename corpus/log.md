@@ -412,3 +412,15 @@ loader in the same version. The dev CLI has `server create --loader`, `from-inst
 A Fabric and a Quilt server of 1.21.1 were prepared with the real files and every hash was checked, with a shell script in Java's place:
 no Java ran, so neither server has been started. The outcome has the two commands. [mod-loaders.md](wiki/mod-loaders.md) says what is
 put in a server's folder and [servers.md](wiki/servers.md) how a mod is judged. Next: brief 28.
+
+## [2026-12-30] done | Brief 28: Forge and NeoForge servers, 1.17 and newer
+
+A new server can have Forge from 1.17 on, or NeoForge from 1.20.1 on, picked in the form, with the dev CLI's `--loader`, or taken from an
+installation or an `.mrpack`. Neither gives out a server, so the installer's own programs make one in the server's folder, on the game's
+Java, and it starts from the argument files they leave there. Memory and the Log4Shell flag go between two lines of ours in
+`user_jvm_args.txt`; the rest of that file stays the player's. A marker sends a missing or changed file back through the setup before the
+next start. A setup that fails or is cancelled takes back only what it wrote: the world, the EULA, the mods and the settings stay byte for
+byte. These servers get 120 seconds to stop. A Forge jar that Modrinth doesn't know is copied and named, whatever its own hints say.
+Mojang's, Forge's and NeoForge's servers couldn't be reached that day, so no real server was made or started: the recorded installers
+check what a start names, and a made-up one with a script in Java's place goes through whole setups. The outcome has the commands.
+[mod-loaders-forge.md](wiki/mod-loaders-forge.md) says what core does. Next: brief 33.

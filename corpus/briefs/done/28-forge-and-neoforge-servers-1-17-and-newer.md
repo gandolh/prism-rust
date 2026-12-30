@@ -56,3 +56,90 @@ Read [mod-loaders-forge.md](../../wiki/mod-loaders-forge.md) ("Server steps", tr
 ## Owner steps
 
 On the Windows PC, in a dev build: make a Forge 1.20.1 server and a NeoForge 21.1 server from installations with mods, tick the EULA yourself, start each until `Done`, join from the matching installation, and say what felt wrong.
+
+## Outcome (2026-12-30)
+
+**A player can make a Forge (1.17 and newer) or NeoForge server, from nothing, from an installation or from a modpack. No real one has
+been made or started yet:** the session this was built in couldn't reach Mojang's, Forge's or NeoForge's servers. The lists of real
+installers, recorded for brief 20, check what a start names. Whole setups ran on Linux from a made-up installer of the same shape, with a
+shell script in Java's place that writes what the real programs write. No EULA was accepted.
+
+| Acceptance | |
+|---|---|
+| `cargo xtask check`, and the tests the brief lists | **no**: its last step, cargo-deny, fails on two older dependencies (below). Format, clippy for both builds and every test pass, with one test at a time |
+| Forge 1.20.1, NeoForge 21.1 and NeoForge 1.20.1-47.1.106 prepared for real, and Forge's a second time | **not checked here**, steps 1 to 3 below |
+| `server start <id> --until-eula` on each | **not checked here**, step 2 |
+| The corpus lint passes | yes |
+
+The two things about the gate were there before this brief, and were left as they are:
+
+- cargo-deny names zbus 5.19.1 (RUSTSEC-2026-0740) and zvariant 5.15.1 (RUSTSEC-2026-0741). This brief doesn't change `Cargo.lock`. In a
+  scratch copy, `cargo update -p zbus -p zvariant` took 5.19.2 and 5.15.2, and cargo-deny passed. Nothing was built or run with them.
+- The dev CLI's `stop_after_closes_the_game_and_then_the_server` fails when it runs beside
+  `ctrl_c_stops_the_server_and_not_this_program`: that one's Ctrl-C reaches every test in the process. On a computer with two cores it
+  failed in 15 of 15 runs, and in 7 of 10 on the commit before this brief. So the gate ran with `RUST_TEST_THREADS=1`.
+
+These hosts refused the connection: `piston-meta.mojang.com`, `launchermeta.mojang.com`, `piston-data.mojang.com`,
+`libraries.minecraft.net`, `maven.minecraftforge.net` and `maven.neoforged.net`. Where they answer, on Linux or under WSL:
+
+1. Make the three servers. Each command prints the server's id.
+
+   ```sh
+   cargo run -p prism-rust-cli -- server create --name "Forge 1.20.1" --version 1.20.1 --loader forge --loader-version 47.4.32
+   cargo run -p prism-rust-cli -- server create --name "NeoForge 21.1" --version 1.21.1 --loader neoforge --loader-version 21.1.268
+   cargo run -p prism-rust-cli -- server create --name "NeoForge 1.20.1" --version 1.20.1 --loader neoforge --loader-version 47.1.106
+   ```
+
+   In `servers/<id>/libraries/` of the data folder there should then be `net/minecraftforge/forge/1.20.1-47.4.32/unix_args.txt`,
+   `net/neoforged/neoforge/21.1.268/unix_args.txt` and `net/neoforged/forge/1.20.1-47.1.106/unix_args.txt`.
+2. `cargo run -p prism-rust-cli -- server start <id> --until-eula` for each. It should end by asking for the EULA, with the
+   loader's name in the lines before.
+3. The same once more for Forge 1.20.1: `servers/<id>/processors-server.toml` and `logs/1.20.1-forge-47.4.32-server.log` keep their time.
+
+If a setup fails, its message names the log, which has every command and what it printed.
+
+| Decision | The test that holds it |
+|---|---|
+| The argument file's place, for the four versions and 1.17.1 and 26.3, on each system | `a_start_names_the_argument_file_that_the_installer_writes` |
+| No such file in the list: Corrupted | `an_installer_that_writes_no_argument_file_is_damaged` |
+| Mojang's jar and the shim, their places | the first one, `only_forge_26_brings_a_jar_for_the_folder_itself`, `the_games_jar_has_its_old_place_when_the_installer_names_none` |
+| Our lines in `user_jvm_args.txt`, and the log4j flag for 1.17.1 and 1.18 alone | `the_launchers_lines_come_last_and_all_others_stay`, `a_start_writes_the_log4j_fix_of_its_version_into_javas_file` |
+| The setup, the marker and the start | `a_server_is_made_by_the_installers_programs_and_starts_from_their_files`, `a_missing_or_changed_file_is_made_again_before_the_start` |
+| Two servers share the download only | `two_servers_share_the_download_and_nothing_else` |
+| A failure or a cancel leaves the world, the EULA and everything else byte for byte | `a_failed_setup_takes_back_what_it_wrote_and_leaves_the_world` (at each of the four programs), `a_download_that_fails_leaves_the_folder_as_it_was`, `a_cancel_ends_the_program_and_leaves_the_folder_as_it_was`, `a_new_server_that_cant_be_set_up_leaves_nothing` |
+| An installer can't name the player's files or lead outside the folder | `an_installer_that_writes_outside_the_folder_or_to_the_players_files_is_refused` |
+| A spec 0 installer, and no connection | `an_installer_of_an_older_kind_makes_no_server_yet`, `without_the_internet_the_setup_says_what_it_needs` |
+| `support()` for a server, and where the loaders are offered | `forge_and_neoforge_go_on_a_players_game_and_on_a_server_from_a_version_on`, `a_new_server_offers_the_loaders_this_build_makes_servers_with` |
+| A Forge jar's own hints don't count | `a_forge_mods_own_hints_leave_it_on_the_server_with_a_note` |
+| 120 seconds to stop | the clock test in `crates/core/tests/server.rs` |
+
+Sixteen changes that break one of these each made at least one test fail: no take-back, a take-back of everything in `libraries/`, a
+marker without the argument file, a stop wait of 30 seconds, and so on. The tests in the app and the dev CLI were not tried that way.
+
+**What the code does that the brief left open, or says otherwise:**
+
+- **`loader/forge/processors.rs` got more than one function made public:** `installer()`, a new way for a server to get the installer that
+  a player's install keeps; `replace_tokens` and `path_in`, now `pub(crate)`; and the server's own sentence when Mojang's names can't be
+  downloaded, which only the engine can tell from any other failure. A player's setup says and does what it did. `forge::install` still has the
+  lines that `installer()` repeats, because `loader/forge/mod.rs` was closed.
+- **`server/mod.rs` got more than its `mod` line,** as brief 27's outcome said it would: `Runs` has a `Start`, a jar or argument files.
+- **The marker holds more than a player's:** the argument file and the libraries out of Mojang's jar, so a deleted one comes back. The
+  libraries that the programs themselves run with are left out, since a setup deletes what it is about to make.
+- **Forge 26.x lists the player's patched jar without an address.** No program of a server makes it, so a server doesn't wait for it.
+- **Our lines go to the end of `user_jvm_args.txt`,** between `# prism-rust begin` and `# prism-rust end`: the last `-Xmx` wins in Java.
+- **"Everything it wrote" is found by looking before and after,** in `libraries/` and at the files the plan names. Nothing else in the
+  server's folder is looked at.
+- **A program's failure is told once:** "The Forge server could not be set up. Setting up Forge failed at step 3 of 9. Details are in ...".
+- **Fabric and Quilt servers still get 30 seconds to stop.** The brief says "modded servers" and gives only the Forge and NeoForge arms.
+- `messages.rs` and `screens/servers.rs` needed no change: "Preparing Forge" was there from brief 20, and the picker follows `support()`.
+- Eight older tests said that a server can't have Forge or NeoForge. They now expect both to be offered, or use Forge on 1.16.5, which is
+  refused until brief 33.
+
+**For brief 33** (`crates/core/src/server/forge.rs`): the dispatch is the `match profile.spec` in `prepare_forge_server`, whose `_` arm answers
+`no_server_yet()`. Spec 0 can return a `Plan` with `args_file: None`, nothing in `extracted` and `Start::Jar("forge-<v>.jar")`: the rest,
+the log4j file and the take-back included, works from the plan. The legacy kind has its own libraries, so it needs its own install inside
+`or_take_back(kind, folder, named, install)`, and returns a `Runs`. `Start::Jar` puts the memory and the log4j argument before `-jar`.
+`FORGES_OLDEST_SERVER` in `loader/mod.rs` is the line to lower.
+
+**For brief 34:** nothing here reads a crash. A Forge or NeoForge server's lines have a third bracket with the class, and `message()` in
+`process.rs` reads past it. The server's `mods/` is as brief 27 left it.

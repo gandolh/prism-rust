@@ -2,6 +2,7 @@
 
 pub mod console;
 mod eula;
+mod forge;
 pub mod lan;
 mod loaders;
 mod model;
@@ -19,6 +20,7 @@ use tokio::runtime::Handle;
 use crate::error::{Error, ErrorKind};
 use crate::install::check_supported;
 use crate::java;
+use crate::loader::LoaderKind;
 use crate::meta::manifest::VersionType;
 use crate::meta::version::{RemoteFile, Version};
 use crate::net::Url;
@@ -198,7 +200,7 @@ async fn start_now(
     let (own, own_paths) = (server.clone(), paths.clone());
     let memory = store::blocking(move || loaders::memory_for(&own, &own_paths)).await?;
     let memory = [format!("-Xms{memory}M"), format!("-Xmx{memory}M")];
-    let command = runs.command(&memory, runs.jar, &["nogui"], &folder);
+    let command = store::blocking(move || runs.start(&memory, &folder)).await?;
     tracing::info!("starting the server {id}: {command:?}");
     let started = spawn(&command, &server, store)?;
     tracing::info!("the server {id} runs as process {}", started.pid());
@@ -238,13 +240,39 @@ pub async fn set_pvp(
 struct Runs {
     java: PathBuf,
     log4j: Option<String>,
-    /// What a start gives to Java: the loader's jar where there is one.
-    jar: &'static str,
+    start: Start,
     /// The game's own.
     game_jar: String,
 }
 
+/// What a start gives to Java.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Start {
+    /// The loader's jar where there is one, or the game's own.
+    Jar(String),
+    /// Java's arguments, for a server that starts from files with more of them. The memory and the
+    /// log4j fix go in [`forge::write_user_args`]'s, which is the first.
+    ArgumentFiles(Vec<String>),
+}
+
 impl Runs {
+    /// The command that opens the server. Blocks.
+    fn start(&self, memory: &[String], folder: &Path) -> Result<ServerCommand, Error> {
+        match &self.start {
+            Start::Jar(jar) => Ok(self.command(memory, jar, &["nogui"], folder)),
+            Start::ArgumentFiles(args) => {
+                let mut own = memory.to_vec();
+                own.extend(self.log4j.clone());
+                forge::write_user_args(folder, &own)?;
+                Ok(ServerCommand {
+                    program: self.java.clone(),
+                    args: args.clone(),
+                    cwd: folder.to_owned(),
+                })
+            }
+        }
+    }
+
     fn command(
         &self,
         java_args: &[String],
@@ -277,6 +305,9 @@ async fn prepare(
     client: &Client,
     ctx: &JobContext,
 ) -> Result<Runs, Error> {
+    if let Some(loader @ (LoaderKind::Forge | LoaderKind::NeoForge, _)) = server.loader() {
+        return forge::prepare_forge_server(loader, version, folder, paths, client, ctx).await;
+    }
     let game_jar = loaders::game_jar(server);
     let (items, fix) = files(version, &game_jar, folder)?;
     let options = DownloadOptions::new(paths, 2);
@@ -286,7 +317,7 @@ async fn prepare(
     Ok(Runs {
         java: console_java(&java.java),
         log4j: fix.argument(),
-        jar: loaders::start_jar(server),
+        start: Start::Jar(loaders::start_jar(server).to_owned()),
         game_jar,
     })
 }
@@ -434,10 +465,11 @@ mod tests {
         let runs = Runs {
             java: PathBuf::from("java"),
             log4j: Some("-Dfix".to_owned()),
-            jar: "server.jar",
+            start: Start::Jar("server.jar".to_owned()),
             game_jar: "server.jar".to_owned(),
         };
-        let command = runs.command(&["-Xmx1M".to_owned()], runs.jar, &["nogui"], Path::new("s"));
+        let command = runs.start(&["-Xmx1M".to_owned()], Path::new("s"));
+        let command = command.unwrap();
         assert_eq!(
             command.args,
             ["-Xmx1M", "-Dfix", "-jar", "server.jar", "nogui"]

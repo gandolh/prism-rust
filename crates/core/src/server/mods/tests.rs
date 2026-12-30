@@ -133,9 +133,19 @@ impl Desk {
         files: &serde_json::Value,
         inside: &[(&str, &str)],
     ) -> PathBuf {
+        self.pack_for("1.21.1", loader, files, inside)
+    }
+
+    fn pack_for(
+        &self,
+        minecraft: &str,
+        loader: (&str, &str),
+        files: &serde_json::Value,
+        inside: &[(&str, &str)],
+    ) -> PathBuf {
         let index = json!({
             "formatVersion": 1, "game": "minecraft", "versionId": "1", "name": "Mountains",
-            "files": files, "dependencies": {"minecraft": "1.21.1", loader.0: loader.1},
+            "files": files, "dependencies": {"minecraft": minecraft, loader.0: loader.1},
         });
         let index = index.to_string();
         let mut all = vec![("modrinth.index.json", &*index)];
@@ -165,9 +175,13 @@ fn listed(path: &str, server: Option<&str>) -> serde_json::Value {
 }
 
 fn server(kind: LoaderKind) -> Server {
+    server_for("1.21.1", kind)
+}
+
+fn server_for(minecraft: &str, kind: LoaderKind) -> Server {
     let new = NewServer {
         name: "Friends".to_owned(),
-        minecraft: "1.21.1".to_owned(),
+        minecraft: minecraft.to_owned(),
         loader: Some((kind, "0.30.1".to_owned())),
         memory_mb: None,
         port: 25565,
@@ -319,6 +333,55 @@ async fn an_installations_mods_are_copied_when_they_may_run_on_a_server() {
     }
 }
 
+/// NeoForge for 1.20.1 is still Forge under another name, and takes its mods.
+#[tokio::test]
+async fn a_forge_mods_own_hints_leave_it_on_the_server_with_a_note() {
+    let desk = Desk::new().await;
+    let game = desk.dir.path().join("game");
+    let about = |id: &str| {
+        format!(
+            "modLoader = \"javafml\"\nloaderVersion = \"[47,)\"\nclientSideOnly = true\n\
+             [[mods]]\nmodId = \"{id}\"\nversion = \"1\"\n\
+             [[dependencies.{id}]]\nmodId = \"minecraft\"\nside = \"CLIENT\"\n"
+        )
+    };
+    let forges = |id: &str| zip(&[("META-INF/mods.toml", &about(id))]);
+    let (hints, known, for_both) = (forges("hints"), forges("known"), forges("both"));
+    let fabrics = zip(&[("fabric.mod.json", FOR_BOTH)]);
+    fs::create_dir_all(game.join("mods")).unwrap();
+    for (name, bytes) in [
+        ("hints.jar", &hints),
+        ("known.jar", &known),
+        ("both.jar", &for_both),
+        ("fabrics.jar", &fabrics),
+    ] {
+        fs::write(game.join("mods").join(name), bytes).unwrap();
+    }
+    let modrinths = [(&*known, "client_only"), (&*for_both, "client_and_server")];
+    desk.modrinth_knows(&modrinths).await;
+    let source = || Source::Installation {
+        game_folder: game.clone(),
+        modrinth: Arc::new(Modrinth::new(desk.client(), &desk.paths)),
+    };
+    let neoforge = server_for("1.20.1", LoaderKind::NeoForge);
+    for server in [server_for("1.20.1", LoaderKind::Forge), neoforge] {
+        let notes = desk.fill(source(), server).await.unwrap();
+        assert_eq!(
+            desk.made(),
+            ["mods/both.jar: a jar", "mods/hints.jar: a jar"]
+        );
+        assert_eq!(notes.unsure, ["hints.jar"]);
+        assert_eq!(
+            left_out(&notes),
+            [
+                "fabrics.jar: Made for Fabric",
+                "known.jar: Only for the game window, says Modrinth",
+            ]
+        );
+        fs::remove_dir_all(desk.folder()).unwrap();
+    }
+}
+
 #[tokio::test]
 async fn a_server_isnt_filled_by_guesses_when_modrinth_is_away() {
     let desk = Desk::new().await;
@@ -457,17 +520,19 @@ async fn a_packs_own_jars_go_by_what_they_say() {
 async fn a_pack_that_no_server_can_be_made_of_is_refused_before_a_download() {
     let desk = Desk::new().await;
     let files = json!([listed("mods/api.jar", None)]);
-    for (loader, words) in [
+    for (minecraft, loader, words) in [
         (
-            ("forge", "52.0.1"),
-            "This version of Prism Rust can't make Forge servers for Minecraft 1.21.1 yet.",
+            "1.16.5",
+            ("forge", "36.2.34"),
+            "This version of Prism Rust can't make Forge servers for Minecraft 1.16.5 yet.",
         ),
         (
+            "1.21.1",
             ("fabric-loader", "0.11.7"),
             "Fabric servers need Fabric Loader 0.12 or newer. Pick a newer loader version.",
         ),
     ] {
-        let pack = desk.pack(loader, &files, &[]);
+        let pack = desk.pack_for(minecraft, loader, &files, &[]);
         assert_eq!(desk.read_pack(pack).await.unwrap_err(), words);
     }
     for path in [

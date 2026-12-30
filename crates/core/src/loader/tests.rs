@@ -186,16 +186,18 @@ fn each_loader_has_prisms_uid_and_its_name() {
 }
 
 #[test]
-fn forge_and_neoforge_go_on_a_players_game_from_their_first_version_on() {
+fn forge_and_neoforge_go_on_a_players_game_and_on_a_server_from_a_version_on() {
     let manifest: VersionManifest =
         serde_json::from_str(fixture!("version_manifest_v2.json")).unwrap();
-    // Forge goes on every version that plays, and NeoForge begins with 1.20.1.
-    for (game, forge, neoforge) in [
-        ("1.7.10", true, false),
-        ("1.12.2", true, false),
-        ("1.13-pre10", true, false),
-        ("1.13", true, false),
-        ("1.16.5", true, false),
+    // A player's Forge goes on every version that plays, and a server's from 1.17 on. NeoForge begins
+    // with 1.20.1, for both.
+    for (game, forges_server, neoforge) in [
+        ("1.7.10", false, false),
+        ("1.12.2", false, false),
+        ("1.13-pre10", false, false),
+        ("1.13", false, false),
+        ("1.16.5", false, false),
+        ("1.17-rc2", false, false),
         ("1.17", true, false),
         ("1.17.1", true, false),
         ("1.20", true, false),
@@ -208,8 +210,8 @@ fn forge_and_neoforge_go_on_a_players_game_from_their_first_version_on() {
         for (kind, on_a_client, on_a_server) in [
             (LoaderKind::Fabric, true, true),
             (LoaderKind::Quilt, true, true),
-            (LoaderKind::Forge, forge, false),
-            (LoaderKind::NeoForge, neoforge, false),
+            (LoaderKind::Forge, true, forges_server),
+            (LoaderKind::NeoForge, neoforge, neoforge),
         ] {
             for (side, wanted) in [(Side::Client, on_a_client), (Side::Server, on_a_server)] {
                 let answer = support(kind, side, entry) == LoaderSupport::Yes;

@@ -141,11 +141,11 @@ fn a_name_that_would_end_a_manifests_line_is_refused() {
 #[test]
 fn which_loaders_a_server_can_have() {
     let versions: VersionManifest = serde_json::from_str(VERSIONS).unwrap();
-    let game = versions.find("1.21.1").unwrap();
-    let said = |kind, version| {
-        let checked = check_loader(kind, version, game);
+    let said_for = |game, kind, version| {
+        let checked = check_loader(kind, version, versions.find(game).unwrap());
         checked.err().map(|err| err.sentence().to_owned())
     };
+    let said = |kind, version| said_for("1.21.1", kind, version);
     let too_old = "Fabric servers need Fabric Loader 0.12 or newer. Pick a newer loader version.";
     for (version, words) in [
         ("0.11.7", Some(too_old)),
@@ -161,13 +161,16 @@ fn which_loaders_a_server_can_have() {
         );
     }
     assert_eq!(said(LoaderKind::Quilt, "0.5.0"), None);
+    assert_eq!(said(LoaderKind::Forge, "52.0.1"), None);
+    assert_eq!(said(LoaderKind::NeoForge, "21.1.1"), None);
     assert_eq!(
-        said(LoaderKind::Forge, "52.0.1").unwrap(),
-        "This version of Prism Rust can't make Forge servers for Minecraft 1.21.1 yet."
+        said_for("1.16.5", LoaderKind::Forge, "36.2.34").unwrap(),
+        "This version of Prism Rust can't make Forge servers for Minecraft 1.16.5 yet."
     );
+    // It becomes a part of a path.
     assert_eq!(
-        said(LoaderKind::NeoForge, "21.1.1").unwrap(),
-        "This version of Prism Rust can't make NeoForge servers for Minecraft 1.21.1 yet."
+        said(LoaderKind::Forge, "../52.0.1").unwrap(),
+        "../52.0.1 isn't a version of Forge."
     );
 }
 
